@@ -202,7 +202,7 @@ pub(crate) fn read_entry(entry: impl Read, declared_size: u64) -> anyhow::Result
     Ok(bytes)
 }
 
-/// 删掉一天以前的 `KwikPaste-*-updater-*` 临时目录（Tauri 的更新器也用这个前缀，它从来不清理）。
+/// 删掉一天以前的 `KwikPaste-*-updater-*` 临时目录。
 pub(crate) fn remove_stale_dirs(temp: &Path, now: SystemTime) -> usize {
     let Ok(entries) = fs::read_dir(temp) else {
         return 0;

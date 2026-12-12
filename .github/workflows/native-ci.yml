@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: node scripts/ci/check-ui-boundaries.mjs
 
-      # 覆盖安装不能变成第二份安装：identifier、产品名、主程序名、文件关联、安装方式、更新公钥、Info.plist 键都要保持，Tauri CLI 精确 2.11.4。
+      # 覆盖安装不能变成第二份安装：identifier、产品名、主程序名、文件关联、安装方式、更新公钥、Info.plist 键都要保持。
       - name: Bundle config keeps the released identity
         shell: bash
         run: node scripts/ci/check-release-config.mjs
@@ -332,7 +332,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # tauri bundle 读 workspace 的 cargo metadata。
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.96.0
         with:
@@ -344,24 +343,18 @@ jobs:
           name: KwikPaste-${{ matrix.target }}
           path: target/${{ matrix.target }}/release
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: pnpm
 
-      # tauri bundle 用 lockfile 里精确的 @tauri-apps/cli 2.11.4。
-      - name: Install Tauri CLI
-        shell: bash
-        run: pnpm install --frozen-lockfile
+      - name: Build the packager tool
+        run: cargo build --release --locked --manifest-path tools/packager/Cargo.toml
 
       # 正式身份的配置与钩子，和发布一样；不签更新签名（--no-sign），产物只量体积。
       - name: Package
         shell: bash
-        run: node scripts/release/package-native.mjs --target ${{ matrix.target }} --out dist --no-sign
+        run: tools/packager/target/release/kwikpaste-packager package --target ${{ matrix.target }} --out dist --identity production --no-sign
 
       - name: Check size
         shell: bash

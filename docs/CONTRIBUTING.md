@@ -32,7 +32,7 @@ Use single-line Conventional Commits for commit messages, such as `feat:`,
 
 ## Architecture
 
-KwikPaste 2.0 is native Rust + GPUI: no WebView, no Tauri runtime.
+KwikPaste 2.0 is native Rust + GPUI: no WebView, no Tauri, no Node in the build.
 
 - `crates/kwikpaste-app` is the GPUI app: window and panel, list and preview,
   preferences, plus tray, shortcuts, keyboard and mouse hooks, drag-out and
@@ -48,8 +48,8 @@ KwikPaste 2.0 is native Rust + GPUI: no WebView, no Tauri runtime.
   `crates/kwikpaste-emoji` is the emoji picker; `crates/kwikpaste-ext-*` are the
   extension protocol and built-in extensions.
 
-Packaging still uses the Tauri CLI's `tauri bundle` to produce installers (NSIS
-and dmg), configured in `crates/kwikpaste-app/tauri.conf.json`. Tauri takes part
+Packaging uses `tools/packager`, a thin Rust wrapper around `cargo-packager`, to produce installers (NSIS
+and dmg), configured in `tools/packager/src/main.rs`. It takes part
 in packaging only; the runtime has nothing to do with it.
 
 ## Tech Stack
@@ -58,8 +58,8 @@ in packaging only; the runtime has nothing to do with it.
 | ---------- | -------------------------------------------------------- |
 | Desktop    | GPUI (the patched copy in `third_party/gpui/`)           |
 | Data       | Rust, sqlx, SQLite                                       |
-| Packaging  | `tauri bundle` from Tauri CLI 2.11.4                     |
-| Build      | Cargo workspace; pnpm only for packaging scripts and lint |
+| Packaging  | `tools/packager` (cargo-packager 0.11.8 + kwikpaste-signer) |
+| Build      | Cargo workspace; Node only runs the `scripts/ci` check scripts |
 | Quality    | rustfmt, clippy, cargo test, Biome                       |
 
 ## Getting Started
@@ -69,7 +69,7 @@ in packaging only; the runtime has nothing to do with it.
 - macOS or Windows.
 - Rust toolchain from `rust-toolchain.toml` (`1.96.0`, with `rustfmt` and
   `clippy`).
-- Node.js 20 or newer and pnpm 10 or newer: only packaging and the check scripts
+- Node.js 20 or newer: only the `scripts/ci` check scripts
   need them.
 
 ### Install
@@ -77,7 +77,6 @@ in packaging only; the runtime has nothing to do with it.
 Node dependencies are needed for packaging, releases and the guard scripts:
 
 ```bash
-pnpm install
 ```
 
 ### Run in Development
@@ -117,7 +116,7 @@ node scripts/ci/check-release-guards.mjs
 node scripts/gpui/vendor.mjs gpui-pre --check
 ```
 
-Format JS files with `pnpm format`.
+Format JS files with your editor's formatter (no JS package manager is configured).
 
 ## Repository Layout
 

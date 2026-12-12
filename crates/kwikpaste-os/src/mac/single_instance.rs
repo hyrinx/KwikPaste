@@ -1,4 +1,4 @@
-//! macOS 单实例：`/tmp/<identifier>_si.sock`，与 tauri-plugin-single-instance 相同。
+//! macOS 单实例：`/tmp/<identifier>_si.sock`，与 1.x 的单实例协议相同。
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};

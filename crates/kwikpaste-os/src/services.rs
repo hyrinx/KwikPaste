@@ -1,7 +1,7 @@
 //! core 要用、只能由平台层提供的能力（[`PlatformServices`]）：前台应用识别、运行中应用枚举、
 //! 应用包元信息读取、复制提示音。
 //!
-//! 从 1.x 的 `src-tauri/src/clipboard/{source,apps_registry,sound}.rs` 移植。应用 id
+//! 从 1.x 的剪贴板来源、应用登记与提示音实现移植。应用 id
 //! （macOS bundle id / Windows exe 绝对路径）、显示名与报错文案都与 1.x 一致：2.0 打开的是 1.x 的数据库，
 //! `clipboard_apps` 里的 id 必须对得上。
 

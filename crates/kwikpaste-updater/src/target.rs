@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-/// NSIS 安装程序在 `SHCTX` 下写安装目录的键（Tauri 模板的 `Software\<publisher>\<product>`）。
+/// NSIS 安装程序在 `SHCTX` 下写安装目录的键（`Software\<publisher>\<product>`）。
 #[cfg(target_os = "windows")]
 const NSIS_INSTALL_KEY: &str = r"Software\fastthree\KwikPaste";
 const NSIS_UNINSTALLER: &str = "uninstall.exe";
@@ -116,7 +116,7 @@ impl InstallKind {
     }
 }
 
-/// 与 Tauri 相同的架构名。
+/// 更新清单使用的架构名。
 fn arch() -> &'static str {
     if cfg!(target_arch = "aarch64") {
         "aarch64"

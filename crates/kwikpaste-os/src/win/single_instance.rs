@@ -1,4 +1,4 @@
-//! Windows 单实例：命名互斥量 + 收 `WM_COPYDATA` 的隐藏窗口，名字与 tauri-plugin-single-instance 一致。
+//! Windows 单实例：命名互斥量 + 收 `WM_COPYDATA` 的隐藏窗口，名字与 1.x 的单实例协议一致。
 
 use std::ffi::c_void;
 use std::io;
@@ -22,7 +22,7 @@ use windows::core::{HSTRING, PCWSTR};
 
 use crate::single_instance::{Claim, Invocation, current_invocation, decode_pipe, encode_pipe};
 
-/// `COPYDATASTRUCT::dwData`，与 tauri-plugin-single-instance 相同。
+/// `COPYDATASTRUCT::dwData`，与 1.x 的单实例协议相同。
 const COPYDATA_TAG: usize = 1542;
 /// 互斥量已存在、但对方的窗口还没建好（正在启动或退出）时，最多等这么久。
 const FIND_WINDOW_TIMEOUT: Duration = Duration::from_secs(2);
@@ -354,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn production_names_match_the_tauri_plugin() {
+    fn production_names_match_the_1x_protocol() {
         let names = Names::new("com.fastthree.kwikpaste");
 
         assert_eq!(names.class.to_string(), "com.fastthree.kwikpaste-sic");

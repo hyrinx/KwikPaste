@@ -96,8 +96,15 @@ start_server
 echo ready > "$server_dir/ready"
 probe ready
 
-password="e2e-$(uuidgen | tr -d '-')"
-pnpm tauri signer generate --ci -p "$password" -w "$key_dir/e2e.key" -f >/dev/null
+# 打包器（独立 workspace）与签名器（kwikpaste-updater 的 bin，signer 特性）。
+cargo build --release --locked --manifest-path "$root/tools/packager/Cargo.toml"
+cargo build --release --locked -p kwikpaste-updater --features signer --bin kwikpaste-signer
+packager="$root/tools/packager/target/release/kwikpaste-packager"
+signer="$root/target/release/kwikpaste-signer"
+[[ -x "$packager" ]] || fail 'kwikpaste-packager was not built'
+[[ -x "$signer" ]] || fail 'kwikpaste-signer was not built'
+
+"$signer" keygen --pubkey "$key_dir/e2e.key.pub" --secret "$key_dir/e2e.key" --force >/dev/null
 
 build() {
   local version="$1" out="$2"
@@ -112,8 +119,8 @@ text = re.sub(r'(\[workspace\.package\].*?^version\s*=\s*")[^"]+(")',
 open(path, 'w', encoding='utf-8', newline='').write(text)
 PY
   cargo build --release -p kwikpaste-app --features e2e-overrides --target "$target"
-  TAURI_SIGNING_PRIVATE_KEY="$key_dir/e2e.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$password" \
-    node scripts/release/package-native.mjs --target "$target" --out "$out" --identity test --pubkey "$key_dir/e2e.key.pub" --features e2e-overrides
+  KWIKPASTE_SIGNING_PRIVATE_KEY="$key_dir/e2e.key" \
+    "$packager" package --target "$target" --out "$out" --identity test --pubkey "$key_dir/e2e.key.pub"
 }
 
 build "$old_version" "$old_out"

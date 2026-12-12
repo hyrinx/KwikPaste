@@ -24,15 +24,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v6
       - uses: dtolnay/rust-toolchain@1.96.0
         with:
           targets: x86_64-pc-windows-msvc
-      - name: Install the pinned Tauri CLI
-        run: pnpm install --frozen-lockfile
       - name: Build, serve and run the real Windows updater
         shell: pwsh
         env:
@@ -44,15 +38,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v6
       - uses: dtolnay/rust-toolchain@1.96.0
         with:
           targets: aarch64-apple-darwin
-      - name: Install the pinned Tauri CLI
-        run: pnpm install --frozen-lockfile
       - name: Build, serve and run the real macOS app swap
         shell: bash
         run: bash ./scripts/release/test-macos-update-e2e.sh

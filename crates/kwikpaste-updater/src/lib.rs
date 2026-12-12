@@ -1,7 +1,7 @@
 //! KwikPaste 2.x 自带的更新器：读 v2 清单、minisign 验签、流式下载、按安装形态交接，
 //! 外加随检查更新附带的使用统计与应用内公告。
 //!
-//! 依赖 `kwikpaste-core` 与 `kwikpaste-os`，不依赖 Tauri 与 GPUI；1.x 的 `src-tauri` 不依赖它。所有网络与文件操作都在
+//! 依赖 `kwikpaste-core` 与 `kwikpaste-os`，不依赖 GPUI。所有网络与文件操作都在
 //! core 的 tokio runtime 上执行，宿主（GPUI）在任何执行器里都可以直接 await 公开的 async 方法。
 //!
 //! 宿主要接的两个接口：
@@ -18,7 +18,7 @@ mod channel;
 mod download;
 pub mod extensions;
 pub mod feedback;
-mod handoff;
+pub mod handoff;
 mod http;
 mod manifest;
 mod os;
@@ -26,10 +26,14 @@ mod overrides;
 mod scheduler;
 mod target;
 mod usage;
-mod verify;
+pub mod verify;
 
 #[cfg(test)]
 mod testing;
+
+/// 发布签名工具（`signer` 特性）使用的 minisign 密钥对。
+#[cfg(feature = "signer")]
+pub use verify::SigningPair;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

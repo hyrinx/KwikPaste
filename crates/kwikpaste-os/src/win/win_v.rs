@@ -1,4 +1,4 @@
-//! 常驻键盘触发器：观察双击修饰键，并接管 `Win+V`（设置 `shortcuts.winV`，与 1.x `src-tauri/src/shortcut/win_v.rs` 相同）。
+//! 常驻键盘触发器：观察双击修饰键，并接管 `Win+V`（设置 `shortcuts.winV`，与 1.x 相同）。
 //!
 //! `Win+V` 是系统保留热键，`RegisterHotKey` 拦不住，也挡不住系统剪贴板历史面板弹出。所以开启期间
 //! 常驻一颗 `WH_KEYBOARD_LL` 钩子：V 按下时 Win 键按着就吞掉这次按下（自动重复也吞）和配对的松开，

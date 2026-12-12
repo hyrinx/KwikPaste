@@ -1,4 +1,4 @@
-//! 更新清单 `latest.json` 的解析，规则与 Tauri 的 updater 插件一致：
+//! 更新清单 `latest.json` 的解析：
 //!
 //! - `version`（别名 `name`）去掉开头的 `v` 后按 semver 解析；
 //! - `pub_date` 有值就必须是 RFC 3339，否则整个端点视为失败；
@@ -250,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_tauri_static_format() {
+    fn parses_the_static_format() {
         let release = manifest(json!({
             "version": "v2.0.1",
             "notes": "fixes",

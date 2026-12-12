@@ -2,9 +2,9 @@ name: Native Release
 
 # 2.x（GPUI 原生版）的发布流水线。本仓库只发 2.x；1.x 的 tag 不在 main 上构建。
 #
-#   push 标签 v2.*     正式发布：4 个目标 release 构建（正式身份、静态 CRT、macOS 10.15）→ tauri bundle 打包
-#                      （CLI 精确 2.11.4）→ 用 secrets 里的 TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) 签名 → 断言 →
-#                      上传到草稿 release → 在 runner 上实装、检查、卸载 → 生成 latest-v2.json 上传到草稿。
+#   push 标签 v2.*     正式发布：4 个目标 release 构建（正式身份、静态 CRT、macOS 10.15）→ tools/packager
+#                      （cargo-packager，纯 Rust）打包 → 用 secrets 里的 KWIKPASTE_RELEASE_SIGNING_KEY 签名 →
+#                      断言 → 上传到草稿 release → 在 runner 上实装、检查、卸载 → 生成 latest-v2.json 上传到草稿。
 #                      负责人检查草稿后手动发布；发布后由 channel-pointer-v2.yml 镜像到七牛
 #                      kwikpaste/v2/stable/latest.json（2.x 唯一的更新渠道），GitHub 兜底是 channel-v2-stable 里的 latest-v2.json。
 #   workflow_dispatch  干跑：同样构建、打包、断言、实装测试、生成清单，只是用 prepare 里临时生成的一次性密钥签名；
@@ -43,11 +43,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
-
       # 标签、[workspace.package] version、Cargo.lock 三者一致；干跑用工作区版本拼出标签名。
       - name: Resolve version
         id: version
@@ -55,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          version="$(node --input-type=module -e "import { workspaceVersion } from './scripts/release/package-native.mjs'; console.log(workspaceVersion());")"
+          version="$(awk '/^\[workspace\.package\]/{in_sec=1;next} /^\[/{in_sec=0} in_sec && /^version *= */{sub(/^version *= *"/,"");sub(/"$/,"");print;exit}' Cargo.toml)"
           if ! grep -A1 '^name = "kwikpaste-app"$' Cargo.lock | grep -qx "version = \"${version}\""; then
             echo "::error::Cargo.lock does not have kwikpaste-app ${version}."
             exit 1
@@ -143,22 +138,17 @@ jobs:
           path: release-body.md
           retention-days: 7
 
-      # 干跑用的一次性签名密钥：4 个构建 job 共用，清单 job 用它的公钥验签。带随机口令：Windows 上不能有空的环境变量。
-      - name: Install Tauri CLI
-        if: steps.version.outputs.dry_run == 'true'
-        uses: pnpm/action-setup@v6
-
+      # 干跑用的一次性签名密钥：4 个构建 job 共用，清单 job 用它的公钥验签。
+      # kwikpaste-signer 是纯 Rust 的 minisign 密钥生成器；keygen 只在 Linux runner 上现编一次。
       - name: Generate a throwaway signing key
         if: steps.version.outputs.dry_run == 'true'
         shell: bash
         run: |
           set -euo pipefail
 
-          pnpm install --frozen-lockfile
+          cargo build --release --locked -p kwikpaste-updater --features signer --bin kwikpaste-signer
           mkdir -p dry-run-key
-          password="dry-run-$(openssl rand -hex 16)"
-          pnpm tauri signer generate --ci -p "${password}" -w dry-run-key/dry-run.key -f > /dev/null
-          printf '%s' "${password}" > dry-run-key/password.txt
+          target/release/kwikpaste-signer keygen --pubkey dry-run-key/dry-run.key.pub --secret dry-run-key/dry-run.key --force
 
       - name: Upload the throwaway signing key
         if: steps.version.outputs.dry_run == 'true'
@@ -228,19 +218,10 @@ jobs:
         with:
           key: native-release-${{ matrix.target }}
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: pnpm
-
-      # tauri bundle 用 lockfile 里精确的 @tauri-apps/cli 2.11.4。
-      - name: Install Tauri CLI
-        shell: bash
-        run: pnpm install --frozen-lockfile
 
       - name: Path length guard
         if: runner.os == 'Windows'
@@ -309,8 +290,7 @@ jobs:
 
           key_dir="${RUNNER_TEMP}/dry-run-key"
           {
-            echo "TAURI_SIGNING_PRIVATE_KEY=$(cat "${key_dir}/dry-run.key")"
-            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(cat "${key_dir}/password.txt")"
+            echo "KWIKPASTE_SIGNING_PRIVATE_KEY=${key_dir}/dry-run.key"
             echo "UPDATER_PUBKEY=${key_dir}/dry-run.key.pub"
             echo "PUBKEY_ARGS=--pubkey ${key_dir}/dry-run.key.pub"
           } >> "${GITHUB_ENV}"
@@ -318,13 +298,21 @@ jobs:
       - name: Use the release signing key
         if: needs.prepare.outputs.dry_run != 'true'
         shell: bash
+        env:
+          KWIKPASTE_RELEASE_SIGNING_KEY: ${{ secrets.KWIKPASTE_RELEASE_SIGNING_KEY }}
         run: |
+          set -euo pipefail
+
+          if [[ -z "${KWIKPASTE_RELEASE_SIGNING_KEY}" ]]; then
+            echo "::error::Secret KWIKPASTE_RELEASE_SIGNING_KEY is missing; it holds the base64 minisign private key (kwikpaste-signer keygen / public-key can produce it from the same key pair 1.x used)."
+            exit 1
+          fi
           echo "UPDATER_PUBKEY=crates/kwikpaste-updater/pubkey.txt" >> "${GITHUB_ENV}"
           echo "PUBKEY_ARGS=" >> "${GITHUB_ENV}"
 
       # macOS 用固定的自签名证书签名（scripts/release/macos-signing-cert.sh）：指定要求是“标识符 + 证书”，
       # 跨版本不变，更新后辅助功能授权仍有效（ad-hoc 签名的指定要求是 cdhash，每次更新都失效）。
-      # 干跑现生成一次性证书，不读 secrets。tauri 的 APPLE_CERTIFICATE 只认 Apple 证书，所以自己导入钥匙串。
+      # 干跑现生成一次性证书，不读 secrets。cargo-packager 的 APPLE_CERTIFICATE 只认 Apple 证书，所以自己导入钥匙串。
       - name: Generate a throwaway macOS certificate
         if: runner.os == 'macOS' && needs.prepare.outputs.dry_run == 'true'
         shell: bash
@@ -365,22 +353,25 @@ jobs:
           rm -rf "${cert_dir}"
           echo "APPLE_SIGNING_IDENTITY=KwikPaste Code Signing" >> "${GITHUB_ENV}"
 
-      # macOS：CI=false 时 dmg 才做 Finder 布局。
+      # tools/packager（cargo-packager，纯 Rust）出 NSIS + 便携 zip（Windows）或 .app/.dmg/.app.tar.gz（macOS）。
+      - name: Build the packager tool
+        shell: bash
+        run: cargo build --release --locked --manifest-path tools/packager/Cargo.toml
+
       - name: Package (dry run)
         if: needs.prepare.outputs.dry_run == 'true'
         shell: bash
         env:
           CI: ${{ runner.os == 'macOS' && 'false' || 'true' }}
-        run: node scripts/release/package-native.mjs --target ${{ matrix.target }} --out dist --features production-identity ${PUBKEY_ARGS}
+        run: tools/packager/target/release/kwikpaste-packager package --target ${{ matrix.target }} --out dist --identity production ${PUBKEY_ARGS}
 
       - name: Package
         if: needs.prepare.outputs.dry_run != 'true'
         shell: bash
         env:
           CI: ${{ runner.os == 'macOS' && 'false' || 'true' }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: node scripts/release/package-native.mjs --target ${{ matrix.target }} --out dist --features production-identity
+          KWIKPASTE_SIGNING_PRIVATE_KEY: ${{ secrets.KWIKPASTE_RELEASE_SIGNING_KEY }}
+        run: tools/packager/target/release/kwikpaste-packager package --target ${{ matrix.target }} --out dist --identity production
 
       - name: Check the rendered installer script
         if: runner.os == 'Windows'
@@ -390,7 +381,7 @@ jobs:
           if [[ "${{ matrix.target }}" == aarch64-* ]]; then
             arch=arm64
           fi
-          node scripts/ci/check-nsis-render.mjs "dist/nsis/${arch}" --version "${VERSION}" --arch "${arch}"
+          node scripts/ci/check-nsis-render.mjs "target/${{ matrix.target }}/release/bundle/.cargo-packager/nsis/${arch}" --version "${VERSION}" --arch "${arch}"
 
       # 资产名、.sig 验签、便携包结构、.app.tar.gz 结构与 Info.plist、e2e-overrides 哨兵、安装包体积预算。
       - name: Check the packages
@@ -413,7 +404,7 @@ jobs:
           hdiutil imageinfo "${dmg}" | tee dmg-info.txt | grep -E '^Format: '
           grep -qx 'Format: UDZO' dmg-info.txt
 
-          app="target/${{ matrix.target }}/release/bundle/macos/KwikPaste.app"
+          app="target/${{ matrix.target }}/release/bundle/KwikPaste.app"
           codesign --verify --strict --deep "${app}"
           codesign -dv --verbose=2 "${app}" 2>&1
           requirement="$(codesign -d -r- "${app}" 2>&1 | grep '^designated => ')"
@@ -427,7 +418,7 @@ jobs:
       - name: Package the test identity
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: bash
-        run: node scripts/release/package-native.mjs --target ${{ matrix.target }} --out dist-test --identity test --os-gate-test --no-sign
+        run: tools/packager/target/release/kwikpaste-packager package --target ${{ matrix.target }} --out dist-test --identity test --os-gate-test --no-sign
 
       - name: Upload packages
         uses: actions/upload-artifact@v4

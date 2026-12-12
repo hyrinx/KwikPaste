@@ -1,0 +1,29 @@
+[package]
+name = "kwikpaste-packager"
+description = "KwikPaste 发布打包器：cargo-packager + kwikpaste-signer，纯 Rust，不依赖 Node 与 Tauri CLI。"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# 独立于根 workspace：只给发布/打包用，不进入应用的依赖树。
+[workspace]
+
+[[bin]]
+name = "kwikpaste-packager"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+# 0.11.8 的 `native-tls` 特性漏声明 `dep:native-tls`（上游 bug），vendored 版在 Windows 要编 OpenSSL；
+# 这条 TLS 只用于下载 NSIS 工具，走 rustls 即可。
+cargo-packager = { version = "=0.11.8", default-features = false, features = ["cli", "rustls-tls"] }
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tar = "0.4"
+time = { version = "0.3", features = ["formatting"] }
+toml = "0.8"
+
+[profile.release]
+strip = true

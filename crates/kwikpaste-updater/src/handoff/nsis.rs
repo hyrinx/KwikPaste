@@ -1,5 +1,5 @@
 //! NSIS 安装版：自动更新用 `/S /R /UPDATE /ARGS <参数>` 静默安装并隐藏重启，手动更新保留 `/P` 被动模式。
-//! 参数转义沿用 Tauri，`/` 也要加引号，免得 NSIS 当成自己的开关。
+//! 参数转义：`/` 也要加引号，免得 NSIS 当成自己的开关。
 
 use std::ffi::OsString;
 
@@ -31,7 +31,7 @@ pub(crate) fn launch(file: &std::path::Path, parameters: &str, silent: bool) -> 
     Ok(())
 }
 
-/// 与 Tauri `escape_nsis_current_exe_arg` 相同：按 Windows 命令行规则加引号和反斜杠，
+/// 按 Windows 命令行规则加引号和反斜杠，
 /// 含空白、`/` 或为空时整体加引号。
 pub(crate) fn escape_arg(arg: &str) -> String {
     let quote = arg.chars().any(|c| c == ' ' || c == '\t' || c == '/') || arg.is_empty();
@@ -59,7 +59,7 @@ pub(crate) fn escape_arg(arg: &str) -> String {
 }
 
 /// `ShellExecuteW("open", file, parameters)`，检查返回值：小于等于 32 是失败
-/// （用户拒绝 UAC 时是 `ERROR_CANCELLED`）。Tauri 不检查，失败时应用会直接消失。
+/// （用户拒绝 UAC 时是 `ERROR_CANCELLED`）；不检查返回值的话失败时应用会直接消失。
 #[cfg(target_os = "windows")]
 pub(crate) fn shell_execute(file: &std::path::Path, parameters: &str) -> anyhow::Result<()> {
     use std::os::windows::ffi::OsStrExt;
@@ -100,9 +100,9 @@ pub(crate) fn shell_execute(file: &std::path::Path, parameters: &str) -> anyhow:
 mod tests {
     use super::*;
 
-    /// 与 Tauri `it_escapes_correctly_for_nsis` 的向量相同。
+    /// 按 Windows 命令行规则转义的向量。
     #[test]
-    fn escapes_like_tauri() {
+    fn escapes_nsis_args() {
         let cases = [
             ("something", "something"),
             ("--flag", "--flag"),

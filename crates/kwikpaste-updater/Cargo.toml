@@ -12,6 +12,14 @@ publish.workspace = true
 # 端到端测试专用：读 `KWIKPASTE_UPDATE_*` 等环境变量覆盖更新、统计、公告的地址和验签公钥。
 # 发布产物永远不开；不开时这些环境变量一律忽略（包括从旧进程继承来的）。
 e2e-overrides = []
+# 发布签名工具（`kwikpaste-signer`），只在打包和发布时用。
+signer = ["dep:ed25519-dalek", "dep:blake2", "dep:rand"]
+
+# 发布签名工具：给安装包、便携包等生成 `.sig`，以及生成一次性的干跑密钥对。
+[[bin]]
+name = "kwikpaste-signer"
+path = "src/bin/kwikpaste-signer.rs"
+required-features = ["signer"]
 
 [dependencies]
 anyhow.workspace = true
@@ -45,9 +53,23 @@ windows-sys = { workspace = true, features = ["Win32_UI_Shell", "Win32_UI_Window
 [target.'cfg(target_os = "macos")'.dependencies]
 tar.workspace = true
 
+# minisign 签名（`kwikpaste-signer`）与测试里的一次性密钥：只在签名工具和测试里用，
+# 不进产品运行时。
+[dependencies.ed25519-dalek]
+workspace = true
+optional = true
+
+[dependencies.blake2]
+workspace = true
+optional = true
+
+[dependencies.rand]
+workspace = true
+optional = true
+
 [dev-dependencies]
-blake2.workspace = true
 ed25519-dalek.workspace = true
+blake2.workspace = true
 rand.workspace = true
 tar.workspace = true
 

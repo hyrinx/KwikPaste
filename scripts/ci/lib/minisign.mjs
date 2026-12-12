@@ -1,8 +1,8 @@
 // Verifies the updater signatures (`.sig`) the way the 1.x updater and kwikpaste-updater do.
 //
-// A `.sig` file is base64 of a minisign signature file; the public key in tauri.conf.json (and
-// crates/kwikpaste-updater/pubkey.txt) is base64 of a minisign public key file. Signatures made by
-// `tauri signer` are prehashed (`ED`: Ed25519 over BLAKE2b-512 of the file); legacy `Ed` signs the bytes.
+// A `.sig` file is base64 of a minisign signature file; the public key in crates/kwikpaste-updater/pubkey.txt
+// is base64 of a minisign public key file. Signatures made by `kwikpaste-signer` are prehashed by default
+// (`ED`: Ed25519 over BLAKE2b-512 of the file); legacy `Ed` signs the bytes.
 // The global signature covers the signature plus the trusted comment.
 import { createHash, createPublicKey, verify } from "node:crypto";
 
@@ -11,7 +11,7 @@ const decodeBase64Text = (text) => {
 };
 
 /**
- * Parses a public key in the tauri.conf.json format: `{ keyId, key }` (key id as upper-case hex, the way
+ * Parses a public key in the minisign format: `{ keyId, key }` (key id as upper-case hex, the way
  * `minisign` prints it).
  */
 export const parsePublicKey = (text) => {

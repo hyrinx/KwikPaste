@@ -1,6 +1,6 @@
-//! 全局热键：global-hotkey（1.x 的 tauri-plugin-global-shortcut 用的同一个 crate）。
+//! 全局热键：global-hotkey（1.x 也用同一个 crate）。
 //!
-//! - 切换面板：设置 `shortcuts.openClipboard`（Tauri accelerator 字面量，如 `Alt+C`，用
+//! - 切换面板：设置 `shortcuts.openClipboard`（快捷键字面量，如 `Alt+C`，用
 //!   `HotKey::try_from` 解析，与 1.x 一致）。
 //! - 快速粘贴：`shortcuts.quickPaste` 打开时注册「修饰键 + 1…9、0」，粘贴「全部」视图里的第 1…10 条
 //!   （见 [`super::paste::quick_paste`]）。
@@ -618,7 +618,7 @@ mod tests {
     }
 
     #[test]
-    fn tauri_accelerators_parse_like_1x() {
+    fn accelerators_parse_like_1x() {
         let parsed = |text: &str| parse(text).expect("valid").expect("not empty");
 
         assert_eq!(

@@ -1,5 +1,5 @@
 //! 窗口材质：设置 `appearance.material`（default / mica / acrylic，acrylic 现在是磨砂），与 1.x 的
-//! `src-tauri/src/window/material.rs` 相同的契约和门槛，DWM 细节在 `kwikpaste_os::win::material`。
+//! 契约和门槛相同，DWM 细节在 `kwikpaste_os::win::material`。
 //!
 //! 设置值先收敛成「这台机器上真正生效的材质」（[`WindowMaterial::effective`]）：
 //! - 系统不支持（Mica 要 Windows 11，磨砂要 Windows 10 1809）→ default，与 1.x 相同；

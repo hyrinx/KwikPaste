@@ -82,23 +82,14 @@ jobs:
               output.write("targets=" + json.dumps([item["target"] for item in matrix]) + "\n")
               output.write(f"id={id}\nversion={version}\nprotocol={protocols[0]}\ndry_run={str(dry_run).lower()}\n")
           PY
-      - uses: pnpm/action-setup@v6
-        if: steps.extension.outputs.dry_run == 'true'
-      - uses: actions/setup-node@v6
-        if: steps.extension.outputs.dry_run == 'true'
-        with:
-          node-version: 24
-          cache: pnpm
-      # 与 native-release 相同，口令非空，四个目标共用一次性密钥。
+      # 与 native-release 相同，四个目标共用一次性密钥（kwikpaste-signer 现编）。
       - name: Generate throwaway signing key
         if: steps.extension.outputs.dry_run == 'true'
         run: |
           set -euo pipefail
-          pnpm install --frozen-lockfile
+          cargo build --release --locked -p kwikpaste-updater --features signer --bin kwikpaste-signer
           mkdir -p dry-run-key
-          password="dry-run-$(openssl rand -hex 16)"
-          pnpm tauri signer generate --ci -p "${password}" -w dry-run-key/dry-run.key -f > /dev/null
-          printf '%s' "${password}" > dry-run-key/password.txt
+          ./target/release/kwikpaste-signer keygen --pubkey dry-run-key/dry-run.key.pub --secret dry-run-key/dry-run.key --force
       - uses: actions/upload-artifact@v4
         if: steps.extension.outputs.dry_run == 'true'
         with:
@@ -165,14 +156,8 @@ jobs:
           python extensions/ppocr/fetch_models.py
           python extensions/ppocr/build_ort.py --target "${{ matrix.triple }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Install pinned Tauri CLI
-        shell: bash
-        run: pnpm install --frozen-lockfile
+      - name: Build kwikpaste-signer
+        run: cargo build --release --locked -p kwikpaste-updater --features signer --bin kwikpaste-signer
       - name: Build PP-OCR extension
         if: needs.prepare.outputs.id == 'ppocr'
         shell: pwsh
@@ -223,39 +208,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export TAURI_SIGNING_PRIVATE_KEY="$(cat "${RUNNER_TEMP}/dry-run-key/dry-run.key")"
-          export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "${RUNNER_TEMP}/dry-run-key/password.txt")"
-          node --input-type=module - <<'JS'
-          import { spawnSync } from 'node:child_process';
-          import { tauriCli } from './scripts/release/package-native.mjs';
-          for (const id of JSON.parse(process.env.EXT_IDS)) {
-            const binary = `dist/KwikPaste-ext-${id}_${process.env.VERSION}_${process.env.EXT_TARGET}${process.env.RUNNER_OS === 'Windows' ? '.exe' : ''}`;
-            const result = spawnSync(process.execPath, [tauriCli(), 'signer', 'sign', binary], { stdio: 'inherit' });
-            if (result.error) throw result.error;
-            if (result.status !== 0) process.exit(result.status ?? 1);
-          }
-          JS
+          suffix=""
+          if [[ "${RUNNER_OS}" == Windows ]]; then suffix=".exe"; fi
+          for id in $(jq -r '.[]' <<< "${EXT_IDS}" | tr -d '\r'); do
+            name="dist/KwikPaste-ext-${id}_${VERSION}_${EXT_TARGET}${suffix}"
+            ./target/release/kwikpaste-signer sign "${name}" --secret "${RUNNER_TEMP}/dry-run-key/dry-run.key"
+          done
       - name: Sign
         if: needs.prepare.outputs.dry_run != 'true'
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          KWIKPASTE_SIGNING_PRIVATE_KEY: ${{ secrets.KWIKPASTE_RELEASE_SIGNING_KEY }}
         run: |
-          node --input-type=module - <<'JS'
-          import { existsSync, readFileSync } from 'node:fs';
-          import { spawnSync } from 'node:child_process';
-          import { tauriCli } from './scripts/release/package-native.mjs';
-          const key = process.env.TAURI_SIGNING_PRIVATE_KEY;
-          if (!key) throw new Error('Missing release signing key');
-          if (existsSync(key)) process.env.TAURI_SIGNING_PRIVATE_KEY = readFileSync(key, 'utf8').trim();
-          for (const id of JSON.parse(process.env.EXT_IDS)) {
-            const binary = `dist/KwikPaste-ext-${id}_${process.env.VERSION}_${process.env.EXT_TARGET}${process.env.RUNNER_OS === 'Windows' ? '.exe' : ''}`;
-            const result = spawnSync(process.execPath, [tauriCli(), 'signer', 'sign', binary], { stdio: 'inherit' });
-            if (result.error) throw result.error;
-            if (result.status !== 0) process.exit(result.status ?? 1);
-          }
-          JS
+          set -euo pipefail
+          if [[ -z "${KWIKPASTE_SIGNING_PRIVATE_KEY}" ]]; then
+            echo "::error::Secret KWIKPASTE_RELEASE_SIGNING_KEY is missing."
+            exit 1
+          fi
+          suffix=""
+          if [[ "${RUNNER_OS}" == Windows ]]; then suffix=".exe"; fi
+          for id in $(jq -r '.[]' <<< "${EXT_IDS}" | tr -d '\r'); do
+            name="dist/KwikPaste-ext-${id}_${VERSION}_${EXT_TARGET}${suffix}"
+            ./target/release/kwikpaste-signer sign "${name}"
+          done
       - name: Verify signed binary
         shell: bash
         env:

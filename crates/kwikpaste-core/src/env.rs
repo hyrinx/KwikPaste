@@ -1,13 +1,13 @@
 //! 宿主传入的运行环境与应用身份。
 
 /// 应用标识，决定数据目录 `%LOCALAPPDATA%\<id>` / `~/Library/Application Support/<id>`。
-/// 与 1.x 的 `tauri.conf.json` 相同，2.0 靠它找到 1.x 的数据，不能改。
+/// 与 1.x 的打包配置相同，2.0 靠它找到 1.x 的数据，不能改。
 pub const APP_IDENTIFIER: &str = "com.fastthree.kwikpaste";
 
 /// 产品名，与 1.x 的 `productName` 相同。
 pub const APP_NAME: &str = "KwikPaste";
 
-/// 数据隔离用的运行环境，取代 1.x 里 Tauri 注入的 `cfg!(dev)`：dev 数据落 `dev/`，正式版落 `prod/`。
+/// 数据隔离用的运行环境：dev 数据落 `dev/`，正式版落 `prod/`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AppEnv {
     Dev,

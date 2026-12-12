@@ -1,4 +1,4 @@
-//! 托盘：tray-icon + muda（1.x 经 Tauri 用的同一系 crate），在主线程创建，由 GPUI 的消息循环派发。
+//! 托盘：tray-icon + muda（1.x 也用的同一系 crate），在主线程创建，由 GPUI 的消息循环派发。
 //!
 //! 与 1.x 相同：菜单是「打开剪贴板」「偏好设置…」「退出快贴」，文案取 `kwikpaste_core::i18n::tray`，跟随
 //! `appearance.language`；显隐跟随 `general.trayIcon`；Windows 左键单击按 `general.trayClick`

@@ -124,7 +124,7 @@ impl CorePaths {
         }
     }
 
-    /// 按 1.x（Tauri 2）同样的规则解析本机根目录，并检测便携模式。只算路径，不碰磁盘上的数据。
+    /// 按 1.x 同样的规则解析本机根目录，并检测便携模式。只算路径，不碰磁盘上的数据。
     pub fn for_native(identifier: &str, env: AppEnv) -> Result<Self> {
         let local_data_root = dirs::data_local_dir()
             .context("failed to resolve app local data dir")?
@@ -800,7 +800,7 @@ mod tests {
 
     // 只算路径，不调用会建目录、写 manifest 的方法，避免碰到本机已安装版本的数据。
     #[test]
-    fn native_layout_matches_tauri_resolution() {
+    fn native_layout_matches_1x_resolution() {
         let paths = CorePaths::for_native(APP_IDENTIFIER, AppEnv::Prod).unwrap();
         let local = dirs::data_local_dir().unwrap().join(APP_IDENTIFIER);
 

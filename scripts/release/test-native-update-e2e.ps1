@@ -4,10 +4,11 @@
 
 .DESCRIPTION
     This is deliberately separate from the production release workflow.  It generates a fresh minisign
-    key in a temporary directory, builds with `e2e-overrides`, serves a v2 manifest from loopback, and
-    runs the real self-test update driver.  The production identifier, `~/.tauri`, and the installed
-    official KwikPaste are never touched.  The script is Windows-only; the same manifest/package
-    contract is exercised by the macOS job in native-update-e2e.yml.
+    key in a temporary directory (kwikpaste-signer), builds with `e2e-overrides`, packages through the
+    Rust packager (tools/packager), serves a v2 manifest from loopback, and runs the real self-test
+    update driver.  The production identifier and the installed official KwikPaste are never touched.
+    The script is Windows-only; the same manifest/package contract is exercised by the macOS job in
+    native-update-e2e.yml.
 
     The app self-test performs check -> signed download -> platform handoff.  A second and a wrong-key
     manifest are tried first; their processes must report signature refusal and leave the old install in
@@ -40,17 +41,11 @@ $originalManifest = [IO.File]::ReadAllText((Join-Path $root 'Cargo.toml'))
 $lockPath = Join-Path $root 'Cargo.lock'
 $originalLock = [IO.File]::ReadAllText($lockPath)
 $originalEnv = @{}
-foreach ($name in @('TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', 'KWIKPASTE_UPDATE_ENDPOINT', 'KWIKPASTE_UPDATE_PUBLIC_KEY', 'KWIKPASTE_SELFTEST')) {
+foreach ($name in @('KWIKPASTE_SIGNING_PRIVATE_KEY', 'KWIKPASTE_UPDATE_ENDPOINT', 'KWIKPASTE_UPDATE_PUBLIC_KEY', 'KWIKPASTE_SELFTEST')) {
     $originalEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
-$tauriCli = $env:KWIKPASTE_TAURI_CLI
-if (-not $tauriCli) {
-    $candidates = @(
-        (Join-Path $root 'node_modules\@tauri-apps\cli\tauri.js'),
-        (Join-Path $root '..\..\..\node_modules\@tauri-apps\cli\tauri.js')
-    )
-    $tauriCli = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-}
+$packager = Join-Path $root 'tools\packager\target\release\kwikpaste-packager.exe'
+$signer = Join-Path $root 'target\release\kwikpaste-signer.exe'
 
 function Write-Utf8([string] $path, [string] $text) {
     [IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))
@@ -71,13 +66,13 @@ function Run([string] $file, [string[]] $arguments, [hashtable] $env = @{}) {
     }
 }
 
-function Run-Tauri {
-    param([Parameter(Position = 0, ValueFromRemainingArguments = $true)] [string[]] $arguments)
-    if (-not $tauriCli) { throw 'the pinned @tauri-apps/cli entry point was not found; run pnpm install first' }
-    $nodeArguments = [System.Collections.Generic.List[string]]::new()
-    [void]$nodeArguments.Add([string]$tauriCli)
-    foreach ($argument in $arguments) { [void]$nodeArguments.Add([string]$argument) }
-    Run 'node' $nodeArguments.ToArray()
+function Build-Tools {
+    # 打包器（独立 workspace）与签名器（kwikpaste-updater 的 bin，signer 特性）。
+    Run 'cargo' @('build', '--release', '--locked', '--manifest-path', (Join-Path $root 'tools\packager\Cargo.toml'))
+    Run 'cargo' @('build', '--release', '--locked', '-p', 'kwikpaste-updater', '--features', 'signer', '--bin', 'kwikpaste-signer')
+    foreach ($tool in @($packager, $signer)) {
+        if (-not (Test-Path $tool)) { throw "$tool was not built" }
+    }
 }
 
 function Set-Version([string] $version) {
@@ -97,7 +92,7 @@ function Build-Version([string] $version, [string] $out) {
     Run 'cargo' @('clean', '--release', '-p', 'kwikpaste-app', '--target', $Target)
     Run 'cargo' @('build', '--release', '--target', $Target, '-p', 'kwikpaste-app', '--features', 'e2e-overrides') @{ CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static' }
     New-Item -ItemType Directory -Force -Path $out | Out-Null
-    Run 'node' @('scripts/release/package-native.mjs', '--target', $Target, '--out', $out, '--identity', 'test', '--pubkey', (Join-Path $keyDir 'e2e.key.pub'), '--features', 'e2e-overrides') @{ TAURI_SIGNING_PRIVATE_KEY = (Join-Path $keyDir 'e2e.key'); TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $env:E2E_SIGNING_PASSWORD; KWIKPASTE_TAURI_CLI = $tauriCli }
+    Run $packager @('package', '--target', $Target, '--out', $out, '--identity', 'test', '--pubkey', (Join-Path $keyDir 'e2e.key.pub')) @{ KWIKPASTE_SIGNING_PRIVATE_KEY = (Join-Path $keyDir 'e2e.key') }
 }
 
 function Make-Manifest([string] $artifact, [string] $signature) {
@@ -195,17 +190,8 @@ function Run-Portable {
     Write-Utf8 $manifestPath $script:oldManifest
     $wrong = Join-Path $run 'wrong.key'
     $wrongPub = Join-Path $run 'wrong.key.pub'
-    Run-Tauri @('signer', 'generate', '--ci', '-p', 'wrong-e2e', '-w', $wrong, '-f')
-    $savedKey = $env:TAURI_SIGNING_PRIVATE_KEY
-    $savedPassword = $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-    $env:TAURI_SIGNING_PRIVATE_KEY = [IO.File]::ReadAllText($wrong).Trim()
-    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = 'wrong-e2e'
-    try {
-        Run-Tauri @('signer', 'sign', (Join-Path $serverDir (Split-Path $newZip -Leaf)))
-    } finally {
-        $env:TAURI_SIGNING_PRIVATE_KEY = $savedKey
-        $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $savedPassword
-    }
+    Run $signer @('keygen', '--pubkey', $wrongPub, '--secret', $wrong, '--force')
+    Run $signer @('sign', (Join-Path $serverDir (Split-Path $newZip -Leaf)), '--secret', $wrong)
     $wrongSig = (Get-Content "$(Join-Path $serverDir (Split-Path $newZip -Leaf)).sig" -Raw).Trim()
     $json = Get-Content $manifestPath -Raw | ConvertFrom-Json
     $json.platforms.'windows-x86_64-portable'.signature = $wrongSig
@@ -277,15 +263,11 @@ function Remove-TestIdentityArtifacts {
 
 try {
     New-Item -ItemType Directory -Force -Path $run, $keyDir, $serverDir, $oldOut, $newOut | Out-Null
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node is required' }
     if (-not $SkipBuild) {
-        $password = 'e2e-' + [guid]::NewGuid().ToString('N')
-        $env:E2E_SIGNING_PASSWORD = $password
-        Run-Tauri @('signer', 'generate', '--ci', '-p', $password, '-w', (Join-Path $keyDir 'e2e.key'), '-f')
+        Build-Tools
+        Run $signer @('keygen', '--pubkey', (Join-Path $keyDir 'e2e.key.pub'), '--secret', (Join-Path $keyDir 'e2e.key'), '--force')
         Build-Version $oldVersion $oldOut
         Build-Version $newVersion $newOut
-    } else {
-        $env:E2E_SIGNING_PASSWORD = ''
     }
     Start-LocalServer
     if ($Mode -in @('Portable', 'Both')) { Run-Portable }

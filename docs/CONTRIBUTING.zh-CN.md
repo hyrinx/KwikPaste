@@ -25,7 +25,7 @@ Linux 不在支持范围内，新增代码、依赖、构建产物和文档都�
 
 ## 架构
 
-KwikPaste 2.0 用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri 运行时：
+KwikPaste 2.0 用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri 与 Node：
 
 - `crates/kwikpaste-app` 是 GPUI 应用：窗口与面板、列表与预览、偏好页，以及托盘、快捷键、键盘/鼠标钩子、
   拖出、更新这些平台集成。
@@ -36,8 +36,8 @@ KwikPaste 2.0 用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri �
 - `crates/kwikpaste-updater` 负责检查更新、下载和换包；`crates/kwikpaste-emoji` 是表情面板；
   `crates/kwikpaste-ext-*` 是扩展协议与内置扩展。
 
-打包仍然用 Tauri CLI 的 `tauri bundle` 出安装包（NSIS / dmg），配置在
-`crates/kwikpaste-app/tauri.conf.json`。Tauri 只参与打包，运行时与它无关。
+打包用 `tools/packager`（cargo-packager 的 Rust 封装）出安装包（NSIS / dmg / 便携 zip），配置在
+`tools/packager/src/main.rs`。打包与运行时都是纯 Rust。
 
 ## 技术栈
 
@@ -45,8 +45,8 @@ KwikPaste 2.0 用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri �
 | ---- | ------------------------------------------------------- |
 | 桌面 | GPUI（`third_party/gpui/` 里打补丁的版本）              |
 | 数据 | Rust、sqlx、SQLite                                      |
-| 打包 | Tauri CLI 2.11.4 的 `tauri bundle`                      |
-| 构建 | Cargo workspace；pnpm 只供打包脚本与 lint               |
+| 打包 | `tools/packager`（cargo-packager 0.11.8 + kwikpaste-signer）|
+| 构建 | Cargo workspace；Node 只跑 `scripts/ci` 的检查脚本        |
 | 质量 | rustfmt、clippy、cargo test、Biome                      |
 
 ## 开始开发
@@ -55,14 +55,13 @@ KwikPaste 2.0 用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri �
 
 - macOS 或 Windows。
 - `rust-toolchain.toml` 指定的 Rust 工具链（`1.96.0`，包含 `rustfmt` 和 `clippy`）。
-- Node.js 20 或更高版本、pnpm 10 或更高版本：只有打包与检查脚本需要。
+- Node.js 20 或更高版本：只有 `scripts/ci` 的检查脚本需要。
 
 ### 安装依赖
 
 只有打包、发布和脚本守卫需要 Node 依赖：
 
 ```bash
-pnpm install
 ```
 
 ### 开发运行
@@ -102,7 +101,7 @@ node scripts/ci/check-release-guards.mjs
 node scripts/gpui/vendor.mjs gpui-pre --check
 ```
 
-格式化 JS：`pnpm format`。
+JS 文件用编辑器自带的格式化即可（仓库没有配置 JS 包管理器）。
 
 ## 仓库结构
 

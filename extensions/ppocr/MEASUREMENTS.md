@@ -95,7 +95,7 @@ but does not eliminate that peak or the next burst's cold-start cost.
   EOF exits 0); the idle lifetime was checked separately.
 - Root full workspace tests hit three unrelated environment-sensitive failures:
   `clipboard::read::tests::user_file_with_image_data_stays_files` (home resolution),
-  `paths::tests::native_layout_matches_tauri_resolution` (local-data resolution),
+  `paths::tests::native_layout_matches_1x_resolution` (local-data resolution),
   `win::autostart::tests::enable_writes_the_quoted_path_and_disable_removes_it`
   (access denied). With exactly those three excluded, the whole workspace passes,
   including both new core tests and the expanded updater dev-catalog test.

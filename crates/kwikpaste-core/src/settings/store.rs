@@ -60,8 +60,8 @@ impl DiskState {
 impl SettingsStore {
     /// 读取（首次启动时创建）`<app_data_dir>/config/settings.json`。
     ///
-    /// `system_locale` 是宿主取到的系统语言标签，与 1.x 用的 `tauri-plugin-os` `locale()`
-    /// 同源（sys-locale，BCP 47，如 `zh-CN`）；只在首次启动和恢复默认时决定界面语言。
+    /// `system_locale` 是宿主取到的系统语言标签（BCP 47，如 `zh-CN`，与 1.x 同源）；
+    /// 只在首次启动和恢复默认时决定界面语言。
     pub fn new(paths: &CorePaths, system_locale: Option<String>) -> Result<Self> {
         let dir = paths.config_dir()?;
         fs::create_dir_all(&dir).with_context(|| format!("failed to create dir at {dir:?}"))?;

@@ -1,4 +1,4 @@
-//! 普通启动的日志文件，与 1.x（tauri-plugin-log 2 的默认设置）相同：
+//! 普通启动的日志文件，与 1.x 的默认设置相同：
 //!
 //! - 位置：`<日志目录>/KwikPaste.log`（`CorePaths::log_dir`：安装版 `%LOCALAPPDATA%\<id>\logs`，
 //!   便携版 `data\logs`），追加写，1.x 留下的内容接着用；
@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const FILE_NAME: &str = "KwikPaste.log";
-/// tauri-plugin-log 的 `DEFAULT_MAX_FILE_SIZE`。
+/// 单个日志文件的默认大小上限（与 1.x 相同）。
 const MAX_BYTES: u64 = 40_000;
 const QUEUE_CAPACITY: usize = 256;
 const FLUSH_TIMEOUT: Duration = Duration::from_millis(200);

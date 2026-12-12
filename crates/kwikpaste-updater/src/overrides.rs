@@ -5,7 +5,7 @@
 
 /// 更新清单地址（只用这一个，不再读默认镜像）。
 pub(crate) const ENDPOINT: &str = "KWIKPASTE_UPDATE_ENDPOINT";
-/// 验签公钥（与 `tauri.conf.json` 里 `plugins.updater.pubkey` 同格式），测试用一次性密钥。
+/// 验签公钥（与 `pubkey.txt` 同格式），测试用一次性密钥。
 pub(crate) const PUBLIC_KEY: &str = "KWIKPASTE_UPDATE_PUBLIC_KEY";
 /// 使用统计的上报地址；设置后开发构建也上报。
 pub(crate) const USAGE_ENDPOINT: &str = "KWIKPASTE_USAGE_ENDPOINT";

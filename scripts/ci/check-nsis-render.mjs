@@ -1,17 +1,16 @@
-// Checks the NSIS script that `tauri bundle` rendered (target/<triple>/release/nsis/<arch>/) against the
-// install identity 1.x shipped with. 2.x installs over 1.x and keeps its data only if these stay the same:
-// product and binary name, identifier, publisher (the `Software\fastthree` key), the uninstall key, the
-// install mode, the start menu shortcut and the .kwikpastebak association.
+// Checks the NSIS script that cargo-packager rendered through our forked template
+// (target/<triple>/release/bundle/.cargo-packager/nsis/<arch>/installer.nsi) against the install
+// identity 1.x shipped with. 2.x installs over 1.x and keeps its data only if these stay the same:
+// product and binary name, identifier, publisher (the `Software\fastthree` key), the uninstall key,
+// the install mode, the start menu shortcut and the .kwikpastebak association.
 //
-// It also checks the assumptions packaging/windows/installer-hooks.nsh makes about the template of the
-// pinned CLI: the hooks file is included, its graceful `--quit` preinstall hook still precedes
-// `CheckIfAppIsRunning`, `.onInit` still inserts SetContext (where the OS gate runs), and the original
-// SetContext body has not changed.
+// It also checks the four KwikPaste changes baked into packaging/windows/installer.nsi: the OS build
+// gate in .onInit, the autostart snapshot in .onInit, the graceful `--quit` before
+// `CheckIfAppIsRunning`, and the tray-icon cleanup + autostart restore at the end of the install
+// section. --identity test checks the opposite for a throwaway package: nothing of the real identity
+// is left, so installing it on a developer machine cannot touch the installed 1.x.
 //
-// --identity test checks the opposite for a throwaway package: nothing of the real identity is left, so
-// installing it on a developer machine cannot touch the installed 1.x.
-//
-// Usage: node scripts/ci/check-nsis-render.mjs <dir with installer.nsi and utils.nsh> --version <v> --arch <x64|arm64> [--identity production|test]
+// Usage: node scripts/ci/check-nsis-render.mjs <dir with installer.nsi> --version <v> --arch <x64|arm64> [--identity production|test]
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,7 +20,7 @@ const say = (line) => {
 };
 
 export const PRODUCTION = {
-  BUNDLEID: "com.fastthree.kwikpaste",
+  IDENTIFIER: "com.fastthree.kwikpaste",
   MAINBINARYNAME: "KwikPaste",
   MANUFACTURER: "fastthree",
   PRODUCTNAME: "KwikPaste",
@@ -31,15 +30,12 @@ const SHARED = {
   ALLOWDOWNGRADES: "true",
   DISPLAYLANGUAGESELECTOR: "true",
   INSTALLMODE: "both",
-  INSTALLWEBVIEW2MODE: "",
-  MANUKEY: "Software\\${MANUFACTURER}",
-  MANUPRODUCTKEY: "${MANUKEY}\\${PRODUCTNAME}",
-  STARTMENUFOLDER: "",
+  MANUPRODUCTKEY: "Software\\${MANUFACTURER}\\${PRODUCTNAME}",
   UNINSTKEY:
     "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${PRODUCTNAME}",
 };
 
-// SetContext as tauri-bundler 2.9.4 ships it in utils.nsh; installer-hooks.nsh repeats this body.
+// SetContext as cargo-packager 0.11.8 ships it; our fork must not change it.
 const SET_CONTEXT = `!macro SetContext
   !if "\${INSTALLMODE}" == "currentUser"
     SetShellVarContext current
@@ -62,12 +58,22 @@ const squash = (text) => {
   return text.replace(/\s+/g, " ").trim();
 };
 
+/** Reads installer.nsi, which cargo-packager writes as UTF-16 LE with a BOM. */
+export const readInstaller = (dir) => {
+  const raw = readFileSync(join(dir, "installer.nsi"));
+  const utf16 =
+    raw[0] === 0xff && raw[1] === 0xfe
+      ? raw.subarray(2).toString("utf16le")
+      : raw.toString("utf8");
+  return utf16.replace(/^﻿/, "").replace(/\u0000/g, "");
+};
+
 /**
  * The `!define NAME "value"` lines at the top level of the rendered script.
  */
 export const defines = (script) => {
   const result = {};
-  for (const match of script.matchAll(/^!define (\w+) "(.*)"\s*$/gm)) {
+  for (const match of script.matchAll(/^\s*!define (\w+) "?(.*?)"?\s*$/gm)) {
     result[match[1]] ??= match[2];
   }
 
@@ -75,27 +81,20 @@ export const defines = (script) => {
 };
 
 /**
- * The body of `Function <name>` … `FunctionEnd`.
+ * The body of `Function <name>` … `FunctionEnd` / `Section <name>` … `SectionEnd`.
  */
-const functionBody = (script, name) => {
-  const header = new RegExp(
-    `^Function ${name.replace(/\./g, "\\.")}\\r?$`,
-    "m",
-  ).exec(script);
-  if (!header) {
+const blockBody = (script, header) => {
+  const match = new RegExp(`^${header}\\r?$`, "m").exec(script);
+  if (!match) {
     return undefined;
   }
-
-  return script.slice(
-    header.index,
-    script.indexOf("FunctionEnd", header.index),
-  );
+  return script.slice(match.index, script.indexOf("SectionEnd", match.index));
 };
 
 /**
- * Returns the list of problems with a rendered installer.nsi / utils.nsh pair.
+ * Returns the list of problems with a rendered installer.nsi.
  */
-export const checkRender = (script, utils, { version, arch, identity }) => {
+export const checkRender = (script, { version, arch, identity, osGate }) => {
   const problems = [];
   const values = defines(script);
   const expect = (name, value) => {
@@ -111,6 +110,10 @@ export const checkRender = (script, utils, { version, arch, identity }) => {
   }
   expect("VERSION", version);
   expect("ARCH", arch);
+  expect(
+    "KWIKPASTE_MINBUILD",
+    osGate ? "99999" : "17134",
+  );
 
   if (identity === "production") {
     for (const [name, value] of Object.entries(PRODUCTION)) {
@@ -134,6 +137,9 @@ export const checkRender = (script, utils, { version, arch, identity }) => {
     if (/APP_ASSOCIATE "kwikpastebak"/.test(script)) {
       problems.push("a test-identity package must not register .kwikpastebak");
     }
+    if (!/APP_ASSOCIATE "kwikpastebundletest"/.test(script)) {
+      problems.push("a test-identity package must register .kwikpastebundletest");
+    }
   }
 
   for (const language of ["English", "SimpChinese"]) {
@@ -142,89 +148,76 @@ export const checkRender = (script, utils, { version, arch, identity }) => {
     }
   }
 
-  const hooks = script.match(
-    /^!include "(.+installer-hooks\.nsh|.+os-gate-hooks\.nsh)"\s*$/m,
-  );
-  if (!hooks) {
-    problems.push("the installer hooks are not included");
-  }
-
-  const onInit = functionBody(script, ".onInit");
-  if (!onInit) {
-    problems.push(".onInit is missing");
+  // The graceful quit must run before the template's running-app check.
+  const install = blockBody(script, "Section Install");
+  if (!install) {
+    problems.push("Section Install is missing");
   } else {
-    const context = onInit.indexOf("!insertmacro SetContext");
-    const multiUser = onInit.indexOf("!insertmacro MULTIUSER_INIT");
-    if (context < 0) {
-      problems.push(
-        ".onInit no longer inserts SetContext, so the OS gate would not run",
-      );
-    } else if (multiUser >= 0 && multiUser < context) {
-      problems.push(".onInit inserts MULTIUSER_INIT before SetContext");
-    }
-    if (!onInit.includes('${GetOptions} $CMDLINE "/UPDATE" $UpdateMode')) {
-      problems.push(".onInit no longer reads /UPDATE");
-    }
-  }
-  if (!functionBody(script, "un.onInit")?.includes("!insertmacro SetContext")) {
-    problems.push("un.onInit no longer inserts SetContext");
-  }
-  if (
-    !script.includes(
-      '!insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"',
-    )
-  ) {
-    problems.push("the installer no longer closes a running KwikPaste.exe");
-  }
-  // The hook body lives in the included hooks file (both identities include it), not in installer.nsi.
-  const hooksSource = readFileSync(
-    new URL("../../packaging/windows/installer-hooks.nsh", import.meta.url),
-    "utf8",
-  );
-  const preinstall = hooksSource.match(
-    /^!macro NSIS_HOOK_PREINSTALL\r?\n([\s\S]*?)^!macroend\s*$/m,
-  );
-  if (!preinstall) {
-    problems.push("the preinstall hook no longer requests graceful --quit");
-  } else {
-    const body = preinstall[1];
-    if (
-      !body.includes("ExecWait '\"$INSTDIR\\${MAINBINARYNAME}.exe\" --quit'")
-    ) {
-      problems.push("the preinstall hook does not launch KwikPaste.exe --quit");
-    }
-    if (
-      !body.includes('nsis_tauri_utils::FindProcess "${MAINBINARYNAME}.exe"') ||
-      !body.includes("Sleep 100") ||
-      !body.includes("StrCpy $1 30")
-    ) {
-      problems.push(
-        "the preinstall hook no longer waits up to three seconds for exit",
-      );
-    }
-    const hookOffset = script.indexOf("!insertmacro NSIS_HOOK_PREINSTALL");
-    const checkOffset = script.indexOf(
-      '!insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"',
-    );
-    if (hookOffset < 0 || checkOffset < 0 || hookOffset > checkOffset) {
+    const quitOffset = install.indexOf("!insertmacro KwikPasteQuitRunning");
+    const checkOffset = install.indexOf("!insertmacro CheckIfAppIsRunning");
+    if (quitOffset < 0 || checkOffset < 0 || quitOffset > checkOffset) {
       problems.push(
         "the graceful quit hook must run before CheckIfAppIsRunning",
       );
     }
-  }
-  if (
-    !functionBody(script, ".onInstSuccess")?.includes(
-      'nsis_tauri_utils::RunAsUser "$INSTDIR\\${MAINBINARYNAME}.exe" "$R0"',
-    )
-  ) {
-    problems.push(".onInstSuccess no longer restarts the app with RunAsUser");
+    if (!install.includes('Delete "$INSTDIR\\assets\\tray.ico"')) {
+      problems.push("the legacy tray.ico cleanup is missing from the install section");
+    }
+    if (
+      !install.includes(
+        'WriteRegStr HKCU "${KWIKPASTE_RUN_KEY}" "${PRODUCTNAME}"',
+      )
+    ) {
+      problems.push("the autostart restore is missing from the install section");
+    }
   }
 
-  const original = utils.match(/!macro SetContext[\s\S]*?!macroend/);
-  if (!original || squash(original[0]) !== squash(SET_CONTEXT)) {
+  const onInit = blockBody(script, "Function .onInit");
+  if (!onInit) {
+    problems.push(".onInit is missing");
+  } else {
+    if (!onInit.includes("!insertmacro SetContext")) {
+      problems.push(".onInit no longer inserts SetContext");
+    }
+    if (!onInit.includes("!insertmacro KwikPasteRequireWindowsBuild")) {
+      problems.push(".onInit no longer runs the OS build gate");
+    }
+    if (
+      !onInit.includes(
+        'ReadRegStr $KwikPasteAutostart HKCU "${KWIKPASTE_RUN_KEY}" "${PRODUCTNAME}"',
+      )
+    ) {
+      problems.push(".onInit no longer snapshots the autostart value");
+    }
+  }
+  if (!blockBody(script, "Function un.onInit")?.includes("!insertmacro SetContext")) {
+    problems.push("un.onInit no longer inserts SetContext");
+  }
+  if (
+    !blockBody(script, "Function .onInstSuccess")?.includes(
+      'Exec \'"$INSTDIR\\${MAINBINARYNAME}.exe"\'',
+    )
+  ) {
+    problems.push(".onInstSuccess no longer restarts the app after silent install");
+  }
+
+  const quit = script.match(/!macro KwikPasteQuitRunning[\s\S]*?!macroend/);
+  if (!quit) {
+    problems.push("the KwikPasteQuitRunning macro is missing");
+  } else if (
+    !quit[0].includes('ExecWait \'\"$INSTDIR\\${MAINBINARYNAME}.exe\" --quit\'') ||
+    !quit[0].includes('nsis_tauri_utils::FindProcess "${MAINBINARYNAME}.exe"') ||
+    !quit[0].includes("Sleep 100") ||
+    !quit[0].includes("StrCpy $1 30")
+  ) {
     problems.push(
-      "SetContext in utils.nsh changed; update packaging/windows/installer-hooks.nsh to match",
+      "KwikPasteQuitRunning no longer waits up to three seconds for --quit to land",
     );
+  }
+
+  const context = script.match(/!macro SetContext[\s\S]*?!macroend/);
+  if (!context || squash(context[0]) !== squash(SET_CONTEXT)) {
+    problems.push("SetContext changed; update check-nsis-render.mjs to match");
   }
 
   return problems;
@@ -240,19 +233,16 @@ const main = () => {
   const version = option("--version");
   const arch = option("--arch");
   const identity = option("--identity") ?? "production";
+  const osGate = args.includes("--os-gate");
   if (!dir || !version || !arch) {
     say(
-      "Usage: node scripts/ci/check-nsis-render.mjs <dir> --version <v> --arch <x64|arm64> [--identity production|test]",
+      "Usage: node scripts/ci/check-nsis-render.mjs <dir> --version <v> --arch <x64|arm64> [--identity production|test] [--os-gate]",
     );
     process.exit(2);
   }
 
-  const script = readFileSync(join(dir, "installer.nsi"), "utf8").replace(
-    /^﻿/,
-    "",
-  );
-  const utils = readFileSync(join(dir, "utils.nsh"), "utf8").replace(/^﻿/, "");
-  const problems = checkRender(script, utils, { arch, identity, version });
+  const script = readInstaller(dir);
+  const problems = checkRender(script, { arch, identity, osGate, version });
   if (problems.length > 0) {
     for (const problem of problems) {
       say(`::error::${dir}: ${problem}`);
@@ -260,7 +250,7 @@ const main = () => {
     process.exit(1);
   }
   say(
-    `ok  ${dir}: ${identity} identity, graceful quit hook before running-app check, OS gate in .onInit, template unchanged`,
+    `ok  ${dir}: ${identity} identity, graceful quit hook before running-app check, OS gate in .onInit`,
   );
 };
 

@@ -16,24 +16,20 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - uses: pnpm/action-setup@v6
       - uses: dtolnay/rust-toolchain@1.96.0
         with:
           targets: x86_64-pc-windows-msvc
-      - name: Install the pinned Tauri CLI
-        run: pnpm install --frozen-lockfile
       - name: Build the production-identity native app
         shell: pwsh
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --locked --release -p kwikpaste-app --features production-identity --target x86_64-pc-windows-msvc
+      - name: Build the Rust packager tool
+        run: cargo build --release --locked --manifest-path tools/packager/Cargo.toml
       # Nothing here reads the updater signatures; unsigned packages leave no officially signed artifacts behind.
       - name: Package NSIS and portable artifacts
         shell: pwsh
-        run: node scripts/release/package-native.mjs --target x86_64-pc-windows-msvc --out dist --features production-identity --no-sign
+        run: tools/packager/target/release/kwikpaste-packager.exe package --target x86_64-pc-windows-msvc --out dist --identity production --no-sign
       - name: Read the packaged version
         id: version
         shell: pwsh

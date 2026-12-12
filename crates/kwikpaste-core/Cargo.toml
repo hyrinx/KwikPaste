@@ -1,6 +1,6 @@
 [package]
 name = "kwikpaste-core"
-description = "KwikPaste's data contracts and business logic, free of Tauri and GPUI."
+description = "KwikPaste's data contracts and business logic, free of GPUI."
 version.workspace = true
 # 保持 edition 2021：代码迁移自 1.x，rustfmt 风格与 if let / 尾表达式临时值的析构时机都按 2021 的语义写，
 # 换成 2024 会改变这些地方的行为。

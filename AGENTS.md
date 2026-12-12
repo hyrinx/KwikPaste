@@ -2,7 +2,7 @@
 
 > 本文件是本项目 AI 编码工具的**单一真相源**。其它工具入口若存在，只应引用本文件，不要重复维护规则。
 
-KwikPaste 是跨平台剪贴板管理器，2.0 起用 Rust + GPUI 原生实现，没有 WebView 也没有 Tauri 运行时。代码在根 workspace 的 `crates/`。Tauri 只剩打包这一件事：用钉版的 Tauri CLI 跑 `tauri bundle` 出安装包。1.x 的 Tauri 源码已从 `main` 移除，需要查旧实现时读 `upstream` 或历史提交。
+KwikPaste 是跨平台剪贴板管理器，2.0 起用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri 与 Node。代码在根 workspace 的 `crates/`，打包在 `tools/packager`（cargo-packager 的 Rust 封装）。1.x 的 Tauri 源码已从 `main` 移除，需要查旧实现时读 `upstream` 或历史提交。
 
 ## 工作方式
 
@@ -23,9 +23,9 @@ KwikPaste 是跨平台剪贴板管理器，2.0 起用 Rust + GPUI 原生实现�
 | ---- | --------------------------------------------------------------- |
 | 桌面 | GPUI（`third_party/gpui/` 里打补丁的版本，版本在根 `Cargo.toml` 钉死） |
 | 数据 | Rust + sqlx + SQLite（FTS5）                                     |
-| 打包 | Tauri CLI 2.11.4 的 `tauri bundle`（NSIS / dmg），配置在 `crates/kwikpaste-app/tauri.conf.json` |
+| 打包 | `tools/packager`（cargo-packager 0.11.8 + `kwikpaste-signer`，NSIS / dmg / 便携 zip） |
 | 质量 | rustfmt、clippy、cargo test、Biome（只覆盖 scripts 等 JS）        |
-| 构建 | Cargo workspace（根 `Cargo.toml`，`members = ["crates/*"]`）；pnpm 只供打包脚本与 lint |
+| 构建 | Cargo workspace（根 `Cargo.toml`，`members = ["crates/*"]`）；Node 只跑 `scripts/ci` 的检查脚本 |
 
 ## 架构边界
 
@@ -120,4 +120,3 @@ node scripts/gpui/vendor.mjs gpui-pre --check
 
 ## 外部文档
 
-- Tauri CLI（只用于打包）：<https://tauri.app/llms-full.txt>

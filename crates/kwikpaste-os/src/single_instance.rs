@@ -1,6 +1,6 @@
 //! 单实例。
 //!
-//! 协议逐字节沿用 tauri-plugin-single-instance 2.4.3（未开 `semver` 特性），名字全部由 identifier 派生：
+//! 协议逐字节沿用 1.x 的单实例协议（未开 `semver` 特性），名字全部由 identifier 派生：
 //! 正式版用 `com.fastthree.kwikpaste` 时能和 1.x 互相识别、互相转交参数；开发版和自测必须传别的
 //! identifier，否则会把参数转交给本机正在运行的 1.x，或者被它当成第二实例。
 //!
@@ -148,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn pipe_format_matches_the_tauri_plugin() {
+    fn pipe_format_matches_the_1x_protocol() {
         let bytes = encode_pipe(&sample());
 
         assert_eq!(
@@ -171,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn nul_format_matches_the_tauri_plugin() {
+    fn nul_format_matches_the_1x_protocol() {
         let bytes = encode_nul(&sample());
 
         assert_eq!(
@@ -183,7 +183,7 @@ mod tests {
     }
 
     #[test]
-    fn socket_path_matches_the_tauri_plugin() {
+    fn socket_path_matches_the_1x_protocol() {
         assert_eq!(
             socket_path("com.fastthree.kwikpaste"),
             std::path::PathBuf::from("/tmp/com_fastthree_kwikpaste_si.sock")

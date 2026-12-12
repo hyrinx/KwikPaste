@@ -1,4 +1,4 @@
-//! 开机自启，与 1.x（`src-tauri/src/autostart`）相同：`auto-launch` crate，启动项名由调用方给
+//! 开机自启，与 1.x 相同：`auto-launch` crate，启动项名由调用方给
 //! （正式版 `KwikPaste`，便携版 `KwikPaste Portable`），参数固定 `--auto-launch`。
 //!
 //! - Windows：`HKCU\…\Run` 的值 `"<exe>" --auto-launch`，同时把任务管理器的
