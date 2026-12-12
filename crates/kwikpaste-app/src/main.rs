@@ -94,6 +94,13 @@ fn main() -> anyhow::Result<()> {
             return;
         }
 
+        // 表情页跑分：独立自测窗口，跑完自己退出，不建面板、托盘和热键。
+        if selftest::enabled(selftest::EMOJI_BENCH) {
+            gallery::apply_env_overrides(cx);
+            kwikpaste_emoji::bench::start(cx);
+            return;
+        }
+
         // 面板在 `platform::start` 里建好，列表视图由 `build_panel` 构造；普通启动的数据来自 core。
         let source = clipboard::prepare_source();
         let mut list = None;

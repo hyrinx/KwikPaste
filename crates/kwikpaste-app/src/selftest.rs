@@ -86,6 +86,8 @@ pub const ASYNC_FRAME: &str = "--selftest-async-frame=";
 pub const GALLERY: &str = "--selftest-gallery";
 /// 列表跑分：1 万行合成数据，附录 D §3.7 的门槛与锚定场景（见 `clipboard::view::bench`）。
 pub const LIST_BENCH: &str = "--selftest-list-bench";
+/// 表情页跑分：真实 `EmojiView` 上量滚动帧耗时、跳动、内容总高与页签定位精度。
+pub const EMOJI_BENCH: &str = "--selftest-emoji-bench";
 /// 列表演示：显示面板并保持打开，供截图核对（示例夹具；`KP_GALLERY_THEME` 等环境变量同展示窗）。
 pub const LIST_DEMO: &str = "--selftest-list-demo";
 /// 列表数据改由临时目录里的真 core 提供（灌入合成记录），可与 `--selftest-list-demo` 合用。
@@ -127,6 +129,7 @@ pub fn kind() -> Option<&'static str> {
         (SMOKE, "smoke"),
         (GALLERY, "gallery"),
         (LIST_BENCH, "list-bench"),
+        (EMOJI_BENCH, "emoji-bench"),
         (LIST_DEMO, "list-demo"),
         (CORE_LIST, "core-list"),
         (OCR_DEMO, "ocr-demo"),

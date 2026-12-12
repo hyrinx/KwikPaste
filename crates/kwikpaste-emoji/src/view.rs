@@ -183,7 +183,53 @@ pub struct EmojiView {
 
 impl EventEmitter<EmojiEvent> for EmojiView {}
 
+/// 跑分读到的单帧列表几何。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BenchGeom {
+    pub top_ix: usize,
+    pub top_offset: f32,
+    pub content_height: f32,
+    pub top_row_y: f32,
+}
+
 impl EmojiView {
+    /// 自测：按像素滚动（走 `ListState::scroll_by`，与原生滚动同一路径）。
+    #[doc(hidden)]
+    pub fn bench_scroll_by(&self, distance: f32) {
+        self.state.scroll_by(px(distance));
+    }
+
+    /// 自测：页签定位的目标行下标（锚点）。
+    #[doc(hidden)]
+    pub fn bench_anchor(&self, category: EmojiCategoryId) -> usize {
+        section_anchor(&self.rows, category)
+    }
+
+    /// 自测：当前帧的列表几何。
+    #[doc(hidden)]
+    pub fn bench_geom(&self) -> BenchGeom {
+        let top = self.state.logical_scroll_top();
+        let viewport = self.state.viewport_bounds();
+        let top_row_y = self
+            .state
+            .bounds_for_item(top.item_ix)
+            .map(|bounds| (bounds.top() - viewport.top()).as_f32())
+            .unwrap_or(0.);
+        BenchGeom {
+            top_ix: top.item_ix,
+            top_offset: top.offset_in_item.as_f32(),
+            content_height: (self.state.max_offset_for_scrollbar().y + viewport.size.height)
+                .as_f32(),
+            top_row_y,
+        }
+    }
+
+    /// 自测：总行数与计入底栏总数的格子数。
+    #[doc(hidden)]
+    pub fn bench_counts(&self) -> (usize, usize) {
+        (self.rows.len(), cell_total(&self.rows))
+    }
+
     /// 初始展示「最近使用」（空集时由空态文案接管）。
     pub fn new(paths: EmojiPaths, window: &mut Window, _cx: &mut Context<Self>) -> Self {
         let recent = recent::load(&paths.recent);
