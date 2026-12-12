@@ -99,7 +99,7 @@ impl InstallKind {
         }
     }
 
-    /// 发布产物名在产品名之后的部分：`<产品名>_<版本>_<架构>` 加形态后缀，与 scripts/release/v2-manifest.mjs
+    /// 发布产物名在产品名之后的部分：`<产品名>_<版本>_<架构>` 加形态后缀，与 tools/packager manifest
     /// 的 `platformAssets` 一致。产品名不在其中：测试身份打出来的包叫 `KwikPasteBundleTest_…`。
     pub(crate) fn asset_suffix(&self, version: &str) -> Option<String> {
         let aarch64 = cfg!(target_arch = "aarch64");

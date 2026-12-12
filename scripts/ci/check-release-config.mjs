@@ -111,8 +111,18 @@ expect(
   nsis.includes("NsisCompression::Lzma"),
   true,
 );
+expect(
+  "windows.allow_downgrades",
+  source.includes("WindowsConfig::new().allow_downgrades(true)"),
+  true,
+);
+expect(
+  "nsis.template",
+  nsis.includes('NsisConfig::new()') && nsis.includes('packaging/windows/installer.nsi'),
+  true,
+);
 
-const macos = snippet('.macos(', '.file_associations(');
+const macos = snippet('let mut macos = MacOsConfig::new()', 'config.category');
 expect(
   "macOS.minimumSystemVersion",
   macos.match(/\.minimum_system_version\("([^"]*)"\)/)?.[1],
@@ -126,7 +136,7 @@ expect(
 
 expect(
   "file associations",
-  source.match(/extensions: vec!\["([a-z]+)"\.to_owned\(\)\]/)?.[1],
+  source.match(/FileAssociation::new\(\["([a-z]+)"\]\)/)?.[1],
   "kwikpastebak",
 );
 

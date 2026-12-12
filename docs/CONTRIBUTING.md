@@ -94,7 +94,7 @@ cargo build --release -p kwikpaste-app
 Installers:
 
 ```bash
-node scripts/release/package-native.mjs --target x86_64-pc-windows-msvc --out dist
+cargo run --release --manifest-path tools/packager/Cargo.toml -- package --target x86_64-pc-windows-msvc --out dist
 ```
 
 ## Quality Checks

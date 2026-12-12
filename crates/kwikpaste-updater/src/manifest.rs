@@ -205,7 +205,7 @@ mod tests {
         })
     }
 
-    /// 发布流水线（scripts/release/v2-manifest.mjs）生成的清单：每种安装形态、每个架构查找的平台键都能
+    /// 发布流水线（tools/packager manifest）生成的清单：每种安装形态、每个架构查找的平台键都能
     /// 落到对的资产上，系统要求读得懂。样本由 `--sample` 生成，CI 核对它与脚本当前的输出一致。
     #[test]
     fn the_release_pipeline_manifest_serves_every_install_kind() {

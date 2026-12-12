@@ -11,7 +11,7 @@ name: Native Release
 #                      不建 release、不读任何 secrets，产物留在 artifact 里（保留 7 天）。
 #
 # 2.x 的 GitHub release 里永远没有名为 latest.json 的资产：老客户端的备用地址是 releases/latest/download/latest.json。
-# 断言见 scripts/ci/check-native-artifacts.mjs、check-nsis-render.mjs、check-pe.mjs 与 scripts/release/v2-manifest.mjs；
+# 断言见 scripts/ci/check-native-artifacts.mjs、check-nsis-render.mjs、check-pe.mjs 与 tools/packager manifest；
 # scripts/ci/check-release-guards.mjs 核对本文件的标签过滤和 no-latest-json 那一段。
 
 "on":
@@ -541,7 +541,7 @@ jobs:
         if: needs.prepare.outputs.dry_run == 'true'
         shell: bash
         run: |
-          node scripts/release/v2-manifest.mjs --version "${VERSION}" --dir dist --pubkey dry-run-key/dry-run.key.pub \
+          tools/packager/target/release/kwikpaste-packager manifest --version "${VERSION}" --dir dist --pubkey dry-run-key/dry-run.key.pub \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}" \
             --notes release-body.md --out latest-v2.json
 
@@ -566,7 +566,7 @@ jobs:
           # <<< no-latest-json
 
           # 用发布后的标签地址：草稿资产的 browser_download_url 是 untagged-…，发布后就失效了。
-          node scripts/release/v2-manifest.mjs --version "${VERSION}" --dir dist --pubkey crates/kwikpaste-updater/pubkey.txt \
+          tools/packager/target/release/kwikpaste-packager manifest --version "${VERSION}" --dir dist --pubkey crates/kwikpaste-updater/pubkey.txt \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}" \
             --assets assets.json --notes release-body.md --out latest-v2.json
           gh release upload "${TAG_NAME}" latest-v2.json --clobber

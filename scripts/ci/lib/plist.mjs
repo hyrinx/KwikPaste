@@ -1,4 +1,4 @@
-// A small XML property list reader: enough for the Info.plist that `tauri bundle` writes (dict, array,
+// A small XML property list reader: enough for the Info.plist that `tools/packager` writes (dict, array,
 // string, true/false, integer, real, date, data).
 const decode = (text) => {
   return text

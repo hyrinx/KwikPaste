@@ -50,9 +50,9 @@ crates/kwikpaste-emoji   # 表情面板
 crates/kwikpaste-ext-*   # 扩展协议与内置扩展（OCR、翻译）
 extensions/              # 外部扩展（wetype、ppocr…）
 third_party/gpui/        # 打补丁的 GPUI 与 gpui-component，改动只能走 patches/ 队列
-packaging/               # 打包资源：NSIS hooks、Info.plist、便携标记 portable.txt
+packaging/               # 打包资源：NSIS 模板（fork 自 cargo-packager）、Info.plist、便携标记 portable.txt
 scripts/                 # gpui 供应商脚本、ci 守卫、打包与发版脚本
-tools/                   # 平台探针与本地工具
+tools/                   # 平台探针与本地工具（tools/packager：cargo-packager 发布的 Rust 封装）
 ```
 
 ## 常用命令
