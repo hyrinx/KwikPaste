@@ -1,20 +1,20 @@
 <#
 .SYNOPSIS
-    Builds the Windows portable package from an exe produced by `tauri build`.
+    Builds the Windows portable package from an exe produced by `cargo build --release`.
 
 .DESCRIPTION
     Writes KwikPaste_<version>_<arch>_portable.zip containing
         KwikPaste/KwikPaste.exe
         KwikPaste/portable.txt
     The exe is the same binary the installer ships; the marker file next to it
-    (name must match MARKER_FILENAME in src-tauri/src/core/portable.rs) switches
+    (name must match MARKER_FILENAME in crates/kwikpaste-core/src/portable.rs) switches
     the app into portable mode. The in-app updater extracts the only .exe entry.
 
     Used by the release workflows and the local packaging script. Kept ASCII-only
     so Windows PowerShell 5.1 reads it correctly without a BOM. Prints the zip path.
 
 .EXAMPLE
-    ./scripts/package-portable.ps1 -ExePath src-tauri/target/release/KwikPaste.exe -Version 1.4.0 -Arch x64 -OutDir release-local
+    ./scripts/package-portable.ps1 -ExePath target/release/KwikPaste.exe -Version 2.0.13 -Arch x64 -OutDir release-local
 #>
 param(
     [Parameter(Mandatory = $true)]
@@ -37,7 +37,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$marker = Join-Path $repoRoot 'src-tauri/assets/portable.txt'
+$marker = Join-Path $repoRoot 'packaging/windows/portable.txt'
 $exe = (Resolve-Path -LiteralPath $ExePath).Path
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

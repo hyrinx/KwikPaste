@@ -1,6 +1,6 @@
 name: Native Release
 
-# 2.x（GPUI 原生版）的发布流水线。1.x 的 Tauri 版仍由 release.yml 发布，它对 v2 及以上的标签不跑。
+# 2.x（GPUI 原生版）的发布流水线。本仓库只发 2.x；1.x 的 tag 不在 main 上构建。
 #
 #   push 标签 v2.*     正式发布：4 个目标 release 构建（正式身份、静态 CRT、macOS 10.15）→ tauri bundle 打包
 #                      （CLI 精确 2.11.4）→ 用 secrets 里的 TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) 签名 → 断言 →
@@ -73,7 +73,7 @@ jobs:
             tag_name="v${version}"
           fi
           if [[ ! "${version}" =~ ^([0-9]+)\. ]] || (( BASH_REMATCH[1] < 2 )); then
-            echo "::error::native-release.yml only releases 2.x; ${version} belongs to release.yml."
+            echo "::error::native-release.yml only releases 2.x; ${version} is not a 2.x version."
             exit 1
           fi
 
@@ -365,7 +365,7 @@ jobs:
           rm -rf "${cert_dir}"
           echo "APPLE_SIGNING_IDENTITY=KwikPaste Code Signing" >> "${GITHUB_ENV}"
 
-      # macOS：CI=false 时 dmg 才做 Finder 布局（与 release.yml 一致）。
+      # macOS：CI=false 时 dmg 才做 Finder 布局。
       - name: Package (dry run)
         if: needs.prepare.outputs.dry_run == 'true'
         shell: bash

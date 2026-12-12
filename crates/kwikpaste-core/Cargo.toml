@@ -2,8 +2,8 @@
 name = "kwikpaste-core"
 description = "KwikPaste's data contracts and business logic, free of Tauri and GPUI."
 version.workspace = true
-# 代码从 1.x 的 src-tauri（edition 2021）复制而来，两份要并存到 1.x 停止维护。保持 2021：
-# rustfmt 风格、if let / 尾表达式临时值的析构时机都与 src-tauri 一致，1.x 的修复能按 diff 原样移植。
+# 保持 edition 2021：代码迁移自 1.x，rustfmt 风格与 if let / 尾表达式临时值的析构时机都按 2021 的语义写，
+# 换成 2024 会改变这些地方的行为。
 edition = "2021"
 authors.workspace = true
 license.workspace = true

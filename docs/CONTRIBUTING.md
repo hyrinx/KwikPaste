@@ -32,46 +32,49 @@ Use single-line Conventional Commits for commit messages, such as `feat:`,
 
 ## Architecture
 
-KwikPaste uses a Rust-first Tauri architecture:
+KwikPaste 2.0 is native Rust + GPUI: no WebView, no Tauri runtime.
 
-- `src-tauri/src/clipboard/` owns clipboard capture, content detection,
-  writeback, source apps, resource storage, and loop suppression.
-- `src-tauri/src/db/` owns SQLite repositories, models, migrations, and FTS
-  search.
-- `src-tauri/src/settings/`, `window/`, `shortcut/`, `tray/`, `menu/`,
-  `autostart/`, and `backup/` own native behavior and persistent app state.
-- `src/` contains the React UI, Ant Design components, UnoCSS styling, Valtio
-  UI/settings mirrors, i18n resources, and typed Tauri command wrappers.
+- `crates/kwikpaste-app` is the GPUI app: window and panel, list and preview,
+  preferences, plus tray, shortcuts, keyboard and mouse hooks, drag-out and
+  updates.
+- `crates/kwikpaste-core` owns business and data contracts: clipboard capture and
+  detection, SQLite repositories and FTS, settings, backups, LAN sync. It does not
+  depend on gpui or on OS APIs.
+- `crates/kwikpaste-os` holds only the integration that needs a native handle or
+  an OS API.
+- `crates/kwikpaste-ui` is the only crate that depends on gpui-component:
+  theme tokens, shared controls, chrome.
+- `crates/kwikpaste-updater` checks, downloads and swaps packages;
+  `crates/kwikpaste-emoji` is the emoji picker; `crates/kwikpaste-ext-*` are the
+  extension protocol and built-in extensions.
 
-The frontend calls Rust through Tauri commands and receives refresh signals
-through namespaced events such as `clipboard://updated`, `settings://updated`,
-and `window://visibility`.
+Packaging still uses the Tauri CLI's `tauri bundle` to produce installers (NSIS
+and dmg), configured in `crates/kwikpaste-app/tauri.conf.json`. Tauri takes part
+in packaging only; the runtime has nothing to do with it.
 
 ## Tech Stack
 
-| Area          | Stack                                          |
-| ------------- | ---------------------------------------------- |
-| Desktop shell | Tauri v2                                       |
-| Frontend      | React 19, Ant Design 6, UnoCSS `presetWind4`   |
-| State         | Valtio for UI state and settings mirrors       |
-| Backend       | Rust, sqlx, SQLite                             |
-| Build         | Vite, pnpm                                     |
-| Quality       | Biome, TypeScript, rustfmt, clippy, cargo test |
+| Area       | Stack                                                    |
+| ---------- | -------------------------------------------------------- |
+| Desktop    | GPUI (the patched copy in `third_party/gpui/`)           |
+| Data       | Rust, sqlx, SQLite                                       |
+| Packaging  | `tauri bundle` from Tauri CLI 2.11.4                     |
+| Build      | Cargo workspace; pnpm only for packaging scripts and lint |
+| Quality    | rustfmt, clippy, cargo test, Biome                       |
 
 ## Getting Started
 
 ### Prerequisites
 
 - macOS or Windows.
-- Node.js 20 or newer.
-- pnpm 10 or newer.
 - Rust toolchain from `rust-toolchain.toml` (`1.96.0`, with `rustfmt` and
   `clippy`).
-- Native dependencies required by Tauri v2. See the
-  [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your
-  operating system.
+- Node.js 20 or newer and pnpm 10 or newer: only packaging and the check scripts
+  need them.
 
 ### Install
+
+Node dependencies are needed for packaging, releases and the guard scripts:
 
 ```bash
 pnpm install
@@ -80,80 +83,71 @@ pnpm install
 ### Run in Development
 
 ```bash
-pnpm tauri dev
+cargo run -p kwikpaste-app
 ```
 
 ### Build
 
 ```bash
-pnpm tauri build
+cargo build --release -p kwikpaste-app
+```
+
+Installers:
+
+```bash
+node scripts/release/package-native.mjs --target x86_64-pc-windows-msvc --out dist
 ```
 
 ## Quality Checks
 
-Frontend:
-
-```bash
-pnpm lint
-pnpm tsc
-```
-
 Rust:
 
 ```bash
-cd src-tauri
 cargo fmt
-cargo clippy -- -D warnings
-cargo test
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 ```
 
-Format frontend files:
+Script and configuration guards:
 
 ```bash
-pnpm format
+node scripts/ci/check-ui-boundaries.mjs
+node scripts/ci/check-release-config.mjs
+node scripts/ci/check-release-guards.mjs
+node scripts/gpui/vendor.mjs gpui-pre --check
 ```
+
+Format JS files with `pnpm format`.
 
 ## Repository Layout
 
 ```text
-src-tauri/
-  src/
-    commands/    # Tauri command entry points
-    clipboard/   # clipboard read/write, capture, detection, storage
-    db/          # SQLite repositories, models, migrations
-    settings/    # settings model and persistence
-    window/      # window state, positioning, lifecycle
-    shortcut/    # global shortcuts
-    tray/        # tray menu
-    menu/        # item context menus
-    backup/      # backup import/export
-    i18n/        # Rust-side user-visible text
-  migrations/
-src/
-  commands/      # typed Tauri invoke wrappers
-  components/    # shared React components
-  constants/     # mirrored cross-layer constants
-  hooks/         # shared hooks
-  locales/       # zh-CN and en-US translations
-  pages/         # Clipboard, Preference, Preview, ContextMenu
-  stores/        # Valtio UI state and settings mirrors
-  types/         # TypeScript contract mirrors
+crates/kwikpaste-app     # GPUI app: window, panel, list, preferences, platform integration
+crates/kwikpaste-ui      # gpui-component isolation layer, theme tokens, controls
+crates/kwikpaste-core    # business and data contracts (no gpui)
+crates/kwikpaste-os      # native handles and OS API integration
+crates/kwikpaste-updater # update checks, downloads, handoff swap
+crates/kwikpaste-emoji   # emoji picker
+crates/kwikpaste-ext-*   # extension protocol and built-in extensions
+extensions/              # external extension sources
+third_party/gpui/        # patched GPUI and gpui-component
+packaging/               # NSIS hooks, Info.plist, portable marker
+scripts/                 # gpui vendoring, ci guards, packaging and release scripts
+tools/                   # platform probes and local tools
 ```
 
 ## Contribution Checklist
 
 - Keep business logic, native capabilities, database access, storage, settings
-  persistence, and platform integration in Rust unless the existing architecture
+  persistence, and platform integration in Rust unless the existing layering
   clearly says otherwise.
-- Keep React focused on rendering, interaction, UI state, frontend i18n, and
-  previews.
-- Mirror cross-layer constants in both Rust and `src/constants/` when command
-  names, event names, channels, or storage keys are reused across layers.
+- Draw the interface in GPUI: rendering, interaction, animation, selection state.
 - Add migrations for released schema changes. Do not edit released migrations in
   place.
-- Update both `zh-CN` and `en-US` locale resources for user-facing frontend
-  text.
-- Use Rust-side `i18n/` for short user-visible native strings such as tray
-  labels, native menus, and command-returned toast text.
+- Update both `zh-CN` and `en-US` for user-facing text.
+- Use each crate's i18n / texts module for short user-visible native strings such
+  as tray labels, native menus and toasts.
+- Take colors from `theme::semantic(cx)` / `theme::components(cx)`; never write an
+  inline tint in a view.
 - Run focused checks for the files you changed, and broaden validation when the
-  change touches shared behavior or cross-layer contracts.
+  change touches shared behavior or packaging configuration.

@@ -1,7 +1,7 @@
 {
   "name": "kwikpaste",
   "private": true,
-  "version": "1.4.0",
+  "version": "2.0.13",
   "description": "A local-first clipboard manager for macOS and Windows.",
   "author": "LILTT",
   "license": "Apache-2.0",
@@ -23,21 +23,10 @@
     "extends": "@commitlint/config-conventional"
   },
   "simple-git-hooks": {
-    "commit-msg": "npx --no-install commitlint -e",
-    "pre-commit": "npx lint-staged --config config/lint-staged.config.mjs"
+    "commit-msg": "npx --no-install commitlint -e"
   },
   "scripts": {
-    "dev": "run-s build:icon dev:vite",
-    "build": "run-s tsc build:*",
-    "tsc": "tsc --noEmit",
-    "dev:vite": "vite",
-    "build:icon": "tsx scripts/buildIcon.ts",
-    "build:vite": "vite build",
-    "preview": "vite preview",
     "tauri": "tauri",
-    "release": "release-it --verbose --config config/release-it.ts",
-    "release-beta": "release-it --verbose --config config/release-it.ts --preRelease=beta --preReleaseBase=1",
-    "release-rc": "release-it --verbose --config config/release-it.ts --preRelease=rc --preReleaseBase=1",
     "lint": "biome check",
     "format": "biome check --write",
     "prepare": "simple-git-hooks",

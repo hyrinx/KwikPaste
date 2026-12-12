@@ -1,7 +1,7 @@
-# 原生 2.0（GPUI）的 workspace。src-tauri 是 1.x 的 Tauri 版，自成 workspace，不在这里构建。
+# 原生 2.0（GPUI）的 workspace。
 [workspace]
 members = ["crates/*"]
-exclude = ["src-tauri", "third_party"]
+exclude = ["third_party"]
 resolver = "3"
 
 [workspace.package]
@@ -27,8 +27,8 @@ futures = "0.3"
 
 kwikpaste-ui = { path = "crates/kwikpaste-ui" }
 
-# kwikpaste-core。数据契约相关的 crate 与 src-tauri 用同一主版本，锁定版本尽量与 src-tauri/Cargo.lock 一致：
-# sqlx 和它带的 libsqlite3-sys（SQLite 版本、迁移校验和）、serde 系、chrono、blake3（去重指纹）。
+# kwikpaste-core。数据契约相关的 crate 锁定版本要保守：1.x 用户升级上来后读的是同一个库，
+# sqlx 和它带的 libsqlite3-sys（SQLite 版本、迁移校验和）、serde 系、chrono、blake3（去重指纹）都不要随手升。
 kwikpaste-core = { path = "crates/kwikpaste-core" }
 blake3 = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
@@ -45,13 +45,13 @@ thiserror = "2"
 tokio = "1"
 unicode-segmentation = "1"
 uuid = { version = "1", features = ["v4"] }
-# kwikpaste-core 的剪贴板管线，与 src-tauri 相同。
+# kwikpaste-core 的剪贴板管线。
 clipboard-rs = "0.3"
 clipboard-win = "5"
 file_icon_provider = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
-# 平台层（kwikpaste-os 与 kwikpaste-app/src/platform）。托盘、热键与 1.x 的 Tauri 插件同一系 crate；
+# 平台层（kwikpaste-os 与 kwikpaste-app/src/platform）。托盘与热键是 windows crate 那一系；
 # windows 与 GPUI 用同一个大版本，特性合并后不多编一份。
 
 arc-swap = "1"
@@ -68,19 +68,19 @@ raw-window-handle = "0.6"
 tray-icon = { version = "0.24", default-features = false }
 windows = "0.62"
 windows-registry = "0.6"
-# kwikpaste-os 读 macOS 应用包的 Info.plist，与 src-tauri 相同。
+# kwikpaste-os 读 macOS 应用包的 Info.plist。
 plist = { version = "1", default-features = false }
 
-# kwikpaste-core 的历史备份（.kwikpastebak 与 1.x 格式相同），版本与 src-tauri 一致。
+# kwikpaste-core 的历史备份（.kwikpastebak）。
 argon2 = { version = "0.5", features = ["std"] }
 chacha20poly1305 = { version = "0.10", features = ["std"] }
 rand = "0.8"
 walkdir = "2"
 zeroize = "1"
 zip = { version = "4.6", default-features = false, features = ["deflate"] }
-# kwikpaste-core 的可读导出（Excel），与 src-tauri 相同。
+# kwikpaste-core 的可读导出（Excel）。
 rust_xlsxwriter = "0.99"
-# kwikpaste-core 的局域网同步：mDNS 发现 + Noise 加密通道 + SPAKE2 配对码握手，与 src-tauri 相同。
+# kwikpaste-core 的局域网同步：mDNS 发现 + Noise 加密通道 + SPAKE2 配对码握手。
 # snow 不开 std：它的 std 特性会连带打开 ring，把 ring 重新编进安装包。
 if-addrs = "0.15"
 mdns-sd = { version = "0.21", default-features = false, features = ["logging"] }
@@ -125,7 +125,7 @@ embed-resource = "3"
 # 与 windows 0.62 配套，GPUI 已经在用，不多编一份。
 windows-core = "0.62"
 
-# 开机自启，与 src-tauri 相同（2.0 覆盖安装 1.x 后接管同一个启动项）。
+# 开机自启。2.0 覆盖安装 1.x 后接管同一个启动项。
 auto-launch = "0.6"
 
 [workspace.lints.rust]
@@ -143,7 +143,7 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = 0
 
-# 与 src-tauri 的 release 配置一致，只多了 panic = "abort"。不要打开 debug-assertions：GPUI 会在运行时从 CARGO_MANIFEST_DIR 编译 HLSL。
+# release 比 dev 少一层 unwind 清理，只多了 panic = "abort"。不要打开 debug-assertions：GPUI 会在运行时从 CARGO_MANIFEST_DIR 编译 HLSL。
 # panic = "abort"：界面线程上的 panic 本来就会终止进程（窗口过程不能 unwind），后台线程和任务也一样直接退出，
 # 不会“任务悄悄死了、程序还开着”（比如剪贴板监听停了却没人知道），由崩溃重启接手。unwind 的清理代码约占 exe 的三分之一，
 # 安装包因此小约 1.3 MiB。dev 与测试不受影响（Cargo 给测试一律用 unwind）。
@@ -178,10 +178,10 @@ opt-level = 3
 [profile.release.package.adler2]
 opt-level = 3
 
-# 与 src-tauri 一致：去重指纹与图片哈希是热路径。
+# 去重指纹与图片哈希是热路径。
 [profile.release.package.blake3]
 opt-level = 3
 
-# 与 src-tauri 一致：clipboard-rs 的 to_png / thumbnail 在调用方单态化，图片热路径保持 3。
+# clipboard-rs 的 to_png / thumbnail 在调用方单态化，图片热路径保持 3。
 [profile.release.package.clipboard-rs]
 opt-level = 3

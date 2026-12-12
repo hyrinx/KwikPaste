@@ -1,11 +1,9 @@
-// Proves, without pushing any tag, that the 1.x release channels can never receive a 2.x build
-// (PLAN §2 rule 1):
+// Proves, without pushing any tag, that the 2.x release channels behave:
 //
-//   1. release.yml (Tauri build, latest.json) is not triggered by v2+ tags, and its v2-guard refuses a
-//      v2+ tag given by hand;
-//   2. channel-pointer.yml (old Qiniu paths, channel-beta/nightly) skips v2+ tags;
-//   3. a 2.x release never carries a latest.json asset (native-release.yml and channel-pointer-v2.yml
-//      stop on one), and native-release.yml only runs for v2 tags.
+//   1. native-release.yml runs for v2+ tags only: never for a 1.x tag, never for a channel pointer;
+//   2. a 2.x release never carries a latest.json asset (native-release.yml and channel-pointer-v2.yml
+//      stop on one);
+//   3. channel-pointer-v2.yml skips 1.x tags and publishes 2.x tags.
 //
 // The tag filters are evaluated with GitHub's pattern rules; the guard snippets between
 // `# >>> <name>` and `# <<< <name>` are cut out of the workflow files and run with bash, so the test runs
@@ -180,47 +178,7 @@ const TWO_PLUS = [
   "v12.0.0-rc.1",
 ];
 
-// 1. release.yml
-const release = workflow("release.yml");
-const releaseTags = pushTags(release);
-for (const tag of ONE_X) {
-  check(triggers(releaseTags, tag), `release.yml builds ${tag}`);
-}
-for (const tag of [...TWO_PLUS, "channel-v2-stable"]) {
-  check(!triggers(releaseTags, tag), `release.yml is not triggered by ${tag}`);
-}
-const releaseGuard = snippet(release, "v2-guard");
-for (const tag of ONE_X) {
-  check(
-    runSnippet(releaseGuard, { tag_name: tag }).status === 0,
-    `release.yml v2-guard lets ${tag} through`,
-  );
-}
-for (const tag of [...TWO_PLUS, "vnext"]) {
-  check(
-    runSnippet(releaseGuard, { tag_name: tag }).status !== 0,
-    `release.yml v2-guard refuses ${tag} given by hand`,
-  );
-}
-
-// 2. channel-pointer.yml
-const pointerGuard = snippet(workflow("channel-pointer.yml"), "v2-guard");
-for (const tag of [...ONE_X, "channel-beta", "channel-v2-stable"]) {
-  const result = runSnippet(pointerGuard, { tag_name: tag });
-  check(
-    result.status === 0 && result.output === "",
-    `channel-pointer.yml handles ${tag} as before`,
-  );
-}
-for (const tag of TWO_PLUS) {
-  const result = runSnippet(pointerGuard, { tag_name: tag });
-  check(
-    result.status === 0 && result.output.includes("proceed=false"),
-    `channel-pointer.yml skips ${tag}`,
-  );
-}
-
-// 3. native-release.yml and channel-pointer-v2.yml
+// native-release.yml 与 channel-pointer-v2.yml
 const native = workflow("native-release.yml");
 const nativeTags = pushTags(native);
 for (const tag of ["v2.0.0", "v2.0.0-beta.1", "v2.3.4"]) {
@@ -278,4 +236,4 @@ if (failures.length > 0) {
   say(`${failures.length} check(s) failed.`);
   process.exit(1);
 }
-say("The 1.x channels never see 2.x, and 2.x never publishes latest.json.");
+say("2.x tags only touch the 2.x channels, and no 2.x release publishes latest.json.");

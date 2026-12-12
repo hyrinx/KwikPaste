@@ -3,7 +3,7 @@ name: Mirror Announcements
 # 把官网后台发布的公告同步成七牛上的静态快照。
 #
 # 客户端先请求后端 paste.fastthree.com/api/v1/announcements，失败才读这份快照
-# （见 src-tauri/src/update/announcement.rs）。快照只在后端宕机时兜底，所以定时同步即可：
+# （见 crates/kwikpaste-updater 的公告读取）。快照只在后端宕机时兜底，所以定时同步即可：
 # 后台的改动最多约 15 分钟（另加 GitHub 定时任务的排队延迟）进入快照；想立刻同步就手动运行。
 #
 # 后端连不上或返回异常内容时保留旧快照，不会用空内容覆盖。

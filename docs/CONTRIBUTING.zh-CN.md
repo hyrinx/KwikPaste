@@ -25,41 +25,41 @@ Linux 不在支持范围内，新增代码、依赖、构建产物和文档都�
 
 ## 架构
 
-KwikPaste 采用 Rust-First 的 Tauri 架构：
+KwikPaste 2.0 用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri 运行时：
 
-- `src-tauri/src/clipboard/` 负责剪贴板采集、内容识别、写回、来源应用、资源落盘和监听回环抑制。
-- `src-tauri/src/db/` 负责 SQLite 仓储、模型、迁移和 FTS 搜索。
-- `src-tauri/src/settings/`、`window/`、`shortcut/`、`tray/`、`menu/`、`autostart/` 和
-  `backup/` 负责原生能力与持久化应用状态。
-- `src/` 包含 React UI、Ant Design 组件、UnoCSS 样式、Valtio UI/设置镜像、i18n 资源，以及类型化
-  Tauri command 封装。
+- `crates/kwikpaste-app` 是 GPUI 应用：窗口与面板、列表与预览、偏好页，以及托盘、快捷键、键盘/鼠标钩子、
+  拖出、更新这些平台集成。
+- `crates/kwikpaste-core` 是业务与数据契约：剪贴板采集与识别、SQLite 仓储与 FTS、设置、备份、局域网同步。
+  它不依赖 gpui，也不该依赖 OS API。
+- `crates/kwikpaste-os` 只放需要原生句柄或 OS API 的集成。
+- `crates/kwikpaste-ui` 是唯一依赖 gpui-component 的隔离层：主题 token、通用控件、chrome。
+- `crates/kwikpaste-updater` 负责检查更新、下载和换包；`crates/kwikpaste-emoji` 是表情面板；
+  `crates/kwikpaste-ext-*` 是扩展协议与内置扩展。
 
-前端通过 Tauri command 调用 Rust，并通过 `clipboard://updated`、`settings://updated`、`window://visibility`
-等命名空间事件接收刷新信号。
+打包仍然用 Tauri CLI 的 `tauri bundle` 出安装包（NSIS / dmg），配置在
+`crates/kwikpaste-app/tauri.conf.json`。Tauri 只参与打包，运行时与它无关。
 
 ## 技术栈
 
-| 维度     | 选型                                           |
-| -------- | ---------------------------------------------- |
-| 桌面外壳 | Tauri v2                                       |
-| 前端     | React 19、Ant Design 6、UnoCSS `presetWind4`   |
-| 状态     | Valtio，仅用于 UI 状态与设置镜像               |
-| 后端     | Rust、sqlx、SQLite                             |
-| 构建     | Vite、pnpm                                     |
-| 质量     | Biome、TypeScript、rustfmt、clippy、cargo test |
+| 维度 | 选型                                                    |
+| ---- | ------------------------------------------------------- |
+| 桌面 | GPUI（`third_party/gpui/` 里打补丁的版本）              |
+| 数据 | Rust、sqlx、SQLite                                      |
+| 打包 | Tauri CLI 2.11.4 的 `tauri bundle`                      |
+| 构建 | Cargo workspace；pnpm 只供打包脚本与 lint               |
+| 质量 | rustfmt、clippy、cargo test、Biome                      |
 
 ## 开始开发
 
 ### 环境要求
 
 - macOS 或 Windows。
-- Node.js 20 或更高版本。
-- pnpm 10 或更高版本。
 - `rust-toolchain.toml` 指定的 Rust 工具链（`1.96.0`，包含 `rustfmt` 和 `clippy`）。
-- Tauri v2 所需的系统原生依赖。请参考
-  [Tauri prerequisites](https://tauri.app/start/prerequisites/) 中对应系统的说明。
+- Node.js 20 或更高版本、pnpm 10 或更高版本：只有打包与检查脚本需要。
 
 ### 安装依赖
+
+只有打包、发布和脚本守卫需要 Node 依赖：
 
 ```bash
 pnpm install
@@ -68,72 +68,65 @@ pnpm install
 ### 开发运行
 
 ```bash
-pnpm tauri dev
+cargo run -p kwikpaste-app
 ```
 
 ### 构建
 
 ```bash
-pnpm tauri build
+cargo build --release -p kwikpaste-app
+```
+
+安装包：
+
+```bash
+node scripts/release/package-native.mjs --target x86_64-pc-windows-msvc --out dist
 ```
 
 ## 质量检查
 
-前端：
-
-```bash
-pnpm lint
-pnpm tsc
-```
-
 Rust：
 
 ```bash
-cd src-tauri
 cargo fmt
-cargo clippy -- -D warnings
-cargo test
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 ```
 
-格式化前端文件：
+脚本与配置守卫：
 
 ```bash
-pnpm format
+node scripts/ci/check-ui-boundaries.mjs
+node scripts/ci/check-release-config.mjs
+node scripts/ci/check-release-guards.mjs
+node scripts/gpui/vendor.mjs gpui-pre --check
 ```
+
+格式化 JS：`pnpm format`。
 
 ## 仓库结构
 
 ```text
-src-tauri/
-  src/
-    commands/    # Tauri command 入口
-    clipboard/   # 剪贴板读写、采集、识别、存储
-    db/          # SQLite 仓储、模型、迁移
-    settings/    # 设置模型与持久化
-    window/      # 窗口状态、定位、生命周期
-    shortcut/    # 全局快捷键
-    tray/        # 托盘菜单
-    menu/        # 列表项右键菜单
-    backup/      # 备份导入导出
-    i18n/        # Rust 侧用户可见文案
-  migrations/
-src/
-  commands/      # 类型化 Tauri invoke 封装
-  components/    # 共享 React 组件
-  constants/     # 跨层复用常量镜像
-  hooks/         # 共享 hooks
-  locales/       # zh-CN 和 en-US 翻译
-  pages/         # Clipboard、Preference、Preview、ContextMenu
-  stores/        # Valtio UI 状态与设置镜像
-  types/         # TypeScript 契约镜像
+crates/kwikpaste-app     # GPUI 应用：窗口、面板、列表、偏好页、平台集成
+crates/kwikpaste-ui      # gpui-component 隔离层、主题 token、控件
+crates/kwikpaste-core    # 业务与数据契约（不依赖 gpui）
+crates/kwikpaste-os      # 原生句柄与 OS API 集成
+crates/kwikpaste-updater # 更新检查、下载、handoff 换包
+crates/kwikpaste-emoji   # 表情面板
+crates/kwikpaste-ext-*   # 扩展协议与内置扩展
+extensions/              # 外部扩展源码
+third_party/gpui/        # 打补丁的 GPUI 与 gpui-component
+packaging/               # NSIS hooks、Info.plist、便携标记
+scripts/                 # gpui 供应商脚本、ci 守卫、打包与发版脚本
+tools/                   # 平台探针与本地工具
 ```
 
 ## 贡献检查清单
 
-- 除非现有架构明确要求放在其它层，业务逻辑、原生能力、数据库访问、存储、设置持久化和平台集成都应放在 Rust。
-- React 侧专注于渲染、交互、UI 状态、前端 i18n 和预览。
-- command 名、事件名、channel、storage key 等跨层复用常量需要同时维护 Rust 常量和 `src/constants/` 镜像。
+- 除非现有分层明确要求放在别处，业务逻辑、原生能力、数据库访问、存储、设置持久化和平台集成都放在 Rust。
+- 界面统一在 GPUI 里画：渲染、交互、动画、选中态。
 - 已发布 schema 变更必须新增 migration，不要直接修改已发布 migration。
-- 前端用户可见文案需要同步更新 `zh-CN` 和 `en-US` 语言资源。
-- 托盘、原生菜单、命令返回 toast 等 Rust 侧短文案走 `i18n/`。
-- 针对改动范围运行检查；触及共享行为或跨层契约时，需要扩大验证范围。
+- 用户可见文案需要同步更新 `zh-CN` 和 `en-US`。
+- 托盘、原生菜单、toast 等短文案走各 crate 的 i18n / texts 模块。
+- 颜色只能来自 `theme::semantic(cx)` / `theme::components(cx)`，不能在视图里写内联色调。
+- 针对改动范围运行检查；触及共享行为或打包配置时，需要扩大验证范围。

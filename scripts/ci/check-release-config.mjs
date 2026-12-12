@@ -1,7 +1,9 @@
-// Checks that the native app's bundle configuration keeps the install identity of 1.x, without building
-// anything: crates/kwikpaste-app/tauri.conf.json against src-tauri/tauri*.conf.json, the updater key, the
-// macOS Info.plist additions, and the exact Tauri CLI pin (2.12 changed how the NSIS installer closes a
-// running app).
+// Checks the native app's bundle configuration without building anything: the install identity, the
+// updater key, the macOS plist additions and the exact Tauri CLI pin (2.12 changed how the NSIS installer
+// closes a running app).
+//
+// The identity is pinned here on purpose. 2.0 installs in place over 1.x, so changing the identifier,
+// product name, NSIS options or bundle metadata silently turns an upgrade into a second installation.
 //
 // Usage: node scripts/ci/check-release-config.mjs
 import { readFileSync } from "node:fs";
@@ -32,21 +34,24 @@ const expect = (label, actual, expected) => {
 };
 
 const native = readJson("crates", "kwikpaste-app", "tauri.conf.json");
-const legacy = readJson("src-tauri", "tauri.conf.json");
-const legacyWindows = readJson("src-tauri", "tauri.windows.conf.json");
 
-for (const key of ["identifier", "productName", "mainBinaryName"]) {
-  expect(key, native[key], legacy[key]);
-}
-for (const key of [
-  "fileAssociations",
-  "copyright",
-  "license",
-  "shortDescription",
-  "publisher",
-]) {
-  expect(`bundle.${key}`, native.bundle[key], legacy.bundle[key]);
-}
+expect("identifier", native.identifier, "com.fastthree.kwikpaste");
+expect("productName", native.productName, "KwikPaste");
+expect("mainBinaryName", native.mainBinaryName, "KwikPaste");
+expect("bundle.copyright", native.bundle.copyright, "Copyright 2026 FastThree");
+expect("bundle.license", native.bundle.license, "Apache-2.0");
+expect(
+  "bundle.shortDescription",
+  native.bundle.shortDescription,
+  "快贴 - 本地优先剪贴板管理器",
+);
+expect(
+  "bundle.fileAssociations",
+  native.bundle.fileAssociations.map(({ ext, exportedType }) => {
+    return [ext, exportedType.identifier];
+  }),
+  [[["kwikpastebak"], "com.fastthree.kwikpaste.backup"]],
+);
 expect(
   "bundle.createUpdaterArtifacts",
   native.bundle.createUpdaterArtifacts,
@@ -55,15 +60,23 @@ expect(
 expect(
   "bundle.licenseFile",
   resolve(ROOT, "crates", "kwikpaste-app", native.bundle.licenseFile),
-  resolve(ROOT, "src-tauri", legacy.bundle.licenseFile),
+  resolve(ROOT, "LICENSE"),
 );
-for (const key of ["installMode", "languages", "displayLanguageSelector"]) {
-  expect(
-    `bundle.windows.nsis.${key}`,
-    native.bundle.windows.nsis[key],
-    legacyWindows.bundle.windows.nsis[key],
-  );
-}
+expect(
+  "bundle.windows.nsis.installMode",
+  native.bundle.windows.nsis.installMode,
+  "both",
+);
+expect(
+  "bundle.windows.nsis.languages",
+  native.bundle.windows.nsis.languages,
+  ["English", "SimpChinese"],
+);
+expect(
+  "bundle.windows.nsis.displayLanguageSelector",
+  native.bundle.windows.nsis.displayLanguageSelector,
+  true,
+);
 expect(
   "bundle.windows.webviewInstallMode",
   native.bundle.windows.webviewInstallMode,
@@ -79,29 +92,17 @@ const pubkey = readFileSync(
   join(ROOT, "crates", "kwikpaste-updater", "pubkey.txt"),
   "utf8",
 ).trim();
-expect(
-  "plugins.updater.pubkey",
-  native.plugins.updater.pubkey,
-  legacy.plugins.updater.pubkey,
-);
-expect(
-  "crates/kwikpaste-updater/pubkey.txt",
-  pubkey,
-  legacy.plugins.updater.pubkey,
-);
+expect("plugins.updater.pubkey", native.plugins.updater.pubkey, pubkey);
 
-const plist = (...parts) => {
-  return readFileSync(join(ROOT, ...parts), "utf8")
-    .replace(/\s+/g, " ")
-    .trim();
-};
-if (
-  plist("crates", "kwikpaste-app", "Info.plist") !==
-  plist("src-tauri", "Info.plist")
-) {
-  problems.push(
-    "crates/kwikpaste-app/Info.plist differs from src-tauri/Info.plist",
-  );
+const plist = readFileSync(
+  join(ROOT, "crates", "kwikpaste-app", "Info.plist"),
+  "utf8",
+);
+if (!plist.includes("NSLocalNetworkUsageDescription")) {
+  problems.push("Info.plist lost NSLocalNetworkUsageDescription");
+}
+if (!plist.includes("_kwikpaste._tcp")) {
+  problems.push("Info.plist lost the _kwikpaste._tcp Bonjour service");
 }
 
 const manifest = readJson("package.json");
@@ -126,5 +127,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 say(
-  `ok  native bundle config keeps the 1.x identity, updater key and Info.plist; Tauri CLI pinned to ${CLI_VERSION}`,
+  `ok  bundle config keeps the released identity, updater key and Info.plist; Tauri CLI pinned to ${CLI_VERSION}`,
 );

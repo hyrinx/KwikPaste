@@ -34,3 +34,7 @@ release-local
 # 原生 2.0 workspace 的构建产物
 /target/
 /extensions/*/target/
+
+# 本地工作区数据（AI 会话记忆与临时资源）
+.workbuddy/
+*.miora

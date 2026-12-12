@@ -6,8 +6,7 @@ name: Publish 2.x Update Channels
 #   GitHub（兜底）      channel-v2-stable 指针 release 里的 latest-v2.json（预发布，永远不会成为 latest）。
 # 2.x 只有一个更新渠道（地址里沿用 stable 这个名字）：-beta.N、-rc.N 和正式版发布后都推到这里，其他预发布后缀拒绝。
 #
-# 只处理主版本 ≥2 的 tag；1.x 仍由 channel-pointer.yml 处理，它对 2.x 直接跳过。老通道（七牛 stable/beta/nightly、
-# GitHub latest、channel-beta、channel-nightly）永远只有 1.x；2.x 在 GitHub 上的资产也永远不叫 latest.json。
+# 只处理主版本 ≥2 的 tag，1.x 的 tag 直接跳过。2.x 在 GitHub 上的资产永远不叫 latest.json。
 #
 # 由 native-release.yml 建的草稿被手动发布时触发（published 事件）；也可以 workflow_dispatch 传 tag 补跑。
 
@@ -61,7 +60,7 @@ jobs:
           major="${tag_name#v}"
           major="${major%%.*}"
           if [[ "${tag_name}" != v* || ! "${major}" =~ ^[0-9]+$ ]] || (( 10#${major} < 2 )); then
-            echo "跳过：${tag_name} 不是 2.x 的版本 release（1.x 由 channel-pointer.yml 处理，channel-* 是指针）。"
+            echo "跳过：${tag_name} 不是 2.x 的版本 release（channel-* 是指针）。"
             echo "proceed=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi

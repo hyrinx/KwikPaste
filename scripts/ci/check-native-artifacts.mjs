@@ -1,10 +1,10 @@
-// Checks the packaged native release assets in one directory against the 1.x asset contract.
+// Checks the packaged native release assets in one directory against the release asset contract.
 //
 //   names       KwikPaste_<v>_{x64,arm64}-setup.exe, _{x64,arm64}_portable.zip, _{aarch64,x64}.dmg,
 //               _{aarch64,x64}.app.tar.gz; .sig next to setup, zip and tar.gz (the dmg is not signed).
 //   .sig        base64 minisign over the raw asset bytes, made with the release key (or --pubkey).
-//   portable    exactly KwikPaste/KwikPaste.exe and KwikPaste/portable.txt: the 1.x portable updater
-//               takes the only .exe; the marker is the one 1.x ships.
+//   portable    exactly KwikPaste/KwikPaste.exe and KwikPaste/portable.txt: the portable updater
+//               takes the only .exe; the marker is packaging/windows/portable.txt.
 //   .app.tar.gz the only top-level entry is KwikPaste.app/, no ./ prefix, no AppleDouble (._*), no
 //               absolute or .. paths, the executable is 0755; Info.plist has the 19 keys of 1.4.0 with the
 //               same identifier, executable and document types, and LSMinimumSystemVersion 10.15.
@@ -161,10 +161,10 @@ export const checkPortableZip = (buf) => {
   );
   if (
     !marker.equals(
-      readFileSync(join(ROOT, "src-tauri", "assets", "portable.txt")),
+      readFileSync(join(ROOT, "packaging", "windows", "portable.txt")),
     )
   ) {
-    problems.push("portable.txt differs from the marker 1.x ships");
+    problems.push("portable.txt differs from the packaged marker");
   }
 
   return problems;
