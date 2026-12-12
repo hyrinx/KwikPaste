@@ -389,6 +389,8 @@ fn build_config(
     // `category`、文件关联与 macOS 的 `deep_link_protocols` 是 pub 字段，builder 没有对应方法，
     // 在这里补。测试身份用独立的扩展名（.kwikpastebundletest），与真实安装互不干扰。
     let mut config = builder.config().clone();
+    // builder 没有 binaries_dir 方法：不设的话 binary_path() 会去 out_dir（release/bundle）找 exe。
+    config.binaries_dir = Some(release.to_path_buf());
     config.category = Some(AppCategory::Utility);
     if production {
         config.file_associations = Some(vec![FileAssociation::new(["kwikpastebak"])
