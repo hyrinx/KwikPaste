@@ -8,13 +8,11 @@
 pub mod bench;
 pub mod data;
 pub mod favorites;
-pub mod prewarm;
 pub mod recent;
 pub mod support;
 pub mod texts;
 pub mod view;
 
 pub use data::{EmojiCategoryId, EmojiTab, tabs};
-pub use prewarm::EmojiPrewarm;
 pub use texts::{EmojiLanguage, EmojiTexts, set_texts, texts};
 pub use view::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView};

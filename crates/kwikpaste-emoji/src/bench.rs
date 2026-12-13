@@ -354,6 +354,9 @@ fn report(
         ok
     };
     let frames_ok = !down.spans.is_empty() && !up.spans.is_empty();
+    // 帧预算：预热层已移除（与剪贴板页面一致，字形按需进图集），下滚段就是真实的冷滚动，
+    // p95 必须留在 60fps 帧预算内——这是「低占用且流畅」的回归线。
+    let budget_ok = down_p95 <= 16_000. && up_p95 <= 16_000.;
     let jump_ok = down.jumps == 0 && up.jumps == 0;
     // 下滚首段是列表逐行测量、总高从视口涨到全量的收敛期（正常）；
     // 总高稳定性只看已完成测量的上滚段。
@@ -364,6 +367,7 @@ fn report(
             .all(|(_, anchor, top, y)| anchor == top && y.abs() <= 1.);
     let data_ok = rows > 50 && counted > 1000;
     let all = gate("frames", frames_ok)
+        & gate("frame-budget", budget_ok)
         & gate("no-jumps", jump_ok)
         & gate("stable-content-height", height_ok)
         & gate("tab-anchors", anchor_ok)
