@@ -53,6 +53,7 @@ const EMBEDDED: &[(&str, &[u8])] = embedded![
     "lucide-eye-off.svg",
     "lucide-file-symlink.svg",
     "lucide-filter-x.svg",
+    "lucide-flag.svg",
     "lucide-folder-open.svg",
     "lucide-grip-vertical.svg",
     "lucide-image-off.svg",
@@ -84,6 +85,14 @@ const EMBEDDED: &[(&str, &[u8])] = embedded![
     "lucide-zoom-in.svg",
     "lucide-zoom-out.svg",
     "ph-push-pin-bold.svg",
+    "tabler-abc.svg",
+    "tabler-apple.svg",
+    "tabler-ball-football.svg",
+    "tabler-bulb.svg",
+    "tabler-mood-smile.svg",
+    "tabler-paw.svg",
+    "tabler-plane.svg",
+    "tabler-user.svg",
 ];
 
 /// 运行时登记的 SVG：路径 → 内容。只增不删，条数等于用过的不同自定义图标数。

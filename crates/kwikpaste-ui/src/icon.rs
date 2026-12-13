@@ -13,8 +13,16 @@ use crate::assets::PREFIX;
 /// 应用可用的图标。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconName {
+    /// `tabler:abc`：emoji 分类「符号」。
+    Abc,
     /// `lucide:app-window`：搜索框筛选的来源应用。
     AppWindow,
+    /// `tabler:apple`：emoji 分类「食物」。
+    Apple,
+    /// `tabler:ball-football`：emoji 分类「活动」。
+    Ball,
+    /// `tabler:bulb`：emoji 分类「物品」。
+    Bulb,
     Check,
     ChevronDown,
     /// `lucide:chevron-left` / `chevron-right`：大图预览换图。
@@ -44,6 +52,8 @@ pub enum IconName {
     FileSymlink,
     /// `lucide:filter-x`：清除搜索框筛选。
     FilterX,
+    /// `lucide:flag`：emoji 分类「旗帜」。
+    Flag,
     Folder,
     /// 1.x `i-lucide:folder-open`：在文件管理器中显示。
     FolderOpen,
@@ -83,6 +93,12 @@ pub enum IconName {
     Mail,
     /// 1.x `i-lucide:monitor`：来自 Windows 设备的同步记录。
     Monitor,
+    /// `tabler:user`：emoji 分类「人物」。
+    Person,
+    /// `tabler:paw`：emoji 分类「动物」。
+    Paw,
+    /// `tabler:plane`：emoji 分类「旅行」。
+    Plane,
     /// `lucide:smartphone`：来自手机微信输入法的同步记录。
     Smartphone,
     Moon,
@@ -106,6 +122,8 @@ pub enum IconName {
     ScanText,
     Search,
     Settings,
+    /// `tabler:mood-smile`：emoji 分类「表情」。
+    Smile,
     /// 1.x `i-lucide:settings-2`：管理分组。
     Settings2,
     /// 1.x `i-lets-icons:setting-line`：偏好设置。
@@ -143,7 +161,11 @@ impl IconName {
     /// 从 1.x iconify 包导出的图标的资源文件名；其余用 gpui-kit-assets 的默认集。
     fn exported(self) -> Option<&'static str> {
         Some(match self {
+            Self::Abc => "tabler-abc.svg",
             Self::AppWindow => "lucide-app-window.svg",
+            Self::Apple => "tabler-apple.svg",
+            Self::Ball => "tabler-ball-football.svg",
+            Self::Bulb => "tabler-bulb.svg",
             Self::Clock => "lucide-clock.svg",
             Self::ChevronLeft => "lucide-chevron-left.svg",
             Self::ChevronRight => "lucide-chevron-right.svg",
@@ -154,6 +176,7 @@ impl IconName {
             Self::ZoomIn => "lucide-zoom-in.svg",
             Self::ZoomOut => "lucide-zoom-out.svg",
             Self::FilterX => "lucide-filter-x.svg",
+            Self::Flag => "lucide-flag.svg",
             Self::Link => "lucide-link.svg",
             Self::ListFilter => "lucide-list-filter.svg",
             Self::Shapes => "lucide-shapes.svg",
@@ -179,6 +202,10 @@ impl IconName {
             Self::ListChecks => "lucide-list-checks.svg",
             Self::Mail => "lucide-mail.svg",
             Self::Monitor => "lucide-monitor.svg",
+            Self::Person => "tabler-user.svg",
+            Self::Paw => "tabler-paw.svg",
+            Self::Plane => "tabler-plane.svg",
+            Self::Smile => "tabler-mood-smile.svg",
             Self::Smartphone => "lucide-smartphone.svg",
             Self::NotebookPen => "lucide-notebook-pen.svg",
             Self::Pencil => "lucide-pencil.svg",
