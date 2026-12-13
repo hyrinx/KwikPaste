@@ -4304,6 +4304,7 @@ dependencies = [
  "gpui-pre-windows",
  "image",
  "kwikpaste-core",
+ "kwikpaste-emoji",
  "kwikpaste-os",
  "kwikpaste-ui",
  "kwikpaste-updater",
@@ -4369,6 +4370,20 @@ dependencies = [
  "windows-sys 0.61.2",
  "zeroize",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "kwikpaste-emoji"
+version = "2.0.13"
+dependencies = [
+ "gpui-pre",
+ "kwikpaste-core",
+ "kwikpaste-ui",
+ "log",
+ "pinyin",
+ "serde",
+ "serde_json",
+ "zstd",
 ]
 
 [[package]]
@@ -6113,6 +6128,12 @@ name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+
+[[package]]
+name = "pinyin"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "16f2611cd06a1ac239a0cea4521de9eb068a6ca110324ee00631aa68daa74fc0"
 
 [[package]]
 name = "piper"
@@ -10640,6 +10661,34 @@ dependencies = [
  "crc32fast",
  "log",
  "simd-adler32",
+]
+
+[[package]]
+name = "zstd"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "7.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.0+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
+dependencies = [
+ "cc",
+ "pkg-config",
 ]
 
 [[package]]

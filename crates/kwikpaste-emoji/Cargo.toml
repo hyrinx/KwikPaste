@@ -1,0 +1,27 @@
+[package]
+name = "kwikpaste-emoji"
+description = "Emoji picker page as a pluggable UI module."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+kwikpaste-core.workspace = true
+kwikpaste-ui.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# emoji-test.txt 与 annotations 的 zstd 解码（build.rs 在构建期压缩，见下）。
+zstd = "0.13"
+
+[build-dependencies]
+# 构建期把 CLDR 中文注释转成拼音索引（全拼/分词/首字母），运行时零依赖。
+pinyin = "0.10"
+zstd = "0.13"
+
+[lints]
+workspace = true
