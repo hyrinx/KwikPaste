@@ -8,6 +8,7 @@
 pub mod bench;
 pub mod data;
 pub mod favorites;
+pub mod folded;
 pub mod recent;
 pub mod support;
 pub mod texts;

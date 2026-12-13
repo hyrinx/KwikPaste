@@ -10,19 +10,19 @@ use std::time::Instant;
 use gpui::{
     AnyElement, App, Canvas, ClickEvent, Context, DispatchPhase, EventEmitter,
     InteractiveElement as _, IntoElement, ListOffset, ListState, ParentElement as _, Render, Role,
-    ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, canvas, div, list, prelude::FluentBuilder as _, px,
+    Radians, ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, canvas, div, list, prelude::FluentBuilder as _, px,
 };
 use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
 use kwikpaste_ui::{
-    Glyph, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry, MenuItem,
+    Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry, MenuItem,
     TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
 use crate::{
     data::{EMOJI_CATEGORIES, EmojiCategoryId, data},
-    favorites, recent, support,
+    favorites, folded, recent, support,
     texts::{self, EmojiTexts},
 };
 
@@ -101,6 +101,8 @@ pub struct EmojiPaths {
     pub recent: PathBuf,
     /// 常用表情列表。
     pub favorites: PathBuf,
+    /// 分类区块的折叠状态（被收起的分类）。
+    pub folded: PathBuf,
 }
 
 /// 网格里的一个格子：内置项存数据下标，最近与常用项存运行时数据。
@@ -120,10 +122,11 @@ enum ClickAction {
 
 /// 整体滚动列表的一行：分类标题或一排格子。
 enum Row {
-    /// 分类标题，同时是页签的滚动锚点。
+    /// 分类标题，同时是页签的滚动锚点；`folded` 标记该区块被收起（下面没有格子行）。
     Header {
         label: SharedString,
         category: EmojiCategoryId,
+        folded: bool,
     },
     /// 一排格子；`section` 是该排所属的分类（搜索结果没有分类，为 `None`）。
     Grid {
@@ -160,6 +163,8 @@ pub struct EmojiView {
     query: SharedString,
     recent: Vec<String>,
     favorites: Vec<String>,
+    /// 被收起（折叠）的分类：整体列表里这些区块只留标题行。
+    folded: HashSet<EmojiCategoryId>,
     /// 系统 emoji 字体画不出来的字形：内置、最近、常用、搜索结果一律不展示（见 [`crate::support`]）。
     unsupported: &'static HashSet<SharedString>,
     /// 平滑滚动：滚轮拦截与每帧衰减由 [`Self::run_motion`] 驱动，档位跟宿主设置。
@@ -255,6 +260,7 @@ impl EmojiView {
     pub fn new(paths: EmojiPaths, window: &mut Window, _cx: &mut Context<Self>) -> Self {
         let recent = recent::load(&paths.recent);
         let favorites = favorites::load(&paths.favorites);
+        let folded = folded::load(&paths.folded);
         Self {
             paths,
             layout: EmojiLayout::Panel,
@@ -263,6 +269,7 @@ impl EmojiView {
             query: SharedString::from(""),
             recent,
             favorites,
+            folded,
             unsupported: support::unsupported(window),
             smooth_scroll: SmoothScroll::Standard,
             auto_paste: AutoPaste::default(),
@@ -332,8 +339,13 @@ impl EmojiView {
     }
 
     /// 选中内置分类（宿主分组栏页签切换时调用）：清空搜索并定位到对应区块。
+    ///
+    /// 页签点击的语义是「去看内容」：被收起的分类先展开，再定位到它的标题行。
     pub fn select_category(&mut self, id: EmojiCategoryId, cx: &mut Context<Self>) {
         self.category = id;
+        if self.folded.remove(&id) {
+            folded::save(&self.paths.folded, &self.folded);
+        }
         self.query = SharedString::from("");
         self.pending = Some(self.category);
         self.rows_dirty = true;
@@ -396,6 +408,21 @@ impl EmojiView {
     fn toggle_favorite(&mut self, glyph: &str, cx: &mut Context<Self>) {
         let (glyphs, _) = favorites::toggle(&self.paths.favorites, glyph);
         self.favorites = glyphs;
+        self.rows_dirty = true;
+        self.rows_preserve_scroll = true;
+        cx.notify();
+    }
+
+    /// 切换一个分类区块的折叠态（点击标题行）：收起时该区块只剩标题行，展开时恢复格子。
+    ///
+    /// 折叠只删除「被点标题之下」的格子行，视口顶部行号（在标题行号或更上的位置）不受影响，
+    /// 因此由 [`Self::rows_preserve_scroll`] 恢复原滚动位置即可保持上方内容与标题原位不动
+    /// （页签定位是 `select_category` / Rail 页签的语义，折叠不定位）。
+    fn toggle_folded(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
+        if !self.folded.insert(category) {
+            self.folded.remove(&category);
+        }
+        folded::save(&self.paths.folded, &self.folded);
         self.rows_dirty = true;
         self.rows_preserve_scroll = true;
         cx.notify();
@@ -477,7 +504,15 @@ impl EmojiView {
             if cells.is_empty() {
                 return;
             }
-            rows.push(Row::Header { label, category });
+            let folded = self.folded.contains(&category);
+            rows.push(Row::Header {
+                label,
+                category,
+                folded,
+            });
+            if folded {
+                return;
+            }
             for chunk in cells.chunks(columns) {
                 rows.push(Row::Grid {
                     section: Some(category),
@@ -878,20 +913,50 @@ impl EmojiView {
         let padding_x = px_rems(self.content_padding_x);
 
         match row {
-            Row::Header { label, .. } => div()
-                .w_full()
-                .flex()
-                .items_end()
-                .h(px_rems(ROW))
-                .px(padding_x)
-                .child(
-                    div()
-                        .pb(space(0.5))
-                        .kp_text(TextSize::Sm)
-                        .text_color(theme::semantic(cx).text.secondary)
-                        .child(label.clone()),
-                )
-                .into_any_element(),
+            Row::Header {
+                label,
+                category,
+                folded,
+            } => {
+                let label = label.clone();
+                let category = *category;
+                let folded = *folded;
+                let text = theme::semantic(cx).text;
+                // 折叠态整行压暗并旋转示意箭头，与展开态一眼可分。
+                let color = if folded {
+                    text.muted
+                } else {
+                    text.secondary
+                };
+                div()
+                    .id(("emoji-section", ix))
+                    .cursor_pointer()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(space(2.))
+                    .h(px_rems(ROW))
+                    .px(padding_x)
+                    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
+                        view.toggle_folded(category, cx);
+                    }))
+                    .child(
+                        Icon::new(IconName::ChevronDown)
+                            .size(TextSize::Sm.font_size())
+                            .color(color)
+                            .when(folded, |icon| {
+                                icon.rotate(Radians(-std::f32::consts::FRAC_PI_2))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .kp_text(TextSize::Sm)
+                            .text_color(color)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(label),
+                    )
+                    .into_any_element()
+            }
             Row::Grid { cells, .. } => {
                 let cells = cells.clone();
                 div()
@@ -1142,6 +1207,7 @@ mod tests {
             Row::Header {
                 label: "最近使用".into(),
                 category: Id::Recent,
+                folded: false,
             },
             Row::Grid {
                 section: Some(Id::Recent),
@@ -1150,6 +1216,7 @@ mod tests {
             Row::Header {
                 label: "笑脸与情感".into(),
                 category: Id::SmileysEmotion,
+                folded: false,
             },
             Row::Grid {
                 section: Some(Id::SmileysEmotion),
@@ -1193,6 +1260,7 @@ mod tests {
             Row::Header {
                 label: "最近使用".into(),
                 category: Id::Recent,
+                folded: false,
             },
             Row::Grid {
                 section: Some(Id::Recent),
@@ -1201,6 +1269,7 @@ mod tests {
             Row::Header {
                 label: "笑脸与情感".into(),
                 category: Id::SmileysEmotion,
+                folded: false,
             },
             Row::Grid {
                 section: Some(Id::SmileysEmotion),
