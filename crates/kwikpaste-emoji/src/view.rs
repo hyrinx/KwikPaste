@@ -9,14 +9,14 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, Canvas, ClickEvent, Context, DispatchPhase, EventEmitter,
-    InteractiveElement as _, IntoElement, ListOffset, ListState, ParentElement as _, Render, Role,
-    Radians, ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
+    InteractiveElement as _, IntoElement, ListOffset, ListState, ParentElement as _, Radians,
+    Render, Role, ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, canvas, div, list, prelude::FluentBuilder as _, px,
 };
 use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
 use kwikpaste_ui::{
-    Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry, MenuItem,
-    TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
+    Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry,
+    MenuItem, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -166,7 +166,10 @@ pub struct EmojiView {
     /// 被收起（折叠）的分类：整体列表里这些区块只留标题行。
     folded: HashSet<EmojiCategoryId>,
     /// 系统 emoji 字体画不出来的字形：内置、最近、常用、搜索结果一律不展示（见 [`crate::support`]）。
-    unsupported: &'static HashSet<SharedString>,
+    /// 启动时后台扫描，就绪后按版本号刷新，构造视图时只读快照。
+    unsupported: HashSet<SharedString>,
+    /// 扫描结果版本号：变化时重建行以应用新的过滤集合。
+    unsupported_generation: u64,
     /// 平滑滚动：滚轮拦截与每帧衰减由 [`Self::run_motion`] 驱动，档位跟宿主设置。
     smooth_scroll: SmoothScroll,
     /// 点击格子的动作：与剪贴板条目的「单击 / 双击粘贴或复制」是同一份设置。
@@ -270,7 +273,8 @@ impl EmojiView {
             recent,
             favorites,
             folded,
-            unsupported: support::unsupported(window),
+            unsupported: support::unsupported(),
+            unsupported_generation: support::generation(),
             smooth_scroll: SmoothScroll::Standard,
             auto_paste: AutoPaste::default(),
             motion: Motion::default(),
@@ -678,6 +682,14 @@ impl Render for EmojiView {
         // 平滑滚动先于布局推进（request_animation_frame 驱动每帧重渲染）。
         self.run_motion(window, cx);
         let tokens = theme::semantic(cx);
+        // 启动后台扫描完成后刷新过滤集合；首次进入表情页时通常已就绪。
+        let generation = support::generation();
+        if generation != self.unsupported_generation {
+            self.unsupported = support::unsupported();
+            self.unsupported_generation = generation;
+            self.rows_dirty = true;
+            self.rows_preserve_scroll = true;
+        }
         // 行缓存：只在数据变化后全量重排，滚动与悬停不触发重建。
         if self.rows_dirty {
             self.rows = self.build_rows(self.columns, cx);
@@ -923,11 +935,7 @@ impl EmojiView {
                 let folded = *folded;
                 let text = theme::semantic(cx).text;
                 // 折叠态整行压暗并旋转示意箭头，与展开态一眼可分。
-                let color = if folded {
-                    text.muted
-                } else {
-                    text.secondary
-                };
+                let color = if folded { text.muted } else { text.secondary };
                 div()
                     .id(("emoji-section", ix))
                     .cursor_pointer()
