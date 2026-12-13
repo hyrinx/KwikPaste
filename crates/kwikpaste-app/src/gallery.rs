@@ -121,6 +121,7 @@ impl Gallery {
                 EmojiPaths {
                     recent: emoji_root.join("emoji-recent.json"),
                     favorites: emoji_root.join("emoji-favorites.json"),
+                    folded: emoji_root.join("emoji-folded.json"),
                 },
                 window,
                 cx,

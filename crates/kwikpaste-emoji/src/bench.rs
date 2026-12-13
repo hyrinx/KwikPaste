@@ -199,6 +199,7 @@ pub fn start(cx: &mut App) {
                 EmojiPaths {
                     recent: root.join("emoji-recent.json"),
                     favorites: root.join("emoji-favorites.json"),
+                    folded: root.join("emoji-folded.json"),
                 },
                 window,
                 cx,

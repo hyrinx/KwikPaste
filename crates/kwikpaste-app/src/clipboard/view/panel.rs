@@ -712,6 +712,7 @@ impl ClipboardPanel {
                 EmojiPaths {
                     recent: state_dir.join("emoji-recent.json"),
                     favorites: data_dir.join("emoji").join("emoji-favorites.json"),
+                    folded: state_dir.join("emoji-folded.json"),
                 },
                 window,
                 cx,
