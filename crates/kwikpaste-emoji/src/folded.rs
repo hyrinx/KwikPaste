@@ -97,10 +97,7 @@ mod tests {
             .collect();
         assert_eq!(keys.len(), folded.len());
         for key in keys {
-            assert!(
-                id_from_key(key).is_some(),
-                "key `{key}` 找不到对应分类"
-            );
+            assert!(id_from_key(key).is_some(), "key `{key}` 找不到对应分类");
         }
 
         // 未知 / 损坏内容里的杂散 key 被忽略而不是报错。
