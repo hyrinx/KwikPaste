@@ -9,6 +9,12 @@
   "controls": {
     "textScale": "Text size"
   },
+  "emoji": {
+    "description": "Gate for rendering color emoji via the body font fallback: skin modifiers, ZWJ sequences, VS16 and flags"
+  },
+  "picker": {
+    "description": "Layout check for kwikpaste-emoji: category rail, search, recents and the grid virtual list"
+  },
   "feedback": {
     "cancelled": "Cancel",
     "confirm": "Confirm dialogs",
@@ -31,6 +37,8 @@
   },
   "sections": {
     "buttons": "Buttons",
+    "emoji": "Emoji rendering",
+    "picker": "Emoji picker",
     "feedback": "Feedback",
     "form": "Form controls",
     "palette": "Palette",

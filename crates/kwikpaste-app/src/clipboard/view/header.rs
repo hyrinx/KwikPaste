@@ -247,6 +247,8 @@ pub struct Header {
     pinned: bool,
     /// 搜索框处于编辑态。
     editing: bool,
+    /// 表情页面：搜索框用于筛选表情，占位文案切换、筛选菜单不适用。
+    emoji: bool,
     /// 这次在搜索框上按下的鼠标要进入编辑态；按在漏斗或标签上时由它们清掉（见 [`Self::press_search`]）。
     edit_press: bool,
     language: i18n::Language,
@@ -283,6 +285,7 @@ impl Header {
             hints: false,
             pinned: false,
             editing: false,
+            emoji: false,
             language: i18n::language(),
             pending_keyword: None,
             debounce: None,
@@ -348,6 +351,26 @@ impl Header {
         self.filters = SearchFilters::default();
         self.input.set_value("", window, cx);
         cx.notify();
+    }
+
+    /// 切换表情页面：搜索框占位文案跟随用途。
+    pub fn set_emoji(&mut self, emoji: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.emoji == emoji {
+            return;
+        }
+        self.emoji = emoji;
+        let placeholder = self.placeholder(cx);
+        self.input.set_placeholder(placeholder, window, cx);
+        cx.notify();
+    }
+
+    /// 搜索框占位文案：表情页面筛表情（文案在 emoji crate），列表页搜剪贴板。
+    fn placeholder(&self, cx: &App) -> SharedString {
+        if self.emoji {
+            kwikpaste_emoji::texts(cx).search_placeholder
+        } else {
+            t("clipboard:header.searchPlaceholder")
+        }
     }
 
     /// 筛选菜单里可选的来源应用。
@@ -567,8 +590,8 @@ impl Render for Header {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.language != i18n::language() {
             self.language = i18n::language();
-            self.input
-                .set_placeholder(t("clipboard:header.searchPlaceholder"), window, cx);
+            let placeholder = self.placeholder(cx);
+            self.input.set_placeholder(placeholder, window, cx);
         }
         let pending_version = self.pending_update_version(cx);
         let chips = self.render_chips(cx);
@@ -661,8 +684,10 @@ impl Render for Header {
                             .small()
                             .hint_key(hint(PanelAction::FocusSearch))
                             .accessibility_label(t("clipboard:header.searchPlaceholder"))
-                            .chips(chips)
-                            .suffix(filter_button),
+                            // 表情页面筛选菜单（时间 / 应用 / 类型）不适用，只留输入框。
+                            .when(!self.emoji, |input| {
+                                input.chips(chips).suffix(filter_button)
+                            }),
                     ),
             )
             // 固定后图标转正（-45°），和卡片上的置顶图钉一个朝向。

@@ -112,6 +112,35 @@ pub fn paste_fragment(
     })
 }
 
+/// 把任意文本写回剪贴板并注入粘贴键（表情页面），不进历史数据库。
+pub fn paste_text(cx: &mut App, text: String, keep_visible: bool) -> Task<Result<()>> {
+    let Some(core) = core_host::core(cx).cloned() else {
+        return Task::ready(Err(core_missing()));
+    };
+
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        let _phase = super::enter_phase(crate::health::Phase::Paste);
+        let started = Instant::now();
+        core.prepare_paste_text(&text).await?;
+        let report = yield_and_inject(cx, keep_visible).await?;
+        probe::pasted("text", &text, false, report, started.elapsed());
+        Ok(())
+    })
+}
+
+/// 把任意文本写回剪贴板但不注入粘贴键（表情右键菜单「仅复制」），不进历史数据库。
+pub fn copy_text(cx: &mut App, text: String) -> Task<Result<()>> {
+    let Some(core) = core_host::core(cx).cloned() else {
+        return Task::ready(Err(core_missing()));
+    };
+
+    cx.spawn(async move |_cx| {
+        let _phase = super::enter_phase(crate::health::Phase::Paste);
+        core.prepare_paste_text(&text).await?;
+        Ok(())
+    })
+}
+
 /// 把记录写回剪贴板（不粘贴）；设置要求复制后隐藏且面板没固定时隐藏面板。
 pub fn copy(
     cx: &mut App,
