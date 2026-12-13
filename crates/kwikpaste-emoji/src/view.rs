@@ -1,0 +1,1141 @@
+//! 表情选择器视图：所有分类区块连成一个整体滚动列表，页签只做锚点定位。
+//!
+//! 点击格子只发 [`EmojiEvent::PasteEmoji`]，写剪贴板与模拟粘贴由宿主（主面板）完成；
+//! 最近使用在本视图内落盘。
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use gpui::{
+    AnyElement, App, Canvas, ClickEvent, Context, DispatchPhase, EventEmitter,
+    InteractiveElement as _, IntoElement, ListOffset, ListState, ParentElement as _, Render, Role,
+    ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Window, canvas, div, list, prelude::FluentBuilder as _, px,
+};
+use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
+use kwikpaste_ui::{
+    Glyph, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry, MenuItem,
+    TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
+    theme::{self, TextSize, px_rems, radius, space},
+};
+
+use crate::{
+    data::{EMOJI_CATEGORIES, EmojiCategoryId, data},
+    favorites, recent, support,
+    texts::{self, EmojiTexts},
+};
+
+/// 网格格子边长（设计 px）。
+const CELL: f32 = 36.;
+/// 格子间距（设计 px）。
+const CELL_GAP: f32 = 4.;
+/// 网格行高（设计 px）；分类标题行也用同一高度，列表总高才恒定：滚动条滑块按
+/// 「已测量行 + 未测量行的统一高度提示」求内容总高，行高不一致会让滑块在滚动中反复变长变短。
+const ROW: f32 = 40.;
+/// 平滑滚动的基准时间常数（秒）：与剪贴板列表同一套动效参数。
+const TAU_S: f32 = 0.030;
+/// 滚轮一行的距离（设计 px）：与 Chromium 在 Windows 上相同（100/3 px）。
+const WHEEL_LINE: f32 = 100. / 3.;
+/// 一列占用的步长。
+const CELL_STEP: f32 = CELL + CELL_GAP;
+/// 网格左右内边距默认值：与剪贴板卡片风格一致（宿主按列表风格同步，无间风格 12）。
+const DEFAULT_CONTENT_PADDING: f32 = 20.;
+
+/// 平滑滚动的每帧状态：滚轮目标增量的剩余量与上帧时间（与剪贴板列表同款）。
+struct Motion {
+    /// 还没滚完的滚轮增量（px）。
+    wheel: f32,
+    last_frame: Option<Instant>,
+    /// 上一帧的时长（秒），钳到 1/60。
+    dt: f32,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            wheel: 0.,
+            last_frame: None,
+            dt: 1. / 60.,
+        }
+    }
+}
+
+/// 平滑滚动档位对应的时间常数；关闭时返回 `None`（不拦截滚轮，走原生滚动）。
+fn wheel_tau(speed: SmoothScroll) -> Option<f32> {
+    match speed {
+        SmoothScroll::Off => None,
+        SmoothScroll::Fast => Some(0.030),
+        SmoothScroll::Standard => Some(0.070),
+        SmoothScroll::Slow => Some(0.120),
+    }
+}
+
+/// 本帧推进剩余增量的比例，并在剩最后不足 1px 时直接到位。
+fn eased_step(remaining: f32, fraction: f32) -> f32 {
+    let step = remaining * fraction;
+    if step.abs() < 1. {
+        remaining.signum() * remaining.abs().min(1.)
+    } else {
+        step
+    }
+}
+
+/// 表情视图发给宿主的事件。
+#[derive(Clone, Debug)]
+pub enum EmojiEvent {
+    /// 用户选择了一个 emoji：宿主写剪贴板并模拟粘贴。
+    PasteEmoji(SharedString),
+    /// 用户请求仅复制一个 emoji（右键菜单）：宿主写剪贴板但不注入粘贴键。
+    CopyEmoji(SharedString),
+    /// 底栏设置按钮：宿主打开偏好设置窗口。
+    OpenSettings,
+}
+
+/// 视图需要的持久化文件路径：宿主按应用数据目录传入，crate 不感知目录布局。
+#[derive(Clone, Debug)]
+pub struct EmojiPaths {
+    /// 最近使用列表。
+    pub recent: PathBuf,
+    /// 常用表情列表。
+    pub favorites: PathBuf,
+}
+
+/// 网格里的一个格子：内置项存数据下标，最近与常用项存运行时数据。
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Cell {
+    Builtin(usize),
+    Recent(String),
+    Favorite(String),
+}
+
+/// 一次点击要执行的动作。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ClickAction {
+    Paste,
+    Copy,
+}
+
+/// 整体滚动列表的一行：分类标题或一排格子。
+enum Row {
+    /// 分类标题，同时是页签的滚动锚点。
+    Header {
+        label: SharedString,
+        category: EmojiCategoryId,
+    },
+    /// 一排格子；`section` 是该排所属的分类（搜索结果没有分类，为 `None`）。
+    Grid {
+        section: Option<EmojiCategoryId>,
+        cells: Vec<Cell>,
+    },
+}
+
+/// 底栏计数：`index` 是 1 起的序号，`count` 是同一口径下的总数；
+/// 最近使用 / 常用不计入总数，`section` 带上自身分类以便换成区块内计数。
+struct Position {
+    index: usize,
+    count: usize,
+    section: Option<EmojiCategoryId>,
+}
+
+/// 页面形态：`Panel` 占满列表区（分类页签由宿主分组栏渲染）；`Rail` 嵌在双栏右栏（横排页签在顶部）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmojiLayout {
+    /// 占满列表区，无自带分类栏。
+    Panel,
+    /// 双栏右栏：分类页签横排在顶部。
+    Rail,
+}
+
+pub struct EmojiView {
+    paths: EmojiPaths,
+    layout: EmojiLayout,
+    /// 当前锚点页签（点击或宿主切换时更新）。
+    category: EmojiCategoryId,
+    /// 搜索词来自宿主的搜索框（表情页面不渲染自己的输入框），匹配时再小写化。
+    query: SharedString,
+    recent: Vec<String>,
+    favorites: Vec<String>,
+    /// 系统 emoji 字体画不出来的字形：内置、最近、常用、搜索结果一律不展示（见 [`crate::support`]）。
+    unsupported: &'static HashSet<SharedString>,
+    /// 平滑滚动：滚轮拦截与每帧衰减由 [`Self::run_motion`] 驱动，档位跟宿主设置。
+    smooth_scroll: SmoothScroll,
+    /// 点击格子的动作：与剪贴板条目的「单击 / 双击粘贴或复制」是同一份设置。
+    auto_paste: AutoPaste,
+    motion: Motion,
+    /// 整体列表的滚动状态（可变行高：标题行 + 网格行）。
+    state: ListState,
+    /// 网格列数：首帧按窗口宽估算，随后由 canvas 实测容器宽修正。
+    columns: usize,
+    /// 指针下的格子（行号、列号）：底栏据此显示「第 N / 总数 项 · 名称」。行集合重建后失效。
+    hovered: Option<(usize, usize)>,
+    /// 网格左右内边距（设计 px）：宿主同步剪贴板列表的卡片边距（无间 12 / 卡片 20）。
+    content_padding_x: f32,
+    /// 上次渲染构建的行（渲染行回调按行号取）。
+    rows: Vec<Row>,
+    /// 行缓存失效：数据（搜索词/分类/最近/常用/列数/内边距）变化后重建，避免每帧全量重排。
+    rows_dirty: bool,
+    /// 重建后是否保持滚动位置：几何变化（列数/内边距）用，数据集变化才回顶。
+    rows_preserve_scroll: bool,
+    /// 下次渲染后要定位到的区块（页签锚点）。
+    pending: Option<EmojiCategoryId>,
+}
+
+impl EventEmitter<EmojiEvent> for EmojiView {}
+
+impl EmojiView {
+    /// 初始展示「最近使用」（空集时由空态文案接管）。
+    pub fn new(paths: EmojiPaths, window: &mut Window, _cx: &mut Context<Self>) -> Self {
+        let recent = recent::load(&paths.recent);
+        let favorites = favorites::load(&paths.favorites);
+        Self {
+            paths,
+            layout: EmojiLayout::Panel,
+            category: EmojiCategoryId::Recent,
+            query: SharedString::from(""),
+            recent,
+            favorites,
+            unsupported: support::unsupported(window),
+            smooth_scroll: SmoothScroll::Standard,
+            auto_paste: AutoPaste::default(),
+            motion: Motion::default(),
+            // overdraw 与剪贴板列表一致（200）：过大时每帧多渲染一屏的格子，滚动明显变沉。
+            state: ListState::new(0, gpui::ListAlignment::Top, px(200.)),
+            columns: Self::estimate_columns(window),
+            hovered: None,
+            content_padding_x: DEFAULT_CONTENT_PADDING,
+            rows: Vec::new(),
+            rows_dirty: true,
+            rows_preserve_scroll: false,
+            pending: None,
+        }
+    }
+
+    /// 实测容器宽后更新列数（canvas 布局回调里调用）；宽度折算见 [`Self::render_width_probe`]。
+    /// 列数是整数：列数不变就完全不动，杜绝浮点测量抖动。
+    fn set_measured(&mut self, width: f32, cx: &mut Context<Self>) {
+        let available = (width - 2. * self.content_padding_x).max(0.);
+        let columns = Self::columns_for(available);
+        if self.columns != columns {
+            self.columns = columns;
+            self.rows_dirty = true;
+            self.rows_preserve_scroll = true;
+            cx.notify();
+        }
+    }
+
+    /// 网格左右内边距跟随宿主剪贴板列表（无间 12 / 卡片 20），保持两个页面的视觉边距一致。
+    pub fn set_content_padding_x(&mut self, padding: f32, cx: &mut Context<Self>) {
+        let padding = padding.max(0.);
+        if self.content_padding_x != padding {
+            self.content_padding_x = padding;
+            self.rows_dirty = true;
+            self.rows_preserve_scroll = true;
+            cx.notify();
+        }
+    }
+
+    /// 主搜索框的关键词（宿主防抖后转发）；表情模式下只作用于表情筛选。
+    pub fn set_query(&mut self, keyword: &str, cx: &mut Context<Self>) {
+        self.query = SharedString::from(keyword.to_string());
+        self.pending = None;
+        self.rows_dirty = true;
+        self.rows_preserve_scroll = false;
+        cx.notify();
+    }
+
+    /// 指针进入一个格子：它成为「当前格」。
+    ///
+    /// 离开时不清除，与剪贴板列表的当前项一致：指针扫过整屏时底栏不会来回跳。
+    fn hover_cell(&mut self, index: (usize, usize), hovered: bool, cx: &mut Context<Self>) {
+        if !hovered || self.hovered == Some(index) {
+            return;
+        }
+        self.hovered = Some(index);
+        cx.notify();
+    }
+
+    /// 切换页面形态（宿主在面板布局或页面切换时调用）。
+    pub fn set_layout(&mut self, layout: EmojiLayout, cx: &mut Context<Self>) {
+        if self.layout != layout {
+            self.layout = layout;
+            cx.notify();
+        }
+    }
+
+    /// 选中内置分类（宿主分组栏页签切换时调用）：清空搜索并定位到对应区块。
+    pub fn select_category(&mut self, id: EmojiCategoryId, cx: &mut Context<Self>) {
+        self.category = id;
+        self.query = SharedString::from("");
+        self.pending = Some(self.category);
+        self.rows_dirty = true;
+        self.rows_preserve_scroll = false;
+        cx.notify();
+    }
+
+    /// 分组栏页签的选中态。
+    pub fn selected_category(&self) -> EmojiCategoryId {
+        self.category
+    }
+
+    /// 跟随宿主设置的平滑滚动档位（剪贴板窗口设置）。
+    pub fn set_smooth_scroll(&mut self, speed: SmoothScroll, cx: &mut Context<Self>) {
+        if self.smooth_scroll != speed {
+            self.smooth_scroll = speed;
+            cx.notify();
+        }
+    }
+
+    /// 跟随剪贴板条目的点击动作设置（单击 / 双击粘贴或复制）。
+    pub fn set_auto_paste(&mut self, auto_paste: AutoPaste, cx: &mut Context<Self>) {
+        if self.auto_paste != auto_paste {
+            self.auto_paste = auto_paste;
+            cx.notify();
+        }
+    }
+
+    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表同一套动效参数）。
+    fn run_motion(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let dt = self
+            .motion
+            .last_frame
+            .map(|last| (now - last).as_secs_f32())
+            .unwrap_or(1. / 60.);
+        self.motion.last_frame = Some(now);
+        self.motion.dt = dt.clamp(0.001, 1. / 60.);
+
+        if self.motion.wheel.abs() > 0.5 {
+            let tau = wheel_tau(self.smooth_scroll).unwrap_or(TAU_S);
+            let step = eased_step(self.motion.wheel, 1. - (-self.motion.dt / tau).exp());
+            self.state.scroll_by(px(step));
+            self.motion.wheel -= step;
+            window.request_animation_frame();
+        } else {
+            self.motion.wheel = 0.;
+        }
+    }
+
+    /// 接管鼠标滚轮的行增量：累计到目标，随后 [`Self::run_motion`] 分帧滚完。
+    /// 系统滚轮行增量向上为正而列表向下滚为正：取负对齐方向（同剪贴板列表）。
+    fn on_wheel_lines(&mut self, lines: f32, window: &Window, cx: &mut Context<Self>) {
+        let distance = -lines * px_rems(WHEEL_LINE).to_pixels(window.rem_size()).as_f32();
+        self.motion.wheel += distance;
+        cx.notify();
+    }
+
+    /// 切换一个字形的常用状态（右键菜单）：写盘、重建行并保持当前视图。
+    fn toggle_favorite(&mut self, glyph: &str, cx: &mut Context<Self>) {
+        let (glyphs, _) = favorites::toggle(&self.paths.favorites, glyph);
+        self.favorites = glyphs;
+        self.rows_dirty = true;
+        self.rows_preserve_scroll = true;
+        cx.notify();
+    }
+
+    /// 一个内置分类的全量下标（数据默认顺序），交 [`Row::Grid`] 渲染。
+    fn builtin_indices(&self, category: EmojiCategoryId, _cx: &App) -> Vec<usize> {
+        data()
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.category == category)
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// [`Self::builtin_indices`] 里可见的下标（滤掉系统字体画不出来的），交 [`Row::Grid`] 渲染。
+    fn builtin_cells(&self, category: EmojiCategoryId, cx: &App) -> Vec<Cell> {
+        self.builtin_indices(category, cx)
+            .into_iter()
+            .filter(|index| {
+                data()
+                    .items
+                    .get(*index)
+                    .is_some_and(|item| !self.unsupported.contains(&item.glyph))
+            })
+            .map(Cell::Builtin)
+            .collect()
+    }
+
+    /// 记录一次使用：置顶去重并落盘，然后通知宿主执行粘贴。
+    fn pick(&mut self, glyph: SharedString, cx: &mut Context<Self>) {
+        self.recent = recent::record(&self.paths.recent, &glyph);
+        self.rows_dirty = true;
+        self.rows_preserve_scroll = false;
+        cx.notify();
+        cx.emit(EmojiEvent::PasteEmoji(glyph));
+    }
+
+    /// 记录一次使用后通知宿主仅复制（与 [`Self::pick`] 的差别只是不注入粘贴键）。
+    fn copy(&mut self, glyph: SharedString, cx: &mut Context<Self>) {
+        self.recent = recent::record(&self.paths.recent, &glyph);
+        self.rows_dirty = true;
+        self.rows_preserve_scroll = false;
+        cx.notify();
+        cx.emit(EmojiEvent::CopyEmoji(glyph));
+    }
+
+    /// 一次点击在当前设置下的动作；`None` 表示这次点击不触发任何动作。
+    ///
+    /// 与剪贴板条目的 [`kwikpaste_core::settings::AutoPaste`] 共用同一份语义：单击 / 双击
+    /// 决定触发时机，「查看」在表情页没有对应窗口，按粘贴处理。
+    fn click_action(&self, click_count: usize) -> Option<ClickAction> {
+        let double = click_count >= 2;
+        match self.auto_paste {
+            AutoPaste::Disabled => None,
+            AutoPaste::SingleClickPaste => Some(ClickAction::Paste),
+            AutoPaste::SingleClickCopy => Some(ClickAction::Copy),
+            AutoPaste::DoubleClickPaste | AutoPaste::DoubleClickView if double => {
+                Some(ClickAction::Paste)
+            }
+            AutoPaste::DoubleClickCopy if double => Some(ClickAction::Copy),
+            AutoPaste::DoubleClickPaste
+            | AutoPaste::DoubleClickView
+            | AutoPaste::DoubleClickCopy => None,
+        }
+    }
+
+    /// 把整体列表构建成行：搜索时是单一结果区块，否则是各分类区块连续排列（空区块跳过）。
+    fn build_rows(&self, columns: usize, _cx: &App) -> Vec<Row> {
+        let texts = texts::texts(_cx);
+        let query = self.query.trim().to_lowercase();
+        let mut rows = Vec::new();
+
+        let push_section = |rows: &mut Vec<Row>,
+                            label: SharedString,
+                            category: EmojiCategoryId,
+                            cells: Vec<Cell>| {
+            if cells.is_empty() {
+                return;
+            }
+            rows.push(Row::Header { label, category });
+            for chunk in cells.chunks(columns) {
+                rows.push(Row::Grid {
+                    section: Some(category),
+                    cells: chunk.to_vec(),
+                });
+            }
+        };
+
+        if !query.is_empty() {
+            let cells: Vec<Cell> = data()
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| {
+                    !self.unsupported.contains(&item.glyph) && item.search_text.contains(&query)
+                })
+                .map(|(index, _)| Cell::Builtin(index))
+                .collect();
+            for chunk in cells.chunks(columns) {
+                rows.push(Row::Grid {
+                    section: None,
+                    cells: chunk.to_vec(),
+                });
+            }
+            return rows;
+        }
+
+        // 整体列表：每个分类一个区块，标题行作为锚点；顺序固定为数据里的分类顺序。
+        for definition in EMOJI_CATEGORIES {
+            let cells: Vec<Cell> = match definition.id {
+                EmojiCategoryId::Recent => self
+                    .recent
+                    .iter()
+                    .filter(|glyph| !self.unsupported.contains(glyph.as_str()))
+                    .cloned()
+                    .map(Cell::Recent)
+                    .collect(),
+                EmojiCategoryId::Favorite => self
+                    .favorites
+                    .iter()
+                    .filter(|glyph| !self.unsupported.contains(glyph.as_str()))
+                    .cloned()
+                    .map(Cell::Favorite)
+                    .collect(),
+                category => self.builtin_cells(category, _cx),
+            };
+            push_section(
+                &mut rows,
+                texts.category(definition.id),
+                definition.id,
+                cells,
+            );
+        }
+
+        rows
+    }
+
+    /// 格子的字形与展示名（tooltip 用）；数据下标越界时返回 `None`（数据只在启动时解析，正常不发生）。
+    /// 字形与名称是 `SharedString`：网格每帧渲染上百个格子，引用计数克隆避免堆分配。
+    fn cell_glyph_and_name(&self, cell: &Cell) -> Option<(SharedString, Option<SharedString>)> {
+        match cell {
+            Cell::Builtin(index) => data()
+                .items
+                .get(*index)
+                .map(|item| (item.glyph.clone(), Some(item.name.clone()))),
+            Cell::Recent(glyph) => Some((SharedString::from(glyph.clone()), None)),
+            Cell::Favorite(glyph) => Some((SharedString::from(glyph.clone()), None)),
+        }
+    }
+
+    /// 格子的显示名：内置项取数据里的名称，最近 / 常用项按字形反查；查不到时退回字形本身。
+    fn cell_display_name(&self, cell: &Cell) -> SharedString {
+        match cell {
+            Cell::Builtin(index) => data()
+                .items
+                .get(*index)
+                .map(|item| item.name.clone())
+                .unwrap_or_default(),
+            Cell::Recent(glyph) | Cell::Favorite(glyph) => data()
+                .name_of(glyph)
+                .unwrap_or_else(|| SharedString::from(glyph.clone())),
+        }
+    }
+
+    /// 指针下格子：计数结果与显示名；坐标失效时为 `None`。
+    fn hovered_cell(&self) -> Option<(Position, SharedString)> {
+        let (row, column) = self.hovered?;
+        let cell = match self.rows.get(row)? {
+            Row::Grid { cells, .. } => cells.get(column)?,
+            Row::Header { .. } => return None,
+        };
+        Some((
+            cell_position(&self.rows, row, column)?,
+            self.cell_display_name(cell),
+        ))
+    }
+
+    /// 按窗口宽度估算网格列数：布局尺寸都是设计 px，视口像素按 16px 基准 rem 折算（同 [`px_rems`]）。
+    /// `Rail` 形态嵌在双栏右栏（两列等宽），可用宽度是面板的一半；首帧之后由 canvas 实测修正。
+    fn estimate_columns(window: &Window) -> usize {
+        let width = window.viewport_size().width.as_f32() / window.rem_size().as_f32() * 16.;
+        Self::columns_for((width - 2. * DEFAULT_CONTENT_PADDING).max(0.))
+    }
+
+    /// 设计 px 可用宽（已扣两侧内边距）下的列数。
+    fn columns_for(available: f32) -> usize {
+        ((available + CELL_GAP) / CELL_STEP).floor().max(1.) as usize
+    }
+
+    fn category_button(
+        &self,
+        id: SharedString,
+        icon: IconName,
+        category: EmojiCategoryId,
+        label: SharedString,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let selected = self.category == category;
+        let look = if selected { Look::Chip } else { Look::Text };
+
+        icon_button(cx, id, Glyph::Icon(icon), label, None, look)
+            .on_click(cx.listener(move |view, _, _, cx| {
+                // Rail 形态的页签在本视图内，与宿主分组栏一样要定位到对应区块。
+                view.category = category;
+                view.pending = Some(category);
+                cx.notify();
+            }))
+            .role(Role::Tab)
+            .aria_selected(selected)
+            .into_any_element()
+    }
+
+    /// `Rail` 形态的分类页签：横排一行放不下时自动换行。
+    fn render_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let texts = texts::texts(cx);
+        let mut tabs = div()
+            .flex()
+            .flex_none()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(space(0.5))
+            .px(space(3.))
+            .pt(space(2.));
+
+        for (position, definition) in EMOJI_CATEGORIES.iter().enumerate() {
+            let id = SharedString::from(format!("emoji-tab-{position}"));
+            tabs = tabs.child(self.category_button(
+                id,
+                definition.icon,
+                definition.id,
+                texts.category(definition.id),
+                cx,
+            ));
+        }
+
+        tabs.into_any_element()
+    }
+}
+
+impl Render for EmojiView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 平滑滚动先于布局推进（request_animation_frame 驱动每帧重渲染）。
+        self.run_motion(window, cx);
+        let tokens = theme::semantic(cx);
+        // 行缓存：只在数据变化后全量重排，滚动与悬停不触发重建。
+        if self.rows_dirty {
+            self.rows = self.build_rows(self.columns, cx);
+            self.rows_dirty = false;
+            // 行号变了，指针下格子的坐标随之失效。
+            self.hovered = None;
+            let top = self.state.logical_scroll_top();
+            // 给未测量的行一个接近真实的行高，滚动条总量才不会从 0 长出来。
+            self.state.reset_with_uniform_height(
+                self.rows.len(),
+                px_rems(ROW).to_pixels(window.rem_size()),
+            );
+            if self.rows_preserve_scroll {
+                self.state.scroll_to(top);
+            }
+            self.rows_preserve_scroll = false;
+        }
+        if let Some(category) = self.pending.take() {
+            // 页签定位：标题行顶到视口顶端（`scroll_to_reveal_item` 是「刚好露出」语义，
+            // 会把标题停在视口底部）。
+            self.state.scroll_to(ListOffset {
+                item_ix: section_anchor(&self.rows, category),
+                offset_in_item: px(0.),
+            });
+        }
+
+        let body: AnyElement = if self.rows.is_empty() {
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .kp_text(TextSize::Sm)
+                        .text_color(tokens.text.muted)
+                        .child(texts::texts(cx).empty),
+                )
+                .into_any_element()
+        } else {
+            let entity = cx.entity().downgrade();
+            let intercept = wheel_tau(self.smooth_scroll).is_some() && !cx.reduce_motion();
+            // 滚轮拦截层：capture 阶段先于列表接管鼠标滚轮的行增量（触控板像素增量放行），
+            // 由 run_motion 分帧滚完；关闭平滑滚动或系统减动效时不注册，走原生滚动。
+            let wheel = canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    if !intercept {
+                        return;
+                    }
+                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Capture
+                            || !bounds.contains(&event.position)
+                            || has_dialog(window, cx)
+                            || menu_open(window)
+                        {
+                            return;
+                        }
+                        let ScrollDelta::Lines(lines) = event.delta else {
+                            return;
+                        };
+                        if let Some(view) = entity.upgrade() {
+                            view.update(cx, |view, cx| view.on_wheel_lines(lines.y, window, cx));
+                            cx.stop_propagation();
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full();
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    list(
+                        self.state.clone(),
+                        cx.processor(|view, ix, _, cx| view.render_row(ix, cx)),
+                    )
+                    .size_full(),
+                )
+                // 实测网格容器宽修正列数（估算受 rem 折算误差影响，实测后行刚好铺满）。
+                .child(self.render_width_probe(cx))
+                .child(ListScrollbar::new("emoji-scrollbar", &self.state))
+                .child(wheel)
+                .into_any_element()
+        };
+
+        let main = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex_col()
+            .child(body);
+
+        let footer = self.render_footer(cx);
+        match self.layout {
+            // 分类页签由宿主分组栏渲染，这里只有网格与底栏。
+            EmojiLayout::Panel => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .flex_col()
+                .child(main)
+                .child(footer)
+                .into_any_element(),
+            EmojiLayout::Rail => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .flex_col()
+                .child(self.render_tabs(cx))
+                .child(main)
+                .child(footer)
+                .into_any_element(),
+        }
+    }
+}
+
+impl EmojiView {
+    /// 底栏：左侧状态文案，右侧设置按钮（与剪贴板页脚同一套布局）。Panel 与 Rail 形态共用。
+    fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = theme::semantic(cx);
+        let texts = texts::texts(cx);
+        let status = self.footer_status(&texts);
+
+        div()
+            .flex()
+            .flex_none()
+            .h(space((32.) / 4.))
+            .items_center()
+            .justify_between()
+            .px(space((12.) / 4.))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .items_center()
+                    .kp_text(TextSize::Xs)
+                    .text_color(tokens.text.muted)
+                    .child(div().truncate().child(status)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(space(1.))
+                    .child(
+                        icon_button(
+                            cx,
+                            "emoji-footer-settings",
+                            Glyph::Icon(IconName::SettingLine),
+                            texts.footer_settings,
+                            None,
+                            Look::Text,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            cx.emit(EmojiEvent::OpenSettings);
+                        })),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// 底栏左侧文案：指针停在格子上时是它的序号 / 总数与名称（与剪贴板页脚同款）；
+    /// 最近使用 / 常用不计入总数，改按自身区块计数并带上区块名；否则是可见格子数（搜索态换成结果数）。
+    fn footer_status(&self, texts: &EmojiTexts) -> SharedString {
+        if let Some((position, name)) = self.hovered_cell() {
+            let index = position.index.to_string();
+            let count = position.count.to_string();
+            let category = position.section.map(|section| texts.category(section));
+            let mut values = vec![
+                ("index", index.as_str()),
+                ("count", count.as_str()),
+                ("name", name.as_str()),
+            ];
+            if let Some(category) = &category {
+                values.push(("category", category.as_str()));
+            }
+            let template = match category {
+                Some(_) => &texts.footer_aux,
+                None => &texts.footer_position,
+            };
+            return texts::with_values(template, &values);
+        }
+
+        let total = cell_total(&self.rows);
+        if !self.query.trim().is_empty() {
+            return texts::with_count(&texts.footer_search_results, total);
+        }
+        texts::with_count(&texts.footer_total, total)
+    }
+
+    /// 铺满网格容器的隐形测量层：布局回调里按实际宽修正列数。
+    fn render_width_probe(&self, cx: &mut Context<Self>) -> Canvas<()> {
+        let view = cx.entity().downgrade();
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, cx| {
+                // 容器宽折算回设计 px（同 [`Self::estimate_columns`]）。
+                let width = bounds.size.width.as_f32() / window.rem_size().as_f32() * 16.;
+                view.update(cx, |view, cx| view.set_measured(width, cx))
+                    .ok();
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+
+    /// 渲染整体列表的一行：分类标题或一排格子。
+    fn render_row(&mut self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(row) = self.rows.get(ix) else {
+            return div().into_any_element();
+        };
+        let padding_x = px_rems(self.content_padding_x);
+
+        match row {
+            Row::Header { label, .. } => div()
+                .w_full()
+                .flex()
+                .items_end()
+                .h(px_rems(ROW))
+                .px(padding_x)
+                .child(
+                    div()
+                        .pb(space(0.5))
+                        .kp_text(TextSize::Sm)
+                        .text_color(theme::semantic(cx).text.secondary)
+                        .child(label.clone()),
+                )
+                .into_any_element(),
+            Row::Grid { cells, .. } => {
+                let cells = cells.clone();
+                div()
+                    .w_full()
+                    .h(px_rems(ROW))
+                    .flex()
+                    .gap(space(1.))
+                    .px(padding_x)
+                    .children(
+                        cells.iter().enumerate().map(|(column, cell)| {
+                            cell_element(self, cell.clone(), (ix, column), cx)
+                        }),
+                    )
+                    .into_any_element()
+            }
+        }
+    }
+}
+
+/// 某个分类的标题行下标（页签锚点）；该区块为空时没有标题行，回顶部。
+fn section_anchor(rows: &[Row], category: EmojiCategoryId) -> usize {
+    rows.iter()
+        .position(
+            |row| matches!(row, Row::Header { category: row_category, .. } if *row_category == category),
+        )
+        .unwrap_or(0)
+}
+
+/// 这个区块的格子是否计入「共 N 项」的总数：最近使用与常用是运行时集合，不计入。
+fn counted_section(section: Option<EmojiCategoryId>) -> bool {
+    !matches!(
+        section,
+        Some(EmojiCategoryId::Recent | EmojiCategoryId::Favorite)
+    )
+}
+
+/// 计入总数的可见格子数（标题行与最近使用 / 常用不计）。
+fn cell_total(rows: &[Row]) -> usize {
+    rows.iter()
+        .filter_map(|row| match row {
+            Row::Grid { section, cells } if counted_section(*section) => Some(cells.len()),
+            _ => None,
+        })
+        .sum()
+}
+
+/// 第 `row` 行第 `column` 列格子在底栏的计数；坐标失效时为 `None`。
+/// 最近使用 / 常用只在本区块内编号，其余按全网格连续编号。
+fn cell_position(rows: &[Row], row: usize, column: usize) -> Option<Position> {
+    let (section, cells) = match rows.get(row)? {
+        Row::Grid { section, cells } => (*section, cells),
+        Row::Header { .. } => return None,
+    };
+    if column >= cells.len() {
+        return None;
+    }
+
+    if counted_section(section) {
+        let before: usize = rows
+            .iter()
+            .take(row)
+            .filter_map(|item| match item {
+                Row::Grid { section, cells } if counted_section(*section) => Some(cells.len()),
+                _ => None,
+            })
+            .sum();
+        return Some(Position {
+            index: before + column + 1,
+            count: cell_total(rows),
+            section: None,
+        });
+    }
+
+    let mut before = 0;
+    let mut count = 0;
+    for (index, item) in rows.iter().enumerate() {
+        let Row::Grid {
+            section: item_section,
+            cells: item_cells,
+        } = item
+        else {
+            continue;
+        };
+        if *item_section != section {
+            continue;
+        }
+        count += item_cells.len();
+        if index < row {
+            before += item_cells.len();
+        }
+    }
+    Some(Position {
+        index: before + column + 1,
+        count,
+        section,
+    })
+}
+
+/// 一个 emoji 格子：指针停在上面时铺底（与剪贴板卡片的当前项同一档底色），
+/// 点击按宿主设置粘贴或复制。
+fn cell_element(
+    view: &EmojiView,
+    cell: Cell,
+    index: (usize, usize),
+    cx: &mut Context<EmojiView>,
+) -> AnyElement {
+    let Some((glyph, name)) = view.cell_glyph_and_name(&cell) else {
+        return div().into_any_element();
+    };
+    let tokens = theme::semantic(cx);
+    let picked = glyph.clone();
+    let paste_glyph = glyph.clone();
+    let copy_glyph = glyph.clone();
+    let favorite_glyph = glyph.clone();
+    let (row, column) = index;
+    let highlight = view.hovered == Some(index);
+    // 每行格子数远小于 1000，行号 * 1000 + 列号保证 id 唯一。
+    let cell_id = row * 1000 + column;
+    let element = div()
+        .id(("emoji-cell", cell_id))
+        // 格子与间距恒定（不随容器宽缩放）；行右缘的取整余量留白。
+        .size(px_rems(CELL))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(radius::SM)
+        .cursor_pointer()
+        .kp_text(TextSize::TwoXl)
+        .kp_emoji()
+        .child(glyph.clone())
+        .when(highlight, move |cell| cell.bg(tokens.fill.default));
+    let element = if let Some(name) = name {
+        element.kp_tooltip(name)
+    } else {
+        element
+    };
+    let element = element.on_click(cx.listener(move |view, event: &ClickEvent, _, cx| {
+        // 单击 / 双击的时机与动作跟剪贴板条目共用同一份设置。
+        let Some(action) = view.click_action(event.click_count()) else {
+            return;
+        };
+        match action {
+            ClickAction::Paste => view.pick(picked.clone(), cx),
+            ClickAction::Copy => view.copy(picked.clone(), cx),
+        }
+    }));
+
+    // 右键菜单：粘贴（同左键）、仅复制、切换常用。标签按常用状态动态取。
+    let entity = cx.entity().downgrade();
+    let menu_texts = texts::texts(cx);
+    let (menu_paste, menu_copy, menu_add, menu_remove) = (
+        menu_texts.menu_paste,
+        menu_texts.menu_copy,
+        menu_texts.menu_add_favorite,
+        menu_texts.menu_remove_favorite,
+    );
+
+    let element = context_menu(element, move |_, cx| {
+        let is_favorite = menu_entity_is_favorite(&entity, cx, &favorite_glyph);
+        let paste_entity = entity.clone();
+        let copy_entity = entity.clone();
+        let favorite_entity = entity.clone();
+        let paste_glyph = paste_glyph.clone();
+        let copy_glyph = copy_glyph.clone();
+        let favorite_glyph = favorite_glyph.clone();
+
+        vec![
+            MenuItem::new(menu_paste.clone(), move |_, cx| {
+                paste_entity
+                    .update(cx, |view, cx| view.pick(paste_glyph.clone(), cx))
+                    .ok();
+            })
+            .into(),
+            MenuItem::new(menu_copy.clone(), move |_, cx| {
+                copy_entity
+                    .update(cx, |_, cx| {
+                        cx.emit(EmojiEvent::CopyEmoji(copy_glyph.clone()))
+                    })
+                    .ok();
+            })
+            .into(),
+            MenuEntry::Separator,
+            MenuItem::new(
+                if is_favorite {
+                    menu_remove.clone()
+                } else {
+                    menu_add.clone()
+                },
+                move |_, cx| {
+                    favorite_entity
+                        .update(cx, |view, cx| view.toggle_favorite(&favorite_glyph, cx))
+                        .ok();
+                },
+            )
+            .into(),
+        ]
+    });
+
+    // 外层只做悬停追踪：格子自己的 on_hover 已经给了 tooltip（gpui 每个元素只认一个 on_hover）。
+    div()
+        .id(("emoji-cell-hover", cell_id))
+        .size(px_rems(CELL))
+        .flex_none()
+        .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+            view.hover_cell((row, column), *hovered, cx);
+        }))
+        .child(element)
+        .into_any_element()
+}
+
+/// 菜单打开时判断字形是否已在常用列表。
+fn menu_entity_is_favorite(entity: &gpui::WeakEntity<EmojiView>, cx: &App, glyph: &str) -> bool {
+    entity
+        .upgrade()
+        .is_some_and(|entity| entity.read(cx).favorites.iter().any(|item| *item == glyph))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, cell_position, cell_total, section_anchor,
+    };
+    use crate::data::EmojiCategoryId as Id;
+
+    /// 任意可用宽度下：格子与间距恒定，行内容不溢出、右缘余量不满一格。
+    #[test]
+    fn grid_rows_fit_available_width() {
+        for available in [100., 302., 440., 519., 520., 521., 560., 764., 1200.5] {
+            let columns = EmojiView::columns_for(available);
+            let content = columns as f32 * CELL + (columns as f32 - 1.) * CELL_GAP;
+            assert!(
+                content <= available + f32::EPSILON,
+                "content {content} overflows {available} with {columns} columns"
+            );
+            assert!(
+                content > available - CELL_STEP,
+                "content {content} leaves a full cell of blank space at {available}"
+            );
+        }
+    }
+
+    /// 底栏计数：标题行不计，内置区块跨行连续编号；最近使用 / 常用不计入总数，
+    /// 只在本区块内编号。
+    #[test]
+    fn footer_counts_skip_headers_and_keep_recent_and_favorites_out_of_total() {
+        let rows = vec![
+            Row::Header {
+                label: "最近使用".into(),
+                category: Id::Recent,
+            },
+            Row::Grid {
+                section: Some(Id::Recent),
+                cells: vec![Cell::Recent("😀".into()), Cell::Recent("😁".into())],
+            },
+            Row::Header {
+                label: "笑脸与情感".into(),
+                category: Id::SmileysEmotion,
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(0), Cell::Builtin(1), Cell::Builtin(2)],
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(3)],
+            },
+        ];
+
+        // 总数只算内置区块：最近使用的 2 个不在内。
+        assert_eq!(cell_total(&rows), 4);
+
+        // 内置区块跨行连续编号，分母是计入总数的总量。
+        assert_eq!(
+            cell_position(&rows, 3, 0).map(|at| (at.index, at.count, at.section)),
+            Some((1, 4, None))
+        );
+        assert_eq!(
+            cell_position(&rows, 4, 0).map(|at| (at.index, at.count, at.section)),
+            Some((4, 4, None))
+        );
+
+        // 最近使用：只在本区块内编号，并带上自身分类以便换成区块内文案。
+        assert_eq!(
+            cell_position(&rows, 1, 1).map(|at| (at.index, at.count, at.section)),
+            Some((2, 2, Some(Id::Recent)))
+        );
+
+        // 标题行、越界的列、越界的行都没有计数。
+        assert!(cell_position(&rows, 0, 0).is_none());
+        assert!(cell_position(&rows, 1, 2).is_none());
+        assert!(cell_position(&rows, 9, 0).is_none());
+    }
+
+    /// 页签锚点就是该分类标题行的下标；空区块（没有标题行）回顶部。
+    #[test]
+    fn section_anchor_points_at_the_category_header() {
+        let rows = vec![
+            Row::Header {
+                label: "最近使用".into(),
+                category: Id::Recent,
+            },
+            Row::Grid {
+                section: Some(Id::Recent),
+                cells: vec![Cell::Recent("😀".into())],
+            },
+            Row::Header {
+                label: "笑脸与情感".into(),
+                category: Id::SmileysEmotion,
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(0)],
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(1)],
+            },
+        ];
+
+        assert_eq!(section_anchor(&rows, Id::Recent), 0);
+        assert_eq!(section_anchor(&rows, Id::SmileysEmotion), 2);
+        // 没渲染出区块（例如最近使用为空）：回顶部，而不是停在上次的滚动位置。
+        assert_eq!(section_anchor(&rows, Id::Flags), 0);
+    }
+}
