@@ -31,3 +31,8 @@ release-local
 # 本地工作区数据（AI 会话记忆与临时资源）
 .workbuddy/
 *.miora
+
+# 表情 PNG 资源与对照预览：由 build.rs（KP_EXPORT_EMOJI=1）从本机 seguiemj.ttf 生成，
+# 不入库（依赖具体 Windows 字体版本，且体积 29 MB）。缺失时构建会提示生成命令。
+/crates/kwikpaste-emoji/assets/emoji-win-modern/
+/crates/kwikpaste-emoji/assets/emoji-preview.html

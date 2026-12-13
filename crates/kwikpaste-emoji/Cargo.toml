@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+# 预烘焙 PNG 表情资源的解码（资源由 build.rs 在 KP_EXPORT_EMOJI=1 时用本机字体生成）。
+image.workspace = true
 kwikpaste-core.workspace = true
 kwikpaste-ui.workspace = true
 log.workspace = true

@@ -1045,6 +1045,10 @@ impl ClipboardPanel {
                     header.set_editing(false, cx);
                     header.release_icons(window, cx);
                 });
+                // 表情图片在这里整批归还：隐藏时不在 render 中，动图集是安全的。
+                if let Some(emoji) = self.emoji.clone() {
+                    emoji.update(cx, |view, cx| view.release_images(window, cx));
+                }
                 if self.list.read(cx).settings().clipboard.search.clear_on_hide {
                     self.clear_search(window, cx);
                 }

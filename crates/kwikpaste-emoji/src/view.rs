@@ -191,6 +191,8 @@ pub struct EmojiView {
     rows_preserve_scroll: bool,
     /// 下次渲染后要定位到的区块（页签锚点）。
     pending: Option<EmojiCategoryId>,
+    /// 预烘焙 PNG 图集：格子只画图片，不再走系统字体字形。
+    pub(crate) png: crate::png_cache::PngCache,
 }
 
 impl EventEmitter<EmojiEvent> for EmojiView {}
@@ -234,6 +236,19 @@ impl EmojiView {
                 .as_f32(),
             top_row_y,
         }
+    }
+
+    /// 自测：PNG 路径的诊断数据（已解码、失败、排队、可见登记、命中、占位）。
+    #[doc(hidden)]
+    pub fn png_stats(&self) -> (usize, usize, usize, usize, u64, u64) {
+        self.png.stats()
+    }
+
+    /// 面板隐藏时整批归还表情图片与图集占用。
+    ///
+    /// 滚动期间不做释放：`drop_image` 改图集会撞上当前帧的精灵引用。
+    pub fn release_images(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.png.clear(window, cx);
     }
 
     /// 自测：总行数与计入底栏总数的格子数。
@@ -287,6 +302,7 @@ impl EmojiView {
             rows_dirty: true,
             rows_preserve_scroll: false,
             pending: None,
+            png: crate::png_cache::PngCache::embedded(),
         }
     }
 
@@ -681,6 +697,7 @@ impl Render for EmojiView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // 平滑滚动先于布局推进（request_animation_frame 驱动每帧重渲染）。
         self.run_motion(window, cx);
+        self.png.sync(cx);
         let tokens = theme::semantic(cx);
         // 启动后台扫描完成后刷新过滤集合；首次进入表情页时通常已就绪。
         let generation = support::generation();
@@ -1063,6 +1080,17 @@ fn cell_position(rows: &[Row], row: usize, column: usize) -> Option<Position> {
     })
 }
 
+/// 格子内容：只画预烘焙图片；还没解码出来时留同尺寸占位，不做同步解码。
+fn cell_content(view: &EmojiView, glyph: &SharedString) -> AnyElement {
+    let size = px_rems(CELL * 0.86);
+    match view.png.image(glyph.as_ref()) {
+        Some(image) => gpui::img(gpui::ImageSource::Render(image))
+            .size(size)
+            .into_any_element(),
+        None => div().size(size).into_any_element(),
+    }
+}
+
 /// 一个 emoji 格子：指针停在上面时铺底（与剪贴板卡片的当前项同一档底色），
 /// 点击按宿主设置粘贴或复制。
 fn cell_element(
@@ -1093,9 +1121,7 @@ fn cell_element(
         .justify_center()
         .rounded(radius::SM)
         .cursor_pointer()
-        .kp_text(TextSize::TwoXl)
-        .kp_emoji()
-        .child(glyph.clone())
+        .child(cell_content(view, &glyph))
         .when(highlight, move |cell| cell.bg(tokens.fill.default));
     let element = if let Some(name) = name {
         element.kp_tooltip(name)
