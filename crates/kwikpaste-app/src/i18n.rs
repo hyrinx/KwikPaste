@@ -57,6 +57,8 @@ impl Language {
     }
 }
 
+use kwikpaste_emoji::{EmojiLanguage, EmojiTexts, set_texts};
+
 /// 回退语言（1.x `fallbackLng`）。
 const FALLBACK: Language = Language::ZhCn;
 
@@ -281,6 +283,10 @@ fn inject_ui_strings(cx: &mut App) {
     };
 
     kwikpaste_ui::set_ui_strings(locale, strings, cx);
+    set_texts(
+        cx,
+        EmojiTexts::for_language(EmojiLanguage::from_tag(language().tag())),
+    );
 }
 
 fn translate(key: &str, count: Option<i64>, args: &[(&str, &str)]) -> SharedString {

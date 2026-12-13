@@ -12,11 +12,12 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext as _, ClickEvent, Context, Div, FontWeight,
+    AnyElement, App, AppContext as _, ClickEvent, Context, Div, Entity, FontWeight,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, prelude::FluentBuilder as _, px, rems, size,
+    WindowBounds, WindowOptions, div, point, prelude::FluentBuilder as _, px, rems, size,
 };
+use kwikpaste_emoji::{EmojiPaths, EmojiView};
 use kwikpaste_ui::{
     Button, Checkbox, ConfirmBody, ConfirmSpec, IconName, Input, KeyHint, KpStyled as _, Select,
     SelectOption, SelectState, Shortcut, Switch, Tag, TagColor, TextInput, TooltipBubble,
@@ -103,6 +104,7 @@ struct Gallery {
     search_input: TextInput,
     sort: SelectState,
     last_answer: Option<bool>,
+    emoji: Entity<EmojiView>,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -112,6 +114,18 @@ impl Gallery {
         let name_input = TextInput::new(t("clipboard:groups.namePlaceholder"), window, cx);
         let search_input = TextInput::new(t("clipboard:header.searchPlaceholder"), window, cx);
         let sort = SelectState::new(sort_options(), Some("createdAtDesc"), window, cx);
+        // 表情页布局验证：数据文件放临时目录，随系统缓存清理。
+        let emoji_root = std::env::temp_dir().join("kwikpaste-gallery-emoji");
+        let emoji = cx.new(|cx| {
+            EmojiView::new(
+                EmojiPaths {
+                    recent: emoji_root.join("emoji-recent.json"),
+                    favorites: emoji_root.join("emoji-favorites.json"),
+                },
+                window,
+                cx,
+            )
+        });
         let subscriptions = vec![
             search_input.on_change(cx, |_, _, cx| cx.notify()),
             sort.on_change(cx, |_, _, cx| cx.notify()),
@@ -135,6 +149,7 @@ impl Gallery {
             search_input,
             sort,
             last_answer: None,
+            emoji,
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         }
@@ -161,6 +176,11 @@ impl Gallery {
             "confirm" => self.open_confirm(true, window, cx),
             "bottom" => {
                 self.scroll.scroll_to_bottom();
+                cx.notify();
+            }
+            // 滚到「表情选择器」分区（在按钮、标签之前，估算偏移即可）。
+            "picker" => {
+                self.scroll.set_offset(point(px(0.), px(-640.)));
                 cx.notify();
             }
             _ => {}
@@ -442,6 +462,31 @@ impl Gallery {
                     })),
             )
             .into_any_element()
+    }
+
+    /// 渲染闸门：直接用正文字体栈渲染彩色 emoji（Segoe UI Emoji / Apple Color Emoji 回退），
+    /// 覆盖肤色修饰、ZWJ 序列、VS16 与国旗等难点字形。不能着色时表情页改走 Twemoji SVG 方案。
+    fn render_emoji(&self, cx: &App) -> AnyElement {
+        const SAMPLES: &str = "😀 😃 😄 😁 😀🏻 👋 👋🏻 👩🏽 ✈️ ☀️ ❤️ 🖤 🇨🇳 🏳️‍🌈 👨‍👩‍👧‍👦 🧑‍💻 🤣 👍🏻 🌈 🍎 ⚽ 🚗 💡 🔑 #️⃣ ⏰ ✅ ☑️ 🫡 😊";
+
+        section(
+            t("gallery:sections.emoji"),
+            Some(t("gallery:emoji.description")),
+            cx,
+        )
+        .child(div().kp_text(TextSize::TwoXl).child(SAMPLES))
+        .into_any_element()
+    }
+
+    /// 表情选择器（`kwikpaste-emoji`）的布局验证：分类侧栏、搜索、最近使用与网格虚拟列表。
+    fn render_emoji_picker(&self, cx: &App) -> AnyElement {
+        section(
+            t("gallery:sections.picker"),
+            Some(t("gallery:picker.description")),
+            cx,
+        )
+        .child(div().h(px(480.)).flex().child(self.emoji.clone()))
+        .into_any_element()
     }
 
     fn render_buttons(&self, cx: &App) -> AnyElement {
@@ -758,6 +803,8 @@ impl Render for Gallery {
                                     .min_w_0()
                                     .gap(space(4.))
                                     .child(self.render_typography(cx))
+                                    .child(self.render_emoji(cx))
+                                    .child(self.render_emoji_picker(cx))
                                     .child(self.render_buttons(cx))
                                     .child(self.render_tags(cx)),
                             )

@@ -6,9 +6,9 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, Focusable as _, InteractiveElement as _,
-    IntoElement, ModifiersChangedEvent, MouseDownEvent, ParentElement as _, Render, Styled as _,
-    Subscription, Window, div,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, Focusable as _,
+    InteractiveElement as _, IntoElement, ModifiersChangedEvent, MouseDownEvent,
+    ParentElement as _, Render, Styled as _, Subscription, Window, div,
 };
 use kwikpaste_core::{
     CoreEvent,
@@ -16,6 +16,9 @@ use kwikpaste_core::{
         ListLayout, Settings, WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL,
         WindowOpenCategorySelection, WindowOpenRangeSelection,
     },
+};
+use kwikpaste_emoji::{
+    EmojiEvent, EmojiLayout, EmojiPaths, EmojiPrewarm, EmojiView, data::EmojiCategoryId,
 };
 use kwikpaste_ui::{
     ConfirmSpec, close_dialog, confirm, has_dialog, menu_open, theme,
@@ -41,6 +44,7 @@ use crate::{
         model::{
             filter::{Category, ListFilter, Range, SearchFilters, adjacent_group, bar_categories},
             item::ListItem,
+            layout::LayoutSpec,
         },
         source::{ClipboardSource, Group},
     },
@@ -76,6 +80,12 @@ pub struct ClipboardPanel {
     group_list: Vec<Group>,
     groups_loaded: bool,
     key_hints: bool,
+    /// 当前展示的页面：剪贴板列表或表情。
+    page: PanelPage,
+    /// 表情视图；首次进入该页面时创建。
+    emoji: Option<Entity<EmojiView>>,
+    /// 表情字形预热层：启动后分帧光栅化全库 emoji，渲染完即摘除（首次滚动表情页不再卡顿）。
+    prewarm: Option<Entity<EmojiPrewarm>>,
     /// 双栏布局的右栏；单栏时为 `None`。
     side: Option<SidePane>,
     /// 焦点在右栏：按键作用于右栏的列表。
@@ -84,6 +94,15 @@ pub struct ClipboardPanel {
     layout_pending: bool,
     core_events: Option<Entity<CoreEvents>>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// 主窗口当前展示的页面（分组栏表情按钮切换）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PanelPage {
+    /// 剪贴板列表（默认）。
+    Clipboard,
+    /// 表情选择器，占满列表区。
+    Emoji,
 }
 
 /// 双栏的右栏：收藏与自定义分组的页签和列表，随布局切回单栏一起释放。
@@ -138,6 +157,9 @@ impl ClipboardPanel {
             group_list: Vec::new(),
             groups_loaded: false,
             key_hints: false,
+            page: PanelPage::Clipboard,
+            emoji: None,
+            prewarm: Some(cx.new(|_| EmojiPrewarm::new())),
             side: None,
             side_active: false,
             layout_pending: false,
@@ -242,6 +264,16 @@ impl ClipboardPanel {
         if (settings.clipboard.display.layout == ListLayout::Split) != self.side.is_some() {
             cx.notify();
         }
+        if let Some(view) = &self.emoji {
+            let speed = settings.clipboard.window.smooth_scroll;
+            let auto_paste = settings.clipboard.content.auto_paste;
+            view.update(cx, |view, cx| {
+                view.set_smooth_scroll(speed, cx);
+                view.set_auto_paste(auto_paste, cx);
+            });
+        }
+        // 列表风格变了（无间/卡片），表情网格的边距跟着变。
+        self.sync_emoji_padding(cx);
     }
 
     // ------------------------------------------------------------ 双栏
@@ -309,6 +341,12 @@ impl ClipboardPanel {
                 side.list.update(cx, |list, cx| list.dispose_preview(cx));
             }
             self.side_active = false;
+            // 表情页跟随布局：单栏占满列表区。
+            if self.page == PanelPage::Emoji
+                && let Some(view) = &self.emoji
+            {
+                view.update(cx, |view, cx| view.set_layout(EmojiLayout::Panel, cx));
+            }
             cx.notify();
             return;
         }
@@ -321,6 +359,12 @@ impl ClipboardPanel {
             cx,
         );
         self.side = Some(self.open_side(window, cx));
+        // 表情页跟随布局：双栏时占右栏。
+        if self.page == PanelPage::Emoji
+            && let Some(view) = &self.emoji
+        {
+            view.update(cx, |view, cx| view.set_layout(EmojiLayout::Rail, cx));
+        }
         cx.notify();
     }
 
@@ -435,6 +479,10 @@ impl ClipboardPanel {
             // 页签始终有一个选中：再点当前分组不取消。
             GroupBarEvent::ToggleGroup(id) => self.select_side_tab(Some(id.clone()), cx),
             GroupBarEvent::ToggleCategory(_) => {}
+            // 双栏右栏页签的表情入口：右栏整体换成表情分类。
+            GroupBarEvent::OpenEmoji => self.open_emoji(window, cx),
+            // 右栏页签没有表情分类，只为枚举完整。
+            GroupBarEvent::SelectEmoji(_) => {}
             GroupBarEvent::EditGroup(group) => self.edit_group(Some(group.clone()), window, cx),
             GroupBarEvent::HideGroup(group) => self.hide_group(group.clone(), window, cx),
             GroupBarEvent::DeleteGroup(group) => self.delete_group(group.clone(), window, cx),
@@ -562,6 +610,10 @@ impl ClipboardPanel {
         match event {
             GroupBarEvent::SelectRange(range) => {
                 let range = *range;
+                // 表情页面下点「全部」「收藏」回到剪贴板列表。
+                if self.page == PanelPage::Emoji {
+                    self.set_page(PanelPage::Clipboard, window, cx);
+                }
                 self.update_filter(|filter| filter.range = range, cx);
             }
             GroupBarEvent::ToggleCategory(kind) => self.toggle_category(*kind, cx),
@@ -571,6 +623,198 @@ impl ClipboardPanel {
             GroupBarEvent::DeleteGroup(group) => self.delete_group(group.clone(), window, cx),
             GroupBarEvent::NewGroup => self.edit_group(None, window, cx),
             GroupBarEvent::ManageGroups => self.manage_groups(window, cx),
+            GroupBarEvent::OpenEmoji => self.open_emoji(window, cx),
+            GroupBarEvent::SelectEmoji(category) => self.select_emoji_tab(*category, cx),
+        }
+    }
+
+    /// 表情模式下分组栏的分类页签：更新视图选中态并同步页签高亮。
+    fn select_emoji_tab(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
+        let Some(emoji) = &self.emoji else {
+            return;
+        };
+        let state = emoji.update(cx, |view, cx| {
+            view.select_category(category, cx);
+            view.selected_category()
+        });
+        self.groups
+            .update(cx, |bar, cx| bar.set_emoji_mode(Some(state), cx));
+    }
+
+    /// 进入表情页面（大分类切换）；已在表情页时再点无操作，切回靠「全部」「收藏」或 Esc。
+    fn open_emoji(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == PanelPage::Emoji {
+            return;
+        }
+        self.set_page(PanelPage::Emoji, window, cx);
+    }
+
+    /// 切换页面：分组栏按钮态、焦点与渲染跟随。表情视图首次进入时创建。
+    fn set_page(&mut self, page: PanelPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == page {
+            return;
+        }
+        self.page = page;
+        let open = page == PanelPage::Emoji;
+
+        if open {
+            self.ensure_emoji(window, cx);
+            // 主搜索框转为表情筛选：换占位文案，现有搜索词直接生效。
+            let keyword = self.header.read(cx).input().value(cx).trim().to_string();
+            self.header
+                .update(cx, |header, cx| header.set_emoji(true, window, cx));
+            let layout = if self.side.is_some() {
+                EmojiLayout::Rail
+            } else {
+                EmojiLayout::Panel
+            };
+            let mode = self.emoji.as_ref().map(|emoji| {
+                emoji.update(cx, |view, cx| {
+                    view.set_query(&keyword, cx);
+                    view.set_layout(layout, cx);
+                    view.selected_category()
+                })
+            });
+            self.groups
+                .update(cx, |bar, cx| bar.set_emoji_mode(mode, cx));
+        } else {
+            self.header
+                .update(cx, |header, cx| header.set_emoji(false, window, cx));
+            if let Some(emoji) = &self.emoji {
+                emoji.update(cx, |view, cx| view.set_query("", cx));
+            }
+            self.groups
+                .update(cx, |bar, cx| bar.set_emoji_mode(None, cx));
+            // 表情期间输入的词就是主搜索框里的词，切回列表时当场生效。
+            let keyword = self.header.read(cx).input().value(cx).trim().to_owned();
+            self.apply_keyword(Arc::from(keyword), cx);
+            let focus = self.current().read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+        }
+        if let Some(side) = &self.side {
+            side.bar.update(cx, |bar, cx| bar.set_emoji_mode(None, cx));
+        }
+        cx.notify();
+    }
+
+    /// 首次进入表情页面时创建视图并订阅粘贴事件；core 没启动时页面保持空。
+    fn ensure_emoji(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.emoji.is_some() {
+            return;
+        }
+        let Some(core) = crate::core_host::core(cx) else {
+            return;
+        };
+        let paths = core.paths();
+        let Ok(state_dir) = paths.state_dir() else {
+            return;
+        };
+        let Ok(data_dir) = paths.app_data_dir() else {
+            return;
+        };
+        let view = cx.new(|cx| {
+            EmojiView::new(
+                EmojiPaths {
+                    recent: state_dir.join("emoji-recent.json"),
+                    favorites: data_dir.join("emoji").join("emoji-favorites.json"),
+                },
+                window,
+                cx,
+            )
+        });
+        self._subscriptions
+            .push(cx.subscribe_in(&view, window, Self::on_emoji_event));
+        let settings = self.list.read(cx).settings();
+        let speed = settings.clipboard.window.smooth_scroll;
+        let auto_paste = settings.clipboard.content.auto_paste;
+        view.update(cx, |view, cx| {
+            view.set_smooth_scroll(speed, cx);
+            view.set_auto_paste(auto_paste, cx);
+        });
+        self.emoji = Some(view);
+        self.sync_emoji_padding(cx);
+    }
+
+    /// 表情网格的左右内边距跟随剪贴板列表风格（无间 12 / 卡片 20），两个页面的视觉边距一致。
+    fn sync_emoji_padding(&self, cx: &mut Context<Self>) {
+        let Some(emoji) = &self.emoji else {
+            return;
+        };
+        let padding = {
+            let settings = self.list.read(cx).settings();
+            let layout = LayoutSpec::from_settings(&settings.clipboard.display);
+            layout.item_padding_x + layout.card_padding_x
+        };
+        emoji.update(cx, |view, cx| view.set_content_padding_x(padding, cx));
+    }
+
+    /// 点击了某个 emoji：写剪贴板（回环抑制）并模拟粘贴；最近使用已在视图内落盘。
+    /// 收尾与剪贴板条目同源：粘贴让出前台后才注入按键，复制后的隐藏、输入捕获与提示
+    /// 都按剪贴板的同一套设置与文案走。
+    fn on_emoji_event(
+        &mut self,
+        _: &Entity<EmojiView>,
+        event: &EmojiEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event.clone() {
+            EmojiEvent::PasteEmoji(glyph) => {
+                let keep_visible = pin::pinned(cx);
+                let task = crate::platform::paste::paste_text(cx, glyph.to_string(), keep_visible);
+                cx.spawn_in(window, async move |panel, cx| {
+                    if let Err(err) = task.await {
+                        let err = anyhow::anyhow!(err);
+                        panel
+                            .update_in(cx, |_, window, cx| {
+                                Self::toast_error("commands:labels.paste", &err, window, cx)
+                            })
+                            .ok();
+                    }
+                })
+                .detach();
+            }
+            // 右键菜单「仅复制」与「点击=复制」：写剪贴板但不注入粘贴键。
+            EmojiEvent::CopyEmoji(glyph) => {
+                let keep_visible = pin::pinned(cx);
+                let hide_after_copy = self
+                    .list
+                    .read(cx)
+                    .settings()
+                    .clipboard
+                    .content
+                    .copy_then_hide_window;
+                let task = crate::platform::paste::copy_text(cx, glyph.to_string());
+                cx.spawn_in(window, async move |panel, cx| {
+                    let result = task.await;
+                    panel
+                        .update_in(cx, |_, window, cx| match result {
+                            Ok(()) => {
+                                toast::show(
+                                    Toast::success(t("commands:messages.copied")),
+                                    window,
+                                    cx,
+                                );
+                                if keep_visible {
+                                    request_panel(cx, PanelCommand::SetInputCapture(false));
+                                } else if hide_after_copy {
+                                    request_panel(
+                                        cx,
+                                        PanelCommand::Hide(Trigger::now(TriggerSource::Copy)),
+                                    );
+                                }
+                            }
+                            Err(err) => {
+                                let err = anyhow::anyhow!(err);
+                                Self::toast_error("commands:labels.copy", &err, window, cx)
+                            }
+                        })
+                        .ok();
+                })
+                .detach();
+            }
+            // 表情页底栏的设置按钮：打开偏好设置窗口。
+            EmojiEvent::OpenSettings => self.emit_intent(PanelIntent::OpenPreferences, cx),
         }
     }
 
@@ -729,6 +973,15 @@ impl ClipboardPanel {
     }
 
     fn apply_keyword(&mut self, keyword: Arc<str>, cx: &mut Context<Self>) {
+        // 表情页面：主搜索框的词只筛表情，不进列表过滤器。
+        if self.page == PanelPage::Emoji {
+            let keyword = keyword.to_string();
+            if let Some(emoji) = &self.emoji {
+                emoji.update(cx, |view, cx| view.set_query(&keyword, cx));
+            }
+            return;
+        }
+
         let side_keyword = keyword.clone();
         self.update_filter(|filter| filter.keyword = keyword, cx);
         self.update_side_filter(|filter| filter.keyword = side_keyword, cx);
@@ -839,6 +1092,8 @@ impl ClipboardPanel {
     /// 显示时（1.x `handleWindowVisibility`）：清空搜索词，按“打开窗口时选中”的设置切换范围、
     /// 分类、分组；设置了默认聚焦搜索框时请求编辑态。
     fn on_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // 隐藏重开回默认页（1.x 的窗口状态不保留表情页）。
+        self.set_page(PanelPage::Clipboard, window, cx);
         self.apply_layout(window, cx);
         // 左栏的列表显示时拿焦点（见 `ClipboardList::on_panel_event`），按键回到左栏。
         self.set_side_active(false, cx);
@@ -950,6 +1205,11 @@ impl ClipboardPanel {
     /// Esc 按预览、多选、分组、分类、窗口的顺序逐层退出（1.x `closeTopEscapeLayer`）；双栏时焦点在右栏
     /// 先回到左栏。
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
+        // 表情页面没有可逐层退出的内部状态，Esc 直接回列表（再按才隐藏窗口）。
+        if self.page == PanelPage::Emoji {
+            self.set_page(PanelPage::Clipboard, window, cx);
+            return;
+        }
         let current = self.current();
         if current.update(cx, |list, cx| list.dismiss_reorder(cx)) {
             return;
@@ -1009,6 +1269,14 @@ impl ClipboardPanel {
 impl Render for ClipboardPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_layout(window, cx);
+        // 表情字形预热完成即摘除预热层；未完成时挂在根上继续分帧推进。
+        let prewarm_done = self
+            .prewarm
+            .as_ref()
+            .is_some_and(|prewarm| prewarm.read(cx).done());
+        if prewarm_done {
+            self.prewarm = None;
+        }
         let tokens = theme::semantic(cx);
         let surface = crate::platform::material::panel_surface(cx);
 
@@ -1197,11 +1465,13 @@ impl Render for ClipboardPanel {
             .on_action(cx.listener(unless_menu(|panel, _: &NewGroup, window, cx| {
                 panel.edit_group(None, window, cx);
             })))
-            .child(self.header.clone());
+            .child(self.header.clone())
+            // 预热层：近乎透明且不拦截输入；完成后字段已清空，不再挂载。
+            .children(self.prewarm.clone());
 
         // 按下列表区就把按键交给这一栏：Windows 面板从不激活，GPUI 不发焦点事件，`on_focus_in`
         // 不会触发。
-        let column = |bar: Entity<GroupBar>, list: Entity<ClipboardList>, side: bool| {
+        let column = |bar: Entity<GroupBar>, body: AnyElement, side: bool| {
             div()
                 .flex()
                 .flex_col()
@@ -1220,10 +1490,37 @@ impl Render for ClipboardPanel {
                                 panel.set_side_active(side, cx);
                             },
                         ))
-                        .child(list),
+                        .child(body),
                 )
         };
-        let left = column(self.groups.clone(), self.list.clone(), false);
+        // 表情页面：双栏时替换右栏（页签与分组列表暂让位，中间列表保留），单栏时占满列表区。
+        if self.page == PanelPage::Emoji
+            && let Some(emoji) = self.emoji.clone()
+        {
+            if self.side.is_some() {
+                let left = column(
+                    self.groups.clone(),
+                    self.list.clone().into_any_element(),
+                    false,
+                );
+                return root.child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .child(left)
+                        .child(div().flex_none().w(gpui::px(1.)).bg(tokens.border.divider))
+                        .child(emoji),
+                );
+            }
+            return root.child(column(self.groups.clone(), emoji.into_any_element(), false));
+        }
+        // 视图不可用（core 未启动）：保持列表渲染。
+        let left = column(
+            self.groups.clone(),
+            self.list.clone().into_any_element(),
+            false,
+        );
         let Some(side) = &self.side else {
             return root.child(left);
         };
@@ -1236,7 +1533,11 @@ impl Render for ClipboardPanel {
                 .min_h_0()
                 .child(left)
                 .child(div().flex_none().w(gpui::px(1.)).bg(tokens.border.divider))
-                .child(column(side.bar.clone(), side.list.clone(), true)),
+                .child(column(
+                    side.bar.clone(),
+                    side.list.clone().into_any_element(),
+                    true,
+                )),
         )
     }
 }

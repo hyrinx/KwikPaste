@@ -14,6 +14,7 @@ use gpui::{
     prelude::FluentBuilder as _,
 };
 use kwikpaste_core::settings::GroupBarEntry;
+use kwikpaste_emoji::EmojiCategoryId;
 use kwikpaste_ui::{
     Glyph, IconButtonLook as Look, IconName, MenuEntry, MenuItem, MenuTrigger, context_menu,
     group_icon_path, icon_button, separator, theme::space,
@@ -60,6 +61,10 @@ pub enum GroupBarEvent {
     DeleteGroup(Group),
     NewGroup,
     ManageGroups,
+    /// 点击表情按钮：主窗口在列表与表情页面之间切换。
+    OpenEmoji,
+    /// 表情模式下点击分类页签。
+    SelectEmoji(EmojiCategoryId),
 }
 
 pub struct GroupBar {
@@ -69,6 +74,10 @@ pub struct GroupBar {
     range: Range,
     category: Option<Category>,
     group_id: Option<Arc<str>>,
+    /// 表情模式：`Some((选中的内置分类, 隐藏状态版本号))`，分类区渲染表情页签；
+    /// `None` 为剪贴板模式。版本号变化意味着页签集合变化（隐藏 / 恢复了分类）。
+    /// 表情大分类选中时是当前分类页签；`None` 表示不在表情页面。
+    emoji: Option<EmojiCategoryId>,
     hints: bool,
 }
 
@@ -107,6 +116,7 @@ impl GroupBar {
             range: Range::All,
             category: None,
             group_id: None,
+            emoji: None,
             hints: false,
         }
     }
@@ -148,6 +158,14 @@ impl GroupBar {
         cx.notify();
     }
 
+    /// 切换表情模式并同步页签选中态（宿主在页面切换、页签点击时调用）。
+    pub fn set_emoji_mode(&mut self, mode: Option<EmojiCategoryId>, cx: &mut Context<Self>) {
+        if self.emoji != mode {
+            self.emoji = mode;
+            cx.notify();
+        }
+    }
+
     pub fn set_hints(&mut self, hints: bool, cx: &mut Context<Self>) {
         if self.hints != hints {
             self.hints = hints;
@@ -165,6 +183,10 @@ impl GroupBar {
         };
         let (selected, hint) = if self.mode == BarMode::Side {
             (self.group_id.is_none(), None)
+        } else if self.emoji.is_some() {
+            // 表情大分类选中时，「全部」「收藏」都不高亮；Mod+Q 仍标在会切回的范围上。
+            let hint = self.hints && self.range.toggled() == range;
+            (false, hint.then(|| SharedString::from("Q")))
         } else {
             // Mod+Q 的角标标在按下去会切到的那个按钮上。
             let hint = self.hints && self.range.toggled() == range;
@@ -182,6 +204,49 @@ impl GroupBar {
             .aria_selected(selected)
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(GroupBarEvent::SelectRange(range))))
             .into_any_element()
+    }
+
+    /// 表情页面的入口按钮：固定在「收藏」右侧（收藏被隐藏时落到按钮行的末尾）。
+    fn emoji_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.emoji.is_some();
+        icon_button(
+            cx,
+            "group-emoji",
+            Glyph::Icon(IconName::Smile),
+            kwikpaste_emoji::texts(cx).entry,
+            None,
+            look(open),
+        )
+        .role(Role::Tab)
+        .aria_selected(open)
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(GroupBarEvent::OpenEmoji)))
+        .into_any_element()
+    }
+
+    /// 表情模式的分类页签（分类区替换剪贴板分类）。
+    fn emoji_tab_button(
+        &self,
+        position: usize,
+        icon: IconName,
+        category: EmojiCategoryId,
+        label: SharedString,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let selected = self.emoji == Some(category);
+        let look = if selected { Look::Chip } else { Look::Text };
+
+        icon_button(
+            cx,
+            SharedString::from(format!("emoji-tab-{position}")),
+            Glyph::Icon(icon),
+            label,
+            None,
+            look,
+        )
+        .role(Role::Tab)
+        .aria_selected(selected)
+        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GroupBarEvent::SelectEmoji(category))))
+        .into_any_element()
     }
 
     fn category_button(&self, kind: Category, cx: &mut Context<Self>) -> AnyElement {
@@ -395,19 +460,49 @@ impl Render for GroupBar {
         let mut leading =
             vec![self.range_button(if side { Range::Favorite } else { Range::All }, cx)];
         let mut separators = 0;
+        // 双栏右栏页签也有表情入口（右栏页签在表情模式下整体换成表情分类）。
+        if side {
+            leading.push(self.emoji_button(cx));
+        }
         if !side {
-            let mut previous_range = true;
-            for entry in &self.entries {
-                let category = entry_category(*entry);
-                if category.is_some() == previous_range {
-                    leading.push(separator(cx).into_any_element());
-                    separators += 1;
+            // 左侧大分类：全部、收藏（按偏好隐藏）、表情；右侧小分类跟随大分类切换。
+            if self
+                .entries
+                .iter()
+                .any(|entry| entry_category(*entry).is_none())
+            {
+                leading.push(self.range_button(Range::Favorite, cx));
+            }
+            leading.push(self.emoji_button(cx));
+
+            // 表情大分类：小分类区 = 表情细分页签，与「新增」不适用。
+            if self.emoji.is_some() {
+                leading.push(separator(cx).into_any_element());
+                for (position, tab) in kwikpaste_emoji::tabs(cx).into_iter().enumerate() {
+                    leading.push(self.emoji_tab_button(
+                        position,
+                        tab.icon,
+                        tab.category,
+                        tab.label,
+                        cx,
+                    ));
                 }
-                previous_range = category.is_none();
-                leading.push(match category {
-                    Some(kind) => self.category_button(kind, cx),
-                    None => self.range_button(Range::Favorite, cx),
-                });
+                return bar.children(leading).child(drag_area);
+            }
+
+            // 剪贴板大分类：小分类区 = 类型（文本 / 图片 / 文件 / 链接）。
+            if self
+                .entries
+                .iter()
+                .any(|entry| entry_category(*entry).is_some())
+            {
+                leading.push(separator(cx).into_any_element());
+                separators += 1;
+            }
+            for entry in &self.entries {
+                if let Some(kind) = entry_category(*entry) {
+                    leading.push(self.category_button(kind, cx));
+                }
             }
         }
         let start = custom_start(leading.len() - separators, separators + 1);
@@ -444,14 +539,14 @@ impl Render for GroupBar {
 mod tests {
     use super::*;
 
-    /// 360 px 宽的面板放 5 个自定义分组（1.x 同宽时的实测）；内置按钮都隐藏后放 10 个。
+    /// 360 px 宽的面板放 4 个自定义分组（1.x 同宽放 5 个：表情入口占掉一格）；内置按钮都隐藏后放 10 个。
     #[test]
     fn the_default_panel_fits_five_custom_groups() {
-        // 全部、收藏 | 文本、图片、文件 |
-        let default = custom_start(5, 2);
-        assert_eq!(capacity_from(360., default), 5);
+        // 全部、收藏、表情 | 文本、图片、文件 |
+        let default = custom_start(6, 2);
+        assert_eq!(capacity_from(360., default), 4);
         assert_eq!(capacity_from(200., default), 0);
-        assert_eq!(capacity_from(500., default), 10);
+        assert_eq!(capacity_from(500., default), 9);
 
         // 只剩「全部」，与右栏页签（收藏 |）的起点相同。
         assert_eq!(capacity_from(360., custom_start(1, 1)), 10);

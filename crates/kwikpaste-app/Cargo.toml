@@ -33,6 +33,7 @@ global-hotkey.workspace = true
 gpui.workspace = true
 image = { workspace = true, features = ["ico"] }
 kwikpaste-core.workspace = true
+kwikpaste-emoji.workspace = true
 kwikpaste-os.workspace = true
 kwikpaste-ui.workspace = true
 kwikpaste-updater.workspace = true

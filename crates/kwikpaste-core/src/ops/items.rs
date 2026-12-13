@@ -684,6 +684,17 @@ impl Core {
         .await
     }
 
+    /// 把任意文本写回剪贴板并准备粘贴（表情页面）：走回环抑制，不进历史数据库。
+    pub async fn prepare_paste_text(&self, text: &str) -> Result<()> {
+        let core = self.clone();
+        let text = text.to_owned();
+        self.hop(async move {
+            write_fragment(&core.0, &text)?;
+            Ok(())
+        })
+        .await
+    }
+
     /// 快速粘贴的 core 部分：取「全部」视图里第 `offset` 条（从 0 起，置顶在前，其余按列表排序设置），
     /// 按默认粘贴规则写回并记一次使用。历史不足或上一次快速粘贴还没结束时返回 `None`。
     ///

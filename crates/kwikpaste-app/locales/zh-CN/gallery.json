@@ -9,6 +9,12 @@
   "controls": {
     "textScale": "文本大小"
   },
+  "emoji": {
+    "description": "正文回退栈直接渲染彩色 emoji 的闸门：肤色修饰、ZWJ 序列、VS16 与国旗"
+  },
+  "picker": {
+    "description": "kwikpaste-emoji 的布局验证：分类侧栏、搜索、最近使用与网格虚拟列表"
+  },
   "feedback": {
     "cancelled": "取消",
     "confirm": "确认框",
@@ -31,6 +37,8 @@
   },
   "sections": {
     "buttons": "按钮",
+    "emoji": "Emoji 渲染",
+    "picker": "表情选择器",
     "feedback": "反馈",
     "form": "表单控件",
     "palette": "色板",

@@ -1383,6 +1383,8 @@ mod tests {
             find("diagnostics.reportProblem"),
             (TabId::About, "diagnostics", true)
         );
+        // Data 组从第 6 个页签开始：同步、扩展在前，概览在后。
+        assert_eq!(tabs[7].sections[0].settings[0].id, "extensions.manager");
         assert_eq!(tabs[8].sections[0].settings[0].id, "overview.dashboard");
         // Onboarding consumes this entire list, including advanced shortcuts.
         assert!(
