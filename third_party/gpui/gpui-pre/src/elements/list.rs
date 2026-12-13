@@ -1547,7 +1547,10 @@ impl Element for List {
         {
             let new_items = SumTree::from_iter(
                 state.items.iter().map(|item| ListItem::Unmeasured {
-                    size_hint: None,
+                    // [kwikpaste patch 0003] 宽度变化时保留高度提示而不是清成 None：
+                    // 与 remeasure 的失效路径一致，`reset_with_uniform_height` 的提示才能
+                    // 撑过首次布局与窗口宽度变化，滚动条滑块从第一帧起就不再忽大忽小。
+                    size_hint: item.size_hint(),
                     focus_handle: item.focus_handle(),
                 }),
                 (),

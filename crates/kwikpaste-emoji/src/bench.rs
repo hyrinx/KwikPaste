@@ -358,9 +358,9 @@ fn report(
     // p95 必须留在 60fps 帧预算内——这是「低占用且流畅」的回归线。
     let budget_ok = down_p95 <= 16_000. && up_p95 <= 16_000.;
     let jump_ok = down.jumps == 0 && up.jumps == 0;
-    // 下滚首段是列表逐行测量、总高从视口涨到全量的收敛期（正常）；
-    // 总高稳定性只看已完成测量的上滚段。
-    let height_ok = up_hi - up_lo <= 1.;
+    // 总高全程恒定：行高提示在首次布局与宽度变化后都保留（gpui-pre 补丁 0003），
+    // 冷滚动的下滚段不再有「逐行测量、总高从视口涨到全量」的收敛期。
+    let height_ok = (down_hi - down_lo).max(up_hi - up_lo) <= 1.;
     let anchor_ok = !anchors.is_empty()
         && anchors
             .iter()
