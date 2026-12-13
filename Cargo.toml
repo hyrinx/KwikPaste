@@ -140,13 +140,15 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = 0
 
-# 与 src-tauri 的 release 配置一致，只多了 panic = "abort"。不要打开 debug-assertions：GPUI 会在运行时从 CARGO_MANIFEST_DIR 编译 HLSL。
+# 2.x 的 release 与 1.x（src-tauri）有意分叉：2.x 用 thin LTO + 16 codegen-units 换取可接受的编译时间，
+# 1.x 保持 fat LTO + 单 codegen unit。两者的 opt-level = "z" 与 strip 不变，不要因为"两边一致"的旧约定改回去。
+# 不要打开 debug-assertions：GPUI 会在运行时从 CARGO_MANIFEST_DIR 编译 HLSL。
 # panic = "abort"：界面线程上的 panic 本来就会终止进程（窗口过程不能 unwind），后台线程和任务也一样直接退出，
 # 不会“任务悄悄死了、程序还开着”（比如剪贴板监听停了却没人知道），由崩溃重启接手。unwind 的清理代码约占 exe 的三分之一，
 # 安装包因此小约 1.3 MiB。dev 与测试不受影响（Cargo 给测试一律用 unwind）。
 [profile.release]
-codegen-units = 1
-lto = true
+codegen-units = 16
+lto = "thin"
 opt-level = "z"
 panic = "abort"
 strip = true
