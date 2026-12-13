@@ -15,6 +15,9 @@ pub const UI_FALLBACKS: &[&str] = &["Microsoft YaHei UI", "Segoe UI Emoji", "Seg
 /// 等宽字体（Kbd、KeyHint、颜色值、预览文本）。
 #[cfg(target_os = "windows")]
 pub const MONO_FAMILY: &str = "Consolas";
+/// 彩色 emoji 字体：表情格子的字形检查与绘制都按它取。
+#[cfg(target_os = "windows")]
+pub const EMOJI_FAMILY: &str = "Segoe UI Emoji";
 /// 等宽字体回退：中文。
 #[cfg(target_os = "windows")]
 pub const MONO_FALLBACKS: &[&str] = &["Microsoft YaHei UI"];
@@ -28,6 +31,9 @@ pub const UI_FALLBACKS: &[&str] = &["PingFang SC", "Apple Color Emoji"];
 /// 等宽字体：Menlo（SF Mono 能否按名字解析待 macOS CI 确认，产品拍板项 D-15）。
 #[cfg(target_os = "macos")]
 pub const MONO_FAMILY: &str = "Menlo";
+/// 彩色 emoji 字体：表情格子的字形检查与绘制都按它取。
+#[cfg(target_os = "macos")]
+pub const EMOJI_FAMILY: &str = "Apple Color Emoji";
 /// 等宽字体回退：中文。
 #[cfg(target_os = "macos")]
 pub const MONO_FALLBACKS: &[&str] = &["PingFang SC"];
