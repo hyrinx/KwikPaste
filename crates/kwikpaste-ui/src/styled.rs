@@ -20,15 +20,6 @@ pub trait KpStyled: Styled + Sized {
         text.font_fallbacks = Some(fonts::mono_fallbacks());
         self
     }
-
-    /// 彩色 emoji 字形：整段交给系统 emoji 字体排版，键帽（数字 + U+20E3）、国旗等组合
-    /// 序列才会走它的连字；否则正文字体只画得出「白框 + 黑数字」的分解形态。
-    fn kp_emoji(mut self) -> Self {
-        let text = self.text_style();
-        text.font_family = Some(fonts::EMOJI_FAMILY.into());
-        text.font_fallbacks = None;
-        self
-    }
 }
 
 impl<T: Styled> KpStyled for T {}

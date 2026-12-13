@@ -4377,6 +4377,7 @@ name = "kwikpaste-emoji"
 version = "2.0.13"
 dependencies = [
  "gpui-pre",
+ "image",
  "kwikpaste-core",
  "kwikpaste-ui",
  "log",

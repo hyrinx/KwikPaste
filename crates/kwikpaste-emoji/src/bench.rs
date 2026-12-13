@@ -355,6 +355,18 @@ pub fn start(cx: &mut App) {
             anchors.push((id, sample.0, sample.1.top_ix, sample.1.top_row_y));
         }
 
+        if let Ok(stats) = window.update(cx, |_, _, cx| view.read(cx).emoji.read(cx).png_stats()) {
+            log::info!(
+                "emoji bench: png decoded={} failed={} pending={} wanted={} hit={} miss={}",
+                stats.0,
+                stats.1,
+                stats.2,
+                stats.3,
+                stats.4,
+                stats.5
+            );
+        }
+
         // KP_BENCH_KEEP 只做人工核对渲染，不当性能结论；此时跳过门禁退出，窗口留在屏幕上。
         let keep_open = std::env::var_os("KP_BENCH_KEEP").is_some();
         report(
@@ -378,6 +390,7 @@ pub fn start(cx: &mut App) {
     log::info!("emoji bench started");
 }
 
+#[allow(clippy::too_many_arguments)]
 fn report(
     rows: usize,
     counted: usize,
