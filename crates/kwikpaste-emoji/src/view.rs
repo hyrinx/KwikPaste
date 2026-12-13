@@ -90,6 +90,8 @@ pub enum EmojiEvent {
     CopyEmoji(SharedString),
     /// 底栏设置按钮：宿主打开偏好设置窗口。
     OpenSettings,
+    /// 滚动使视口顶部进入新分类：宿主据此同步分组栏页签高亮。
+    CategoryChanged(EmojiCategoryId),
 }
 
 /// 视图需要的持久化文件路径：宿主按应用数据目录传入，crate 不感知目录布局。
@@ -152,6 +154,8 @@ pub struct EmojiView {
     layout: EmojiLayout,
     /// 当前锚点页签（点击或宿主切换时更新）。
     category: EmojiCategoryId,
+    /// 滚动跟随的高亮分类：视口顶部区块变化时发 [`EmojiEvent::CategoryChanged`]。
+    followed: Option<EmojiCategoryId>,
     /// 搜索词来自宿主的搜索框（表情页面不渲染自己的输入框），匹配时再小写化。
     query: SharedString,
     recent: Vec<String>,
@@ -230,6 +234,23 @@ impl EmojiView {
         (self.rows.len(), cell_total(&self.rows))
     }
 
+    /// 视口顶部当前所在的分类：从顶部行向上找最近的标题行（页签高亮跟随滚动的依据）。
+    fn visible_category(&self) -> Option<EmojiCategoryId> {
+        let reached = self
+            .state
+            .logical_scroll_top()
+            .item_ix
+            .min(self.rows.len().saturating_sub(1));
+        self.rows
+            .iter()
+            .take(reached + 1)
+            .rev()
+            .find_map(|row| match row {
+                Row::Header { category, .. } => Some(*category),
+                Row::Grid { .. } => None,
+            })
+    }
+
     /// 初始展示「最近使用」（空集时由空态文案接管）。
     pub fn new(paths: EmojiPaths, window: &mut Window, _cx: &mut Context<Self>) -> Self {
         let recent = recent::load(&paths.recent);
@@ -238,6 +259,7 @@ impl EmojiView {
             paths,
             layout: EmojiLayout::Panel,
             category: EmojiCategoryId::Recent,
+            followed: None,
             query: SharedString::from(""),
             recent,
             favorites,
@@ -645,6 +667,17 @@ impl Render for EmojiView {
                 item_ix: section_anchor(&self.rows, category),
                 offset_in_item: px(0.),
             });
+        }
+        // 页签高亮跟随滚动：视口顶部进入新分类时同步本视图页签与宿主分组栏（搜索态不跟随）。
+        if self.query.is_empty() && !self.rows.is_empty() {
+            let visible = self.visible_category();
+            if self.followed != visible {
+                self.followed = visible;
+                if let Some(category) = visible {
+                    self.category = category;
+                    cx.emit(EmojiEvent::CategoryChanged(category));
+                }
+            }
         }
 
         let body: AnyElement = if self.rows.is_empty() {
