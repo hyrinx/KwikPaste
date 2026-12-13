@@ -17,9 +17,7 @@ use kwikpaste_core::{
         WindowOpenCategorySelection, WindowOpenRangeSelection,
     },
 };
-use kwikpaste_emoji::{
-    EmojiEvent, EmojiLayout, EmojiPaths, EmojiPrewarm, EmojiView, data::EmojiCategoryId,
-};
+use kwikpaste_emoji::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView, data::EmojiCategoryId};
 use kwikpaste_ui::{
     ConfirmSpec, close_dialog, confirm, has_dialog, menu_open, theme,
     toast::{self, Toast},
@@ -84,8 +82,6 @@ pub struct ClipboardPanel {
     page: PanelPage,
     /// 表情视图；首次进入该页面时创建。
     emoji: Option<Entity<EmojiView>>,
-    /// 表情字形预热层：启动后分帧光栅化全库 emoji，渲染完即摘除（首次滚动表情页不再卡顿）。
-    prewarm: Option<Entity<EmojiPrewarm>>,
     /// 双栏布局的右栏；单栏时为 `None`。
     side: Option<SidePane>,
     /// 焦点在右栏：按键作用于右栏的列表。
@@ -159,7 +155,6 @@ impl ClipboardPanel {
             key_hints: false,
             page: PanelPage::Clipboard,
             emoji: None,
-            prewarm: Some(cx.new(|_| EmojiPrewarm::new())),
             side: None,
             side_active: false,
             layout_pending: false,
@@ -1269,14 +1264,6 @@ impl ClipboardPanel {
 impl Render for ClipboardPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_layout(window, cx);
-        // 表情字形预热完成即摘除预热层；未完成时挂在根上继续分帧推进。
-        let prewarm_done = self
-            .prewarm
-            .as_ref()
-            .is_some_and(|prewarm| prewarm.read(cx).done());
-        if prewarm_done {
-            self.prewarm = None;
-        }
         let tokens = theme::semantic(cx);
         let surface = crate::platform::material::panel_surface(cx);
 
@@ -1465,9 +1452,7 @@ impl Render for ClipboardPanel {
             .on_action(cx.listener(unless_menu(|panel, _: &NewGroup, window, cx| {
                 panel.edit_group(None, window, cx);
             })))
-            .child(self.header.clone())
-            // 预热层：近乎透明且不拦截输入；完成后字段已清空，不再挂载。
-            .children(self.prewarm.clone());
+            .child(self.header.clone());
 
         // 按下列表区就把按键交给这一栏：Windows 面板从不激活，GPUI 不发焦点事件，`on_focus_in`
         // 不会触发。
