@@ -810,6 +810,11 @@ impl ClipboardPanel {
             }
             // 表情页底栏的设置按钮：打开偏好设置窗口。
             EmojiEvent::OpenSettings => self.emit_intent(PanelIntent::OpenPreferences, cx),
+            // 滚动跟随：视口顶部进入新分类，同步分组栏页签高亮。
+            EmojiEvent::CategoryChanged(category) => {
+                self.groups
+                    .update(cx, |bar, cx| bar.set_emoji_mode(Some(category), cx));
+            }
         }
     }
 
