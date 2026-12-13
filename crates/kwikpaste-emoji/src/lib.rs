@@ -5,7 +5,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 pub mod data;
+pub mod favorites;
 pub mod prewarm;
+pub mod recent;
 pub mod support;
 pub mod texts;
 
