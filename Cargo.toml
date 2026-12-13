@@ -26,6 +26,8 @@ anyhow = "1"
 futures = "0.3"
 
 kwikpaste-ui = { path = "crates/kwikpaste-ui" }
+# 表情页面：编译期接入的插件式 UI 模块。
+kwikpaste-emoji = { path = "crates/kwikpaste-emoji" }
 
 # kwikpaste-core。数据契约相关的 crate 与 src-tauri 用同一主版本，锁定版本尽量与 src-tauri/Cargo.lock 一致：
 # sqlx 和它带的 libsqlite3-sys（SQLite 版本、迁移校验和）、serde 系、chrono、blake3（去重指纹）。
