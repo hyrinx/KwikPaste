@@ -399,6 +399,18 @@ pub fn start(cx: &mut App) {
             })
             .unwrap_or_default();
 
+        // 首帧布局求证：paint 回调采样的权威 bounds 与行/格子统计。
+        let probe = window
+            .update(cx, |_, _, cx| view.read(cx).emoji.read(cx).png_probe())
+            .unwrap_or_default();
+
+        // 首屏预热集合与首代视口的差集：多解（解完被 evict）与漏解（等第二批）。
+        let prewarm = window
+            .update(cx, |_, _, cx| {
+                view.read(cx).emoji.read(cx).png_prewarm_diff()
+            })
+            .unwrap_or_default();
+
         // KP_BENCH_KEEP 只做人工核对渲染，不当性能结论；此时跳过门禁退出，窗口留在屏幕上。
         let keep_open = std::env::var_os("KP_BENCH_KEEP").is_some();
         report(
@@ -414,6 +426,8 @@ pub fn start(cx: &mut App) {
             uncovered,
             created_at,
             &fills,
+            probe,
+            prewarm,
             keep_open,
         );
         if keep_open {
@@ -441,6 +455,8 @@ fn report(
     uncovered: usize,
     created_at: Option<Instant>,
     fills: &[crate::png_cache::ViewportFill],
+    probe: crate::png_cache::LayoutProbe,
+    prewarm: crate::png_cache::PrewarmDiff,
     keep_open: bool,
 ) {
     let (down_mean, down_p95) = down.mean_p95();
@@ -486,6 +502,31 @@ fn report(
     for (id, anchor, top, y) in anchors {
         log::info!("emoji bench: anchor {id:?} target={anchor} top={top} y={y:.1}");
     }
+
+    // 首帧布局求证：sampled=0 表示 paint 回调没跑到打点；measured 是这一帧真正渲染的
+    // 行（预热取数来源），visible 是与视口相交的行。
+    log::info!(
+        "emoji bench PROBE sampled={} viewport={:.0}x{:.0} rows[measured={} unmeasured={} visible={}] keys[measured={} visible={}]",
+        probe.sampled as u8,
+        probe.viewport_w,
+        probe.viewport_h,
+        probe.measured_rows,
+        probe.unmeasured_rows,
+        probe.visible_rows,
+        probe.measured_keys,
+        probe.visible_keys
+    );
+
+    // 预热精度：extra 是解了却不在首代视口的图（解完必然被 evict），missing 是视口要
+    // 却没预热的图（只能等 sync 第二批）。两者都为 0 才叫「解的就是要渲染的」。
+    log::info!(
+        "emoji bench PREWARM recorded={} keys={} matched={} extra={} missing={}",
+        prewarm.recorded as u8,
+        prewarm.prewarmed,
+        prewarm.matched,
+        prewarm.extra,
+        prewarm.missing
+    );
 
     // 视口全显计时：首屏单列（窗口出现→gen0 图片全显），随后逐代明细与汇总。
     // 填充耗时 = filled - started（视口出现到图片补齐）；首屏总时长 = filled - created_at。

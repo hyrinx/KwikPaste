@@ -41,9 +41,6 @@ const WHEEL_LINE: f32 = 100. / 3.;
 const CELL_STEP: f32 = CELL + CELL_GAP;
 /// 网格左右内边距默认值：与剪贴板卡片风格一致（宿主按列表风格同步，无间风格 12）。
 const DEFAULT_CONTENT_PADDING: f32 = 20.;
-/// 首屏预热覆盖的行数：面板视口约 14 行，ListState overdraw 上下各 200px（约 5 行），
-/// 取 26 行盖住首屏及缓冲，让这批图与首帧 paint 并行解码。
-const PREWARM_ROWS: usize = 26;
 
 /// 平滑滚动的每帧状态：滚轮目标增量的剩余量与上帧时间（与剪贴板列表同款）。
 struct Motion {
@@ -258,6 +255,108 @@ impl EmojiView {
     #[doc(hidden)]
     pub fn png_viewport_uncovered(&self) -> usize {
         self.png.viewport_uncovered()
+    }
+
+    /// 首屏预热：用 list 的权威测量结果决定「解哪些图」。
+    ///
+    /// 预热必须早于 `sync`（`wanted` 由 list 渲染填充，晚一帧），而"首屏要哪些图"
+    /// 只能由布局给出。paint 阶段 `ListState` 已完成 prepaint：这一帧真正渲染的行，
+    /// 恰好是"已被测量"的行（`item_is_above/below_viewport` 都返回 `Some`），它们的
+    /// 格子就是本帧 `wanted` 的全部内容。据此预热即"解的就是要渲染的"，不再按行数
+    /// 估算，也不在预热后再 evict。
+    fn prewarm_first_screen(&mut self, cx: &mut Context<Self>) {
+        if self.png.is_prewarmed() || self.rows.is_empty() {
+            return;
+        }
+
+        let mut glyphs: Vec<SharedString> = Vec::new();
+        for (ix, row) in self.rows.iter().enumerate() {
+            // 未测量的行落在视口 + overdraw 之外，这一帧不会渲染，不解。
+            if self.state.item_is_above_viewport(ix).is_none()
+                || self.state.item_is_below_viewport(ix).is_none()
+            {
+                continue;
+            }
+            let Row::Grid { cells, .. } = row else {
+                continue;
+            };
+            for cell in cells {
+                if let Some((glyph, _)) = self.cell_glyph_and_name(cell) {
+                    glyphs.push(glyph);
+                }
+            }
+        }
+
+        self.png.prewarm(&glyphs, cx);
+    }
+
+    /// 自测：首帧布局求证——paint 阶段权威 bounds 是否已就绪，本帧真正渲染（已测量）
+    /// 的行数、与视口相交的行数，以及各自覆盖的去重格子数。只采一次。
+    #[doc(hidden)]
+    fn capture_layout_probe(&mut self) {
+        use crate::png_cache::{LayoutProbe, PngCache};
+
+        if self.png.probe().sampled {
+            return;
+        }
+
+        let viewport = self.state.viewport_bounds();
+        let mut measured_rows = 0usize;
+        let mut unmeasured_rows = 0usize;
+        let mut visible_rows = 0usize;
+        let mut visible_keys: HashSet<String> = HashSet::new();
+        let mut measured_keys: HashSet<String> = HashSet::new();
+
+        for (ix, row) in self.rows.iter().enumerate() {
+            let (Some(above), Some(below)) = (
+                self.state.item_is_above_viewport(ix),
+                self.state.item_is_below_viewport(ix),
+            ) else {
+                unmeasured_rows += 1;
+                continue;
+            };
+            measured_rows += 1;
+            let Row::Grid { cells, .. } = row else {
+                continue;
+            };
+            let visible = !above && !below;
+            if visible {
+                visible_rows += 1;
+            }
+            for cell in cells {
+                let Some((glyph, _)) = self.cell_glyph_and_name(cell) else {
+                    continue;
+                };
+                let key = PngCache::key_of(glyph.as_ref());
+                if visible {
+                    visible_keys.insert(key.clone());
+                }
+                measured_keys.insert(key);
+            }
+        }
+
+        self.png.set_probe(LayoutProbe {
+            viewport_h: viewport.size.height.as_f32(),
+            viewport_w: viewport.size.width.as_f32(),
+            measured_rows,
+            unmeasured_rows,
+            visible_rows,
+            visible_keys: visible_keys.len(),
+            measured_keys: measured_keys.len(),
+            sampled: true,
+        });
+    }
+
+    /// 自测：首帧布局求证快照（供跑分导出）。
+    #[doc(hidden)]
+    pub fn png_probe(&self) -> crate::png_cache::LayoutProbe {
+        *self.png.probe()
+    }
+
+    /// 自测：首屏预热集合与首代视口的差集（多解 / 漏解）。
+    #[doc(hidden)]
+    pub fn png_prewarm_diff(&self) -> crate::png_cache::PrewarmDiff {
+        self.png.prewarm_diff()
     }
 
     /// 面板隐藏时整批归还表情图片与图集占用。
@@ -699,22 +798,6 @@ impl Render for EmojiView {
         if self.rows_dirty {
             self.rows = self.build_rows(self.columns, cx);
             self.rows_dirty = false;
-            // 首帧构建出行后立刻预热首屏图：wanted 由 list 渲染填充，晚于 sync 一帧，
-            // 不等它就把首屏 glyph 交给 png 后台解码，与首帧 paint 重叠。
-            if !self.png.is_prewarmed() {
-                let first: Vec<SharedString> = self
-                    .rows
-                    .iter()
-                    .take(PREWARM_ROWS)
-                    .filter_map(|row| match row {
-                        Row::Grid { cells, .. } => Some(cells),
-                        Row::Header { .. } => None,
-                    })
-                    .flat_map(|cells| cells.iter())
-                    .filter_map(|cell| self.cell_glyph_and_name(cell).map(|(glyph, _)| glyph))
-                    .collect();
-                self.png.prewarm(&first, cx);
-            }
             // 行号变了，指针下格子的坐标随之失效。
             self.hovered = None;
             let top = self.state.logical_scroll_top();
@@ -799,6 +882,10 @@ impl Render for EmojiView {
                 .relative()
                 .flex_1()
                 .min_h_0()
+                // 实测网格容器宽修正列数（估算受 rem 折算误差影响，实测后行刚好铺满）；
+                // 排在列表之前：prepaint 已把行测量好，这个 paint 回调先于行绘制执行，
+                // 首屏解码就能盖住随后的字形光栅化。
+                .child(self.render_width_probe(cx))
                 .child(
                     list(
                         self.state.clone(),
@@ -806,8 +893,6 @@ impl Render for EmojiView {
                     )
                     .size_full(),
                 )
-                // 实测网格容器宽修正列数（估算受 rem 折算误差影响，实测后行刚好铺满）。
-                .child(self.render_width_probe(cx))
                 .child(ListScrollbar::new("emoji-scrollbar", &self.state))
                 .child(wheel)
                 .into_any_element()
@@ -930,8 +1015,17 @@ impl EmojiView {
             move |bounds, _, window, cx| {
                 // 容器宽折算回设计 px（同 [`Self::estimate_columns`]）。
                 let width = bounds.size.width.as_f32() / window.rem_size().as_f32() * 16.;
-                view.update(cx, |view, cx| view.set_measured(width, cx))
-                    .ok();
+                view.update(cx, |view, cx| {
+                    view.set_measured(width, cx);
+                    // 首屏预热：此回调排在列表之前，list 的 prepaint 已完成、行已测量，
+                    // 这批图解码与随后的行绘制（字形首次光栅化）重叠。
+                    view.prewarm_first_screen(cx);
+                    // 首帧布局求证：只采一次、只在自测模式，不改视口与解码逻辑。
+                    if std::env::var("KWIKPASTE_SELFTEST").as_deref() == Ok("1") {
+                        view.capture_layout_probe();
+                    }
+                })
+                .ok();
             },
         )
         .absolute()

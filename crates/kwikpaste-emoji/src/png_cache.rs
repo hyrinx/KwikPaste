@@ -36,6 +36,42 @@ pub struct ViewportFill {
     pub cached: usize,
 }
 
+/// 首帧布局求证：canvas paint 回调里读到的权威几何与行统计（自测用）。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LayoutProbe {
+    /// paint 回调里 `viewport_bounds()` 的高（px）；0 表示该帧尚未测得。
+    pub viewport_h: f32,
+    /// paint 回调里 `viewport_bounds()` 的宽（px）。
+    pub viewport_w: f32,
+    /// 首帧被明确测量（above/below 返回 Some）的行数：即本帧真正渲染的行。
+    pub measured_rows: usize,
+    /// 首帧未测量（above/below 返回 None）的行数。
+    pub unmeasured_rows: usize,
+    /// 权威判定与视口相交的行数。
+    pub visible_rows: usize,
+    /// 与视口相交的行所含的去重格子数。
+    pub visible_keys: usize,
+    /// 已测量行（预热取数的来源）所含的去重格子数。
+    pub measured_keys: usize,
+    /// 是否已采样（只记第一次 paint 回调）。
+    pub sampled: bool,
+}
+
+/// 首屏预热集合与首代真实视口的差集（自测用）：验证「解的就是要渲染的」。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PrewarmDiff {
+    /// 预热的去重 key 数。
+    pub prewarmed: usize,
+    /// 首代视口里命中的预热 key 数。
+    pub matched: usize,
+    /// 预热了但首代视口不要的 key 数：解完必然被 evict，白解。
+    pub extra: usize,
+    /// 首代视口要却没预热的 key 数：只能等 sync 后的第二批。
+    pub missing: usize,
+    /// 是否已在首代视口建立时比对过。
+    pub recorded: bool,
+}
+
 pub struct PngCache {
     images: HashMap<String, Arc<RenderImage>>,
     /// 上一帧的视口集合：变化时按它严格淘汰视口外的图。
@@ -56,9 +92,15 @@ pub struct PngCache {
     /// 当前代是否已经记过全显，避免收敛后每帧重复记。
     fill_done: bool,
     /// 首屏是否已预热：wanted 由 list 渲染在 sync 之后填充，首帧 sync 拿不到视口，
-    /// 解码要等下一帧才启动（实测空窗 8~24ms）。首帧构建出行后主动登记首屏格子并
-    /// 当场解码，让解码与首帧 paint 重叠；此标志确保只预热一次。
+    /// 解码要等下一帧才启动（实测空窗 8~24ms）。首帧 paint 阶段按 list 的权威测量
+    /// 结果主动解码首屏格子，让解码与首帧 paint 重叠；此标志确保只预热一次。
     prewarmed: bool,
+    /// 首屏预热的 key 集合（自测诊断）：与首代视口比对，量化多解 / 漏解。
+    prewarmed_keys: HashSet<String>,
+    /// 预热集合与首代视口的差集快照（自测用）。
+    prewarm_diff: PrewarmDiff,
+    /// 首帧布局求证快照（自测用）。
+    probe: LayoutProbe,
 }
 
 impl PngCache {
@@ -82,6 +124,9 @@ impl PngCache {
             fills: Vec::new(),
             fill_done: false,
             prewarmed: false,
+            prewarmed_keys: HashSet::new(),
+            prewarm_diff: PrewarmDiff::default(),
+            probe: LayoutProbe::default(),
         }
     }
 
@@ -102,6 +147,33 @@ impl PngCache {
         self.placeholder.get()
     }
 
+    /// 自测：首帧布局求证快照。
+    #[doc(hidden)]
+    pub fn probe(&self) -> &LayoutProbe {
+        &self.probe
+    }
+
+    /// glyph 转缓存 key（供自测逐行判定可见集合比对）。
+    #[doc(hidden)]
+    pub fn key_of(glyph: &str) -> String {
+        file_key(glyph)
+    }
+
+    /// 采集首帧布局求证快照：只记第一次 paint 回调，不影响解码与视口逻辑。
+    #[doc(hidden)]
+    pub fn set_probe(&mut self, probe: LayoutProbe) {
+        if self.probe.sampled {
+            return;
+        }
+        self.probe = probe;
+    }
+
+    /// 自测：首屏预热集合与首代视口的差集。
+    #[doc(hidden)]
+    pub fn prewarm_diff(&self) -> PrewarmDiff {
+        self.prewarm_diff
+    }
+
     /// 当前视口中还没有图的格子数：后台任务收敛后应为 0（收敛覆盖门禁的数据源）。
     pub fn viewport_uncovered(&self) -> usize {
         self.visible
@@ -119,6 +191,21 @@ impl PngCache {
     /// 视口集合变化时开一代新计时：起点为当前时刻，尚未全显。
     fn begin_fill(&mut self, now: Instant) {
         let generation = self.fills.len();
+        // 首代视口就是首屏：此刻比对预热集合，量化多解 / 漏解（自测用）。
+        if generation == 0 && self.prewarmed {
+            let matched = self
+                .visible
+                .iter()
+                .filter(|key| self.prewarmed_keys.contains(*key))
+                .count();
+            self.prewarm_diff = PrewarmDiff {
+                prewarmed: self.prewarmed_keys.len(),
+                matched,
+                extra: self.prewarmed_keys.len() - matched,
+                missing: self.visible.len() - matched,
+                recorded: true,
+            };
+        }
         self.fills.push(ViewportFill {
             generation,
             started: now,
@@ -164,18 +251,29 @@ impl PngCache {
         self.prewarmed
     }
 
-    /// 首帧预热：把首屏 glyph 的解码提前到首帧 paint 期间，与渲染重叠。
+    /// 首屏预热：把首屏这些图的解码提前到首帧 paint 期间，与渲染重叠。
     /// wanted 由 list 渲染在 sync 之后才填充，首帧 sync 拿不到视口，解码要等下一帧
     /// 才启动（实测空窗 8~24ms）；预热先把这批图解好，下一帧 sync 建立视口时即命中。
     /// 不碰 visible 与 fills：gen0 仍由下一帧 sync 用真实 wanted 建立，计时口径与基线
     /// 一致可比。只跑一次，复用 pending 去重避免下一帧重复解码。
+    ///
+    /// `glyphs` 允许重复（最近使用与分类区会出现同一个 emoji），这里按 key 去重后
+    /// 再解——同一张图解两遍是纯浪费，还会在落地时重复插入图集。
     pub fn prewarm(&mut self, glyphs: &[SharedString], cx: &mut Context<EmojiView>) {
         if self.prewarmed || glyphs.is_empty() {
             return;
         }
         self.prewarmed = true;
 
-        let keys: Vec<String> = glyphs.iter().map(|g| file_key(g)).collect();
+        let mut keys: Vec<String> = Vec::with_capacity(glyphs.len());
+        let mut unique: HashSet<String> = HashSet::with_capacity(glyphs.len());
+        for glyph in glyphs {
+            let key = file_key(glyph);
+            if unique.insert(key.clone()) {
+                keys.push(key);
+            }
+        }
+        self.prewarmed_keys = unique;
         for key in &keys {
             self.pending.insert(key.clone());
         }
