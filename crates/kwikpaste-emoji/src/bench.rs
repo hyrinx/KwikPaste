@@ -2,6 +2,7 @@
 //! 用真实的 [`EmojiView`] 与 `ListState`，逐帧驱动滚动并采样，量四件事：
 //!
 //! - 滚动帧耗时（render→paint 的 mean / p95）与逻辑顶部的跳变；
+//! - 视口收敛覆盖：滚动中占位允许（异步解码在途），停手收敛后视口必须全部有图；
 //! - 内容总高在滚动全程是否恒定（滚动条滑块不该忽大忽小）；
 //! - 页签定位精度：定位后目标分类标题行是否顶到视口顶端（0 px 误差）；
 //! - 数据规模下限（行数、计入底栏总数的格子数）。
@@ -306,6 +307,11 @@ pub fn start(cx: &mut App) {
                 .unwrap_or((0., BenchGeom::default()));
             down.sample(sample.0, sample.1);
         }
+        let down_placeholders = window
+            .update(cx, |_, _, cx| {
+                view.read(cx).emoji.read(cx).png_placeholders()
+            })
+            .unwrap_or(u64::MAX);
 
         // 上滚回顶：每帧 -46 px，采样 80 帧。
         for _ in 0..80 {
@@ -330,6 +336,22 @@ pub fn start(cx: &mut App) {
                 .unwrap_or((0., BenchGeom::default()));
             up.sample(sample.0, sample.1);
         }
+        let up_placeholders = window
+            .update(cx, |_, _, cx| {
+                view.read(cx).emoji.read(cx).png_placeholders()
+            })
+            .unwrap_or(u64::MAX);
+
+        // 收敛覆盖：滚动中占位允许（异步解码在途），停手等后台任务跑完后，
+        // 视口内必须全部有图——「用户看到时都有内容」的门禁线。
+        cx.background_executor()
+            .timer(Duration::from_millis(400))
+            .await;
+        let uncovered = window
+            .update(cx, |_, _, cx| {
+                view.read(cx).emoji.read(cx).png_viewport_uncovered()
+            })
+            .unwrap_or(usize::MAX);
 
         // 页签定位：切到每个分类，等若干帧后读顶部行是否等于锚点、标题行是否顶到视口。
         let mut anchors: Vec<(EmojiCategoryId, usize, usize, f32)> = Vec::new();
@@ -377,6 +399,9 @@ pub fn start(cx: &mut App) {
             &down,
             &up,
             &anchors,
+            down_placeholders,
+            up_placeholders,
+            uncovered,
             keep_open,
         );
         if keep_open {
@@ -399,6 +424,9 @@ fn report(
     down: &Phase,
     up: &Phase,
     anchors: &[(EmojiCategoryId, usize, usize, f32)],
+    down_placeholders: u64,
+    up_placeholders: u64,
+    uncovered: usize,
     keep_open: bool,
 ) {
     let (down_mean, down_p95) = down.mean_p95();
@@ -431,6 +459,15 @@ fn report(
     );
     log::info!(
         "emoji bench: content height down [{down_lo:.0}, {down_hi:.0}] up [{up_lo:.0}, {up_hi:.0}]"
+    );
+    log::info!(
+        "emoji bench: viewport placeholders down={} up={} (allowed during scroll)",
+        down_placeholders,
+        up_placeholders
+    );
+    log::info!(
+        "emoji bench: viewport uncovered after settle={} (must be 0)",
+        uncovered
     );
     for (id, anchor, top, y) in anchors {
         log::info!("emoji bench: anchor {id:?} target={anchor} top={top} y={y:.1}");
@@ -467,10 +504,13 @@ fn report(
             anchor == top && y.abs() <= 1.
         });
     let data_ok = rows > 50 && counted > 1000;
+    // 收敛覆盖：滚动中占位允许，停手后台收敛后视口必须全部有图（表情及时出现）。
+    let coverage_ok = uncovered == 0;
     let all = gate("frames", frames_ok)
         & gate("construct", construct_ok)
         & gate("first-frame", first_frame_ok)
         & gate("frame-budget", budget_ok)
+        & gate("viewport-settled", coverage_ok)
         & gate("no-jumps", jump_ok)
         & gate("stable-content-height", height_ok)
         & gate("tab-anchors", anchor_ok)
