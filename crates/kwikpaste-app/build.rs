@@ -47,7 +47,7 @@ fn require_static_crt() {
         "Windows release builds of KwikPaste must link the C runtime statically. Set \
          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS / CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS \
          to `-C target-feature=+crt-static` (not RUSTFLAGS, and not in .cargo/config.toml: that would \
-         also change how src-tauri links)."
+         change the flags and the fingerprints of every dependency in the tree)."
     );
 }
 

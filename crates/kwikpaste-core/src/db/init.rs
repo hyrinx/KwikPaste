@@ -12,8 +12,8 @@ use crate::paths::CorePaths;
 
 /// 与 1.x 共用的那一本迁移账（sqlx 默认的 `_sqlx_migrations`）。
 ///
-/// `migrations/` 里 0001–0005 是 src-tauri 已发布迁移的原样副本，git blob 必须一致
-/// （`scripts/ci/check-migration-parity.mjs`）。校验和按检出的字节算：Windows 检出 CRLF、
+/// `migrations/` 里 0001–0005 是 1.x 已发布迁移的原样副本，git blob 必须一致
+/// （`scripts/ci/check-migrations.mjs`）。校验和按检出的字节算：Windows 检出 CRLF、
 /// macOS 检出 LF，与各平台已发布版本写进用户库的值相同，所以 `*.sql` 不能加任何换行规则。
 /// 新迁移从 0006 开始，只加在这里。用了 0006 起的迁移的库，1.4.0 打不开、也不能覆盖导入它的备份
 /// （F8 接受：不承诺能从 2.0 退回 1.x）。
