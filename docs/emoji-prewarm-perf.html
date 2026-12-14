@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>首屏 PNG 预热前后对比</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; padding: 24px; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2328; background: #fff; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: #656d76; font-size: 13px; margin: 0 0 24px; line-height: 1.6; }
+  svg { max-width: 760px; width: 100%; height: auto; display: block; }
+  .stats { display: flex; gap: 16px; margin-top: 24px; max-width: 760px; flex-wrap: wrap; }
+  .stat { flex: 1; min-width: 200px; border: 1px solid #d0d7de; border-radius: 8px; padding: 12px 16px; }
+  .stat .k { color: #656d76; font-size: 12px; }
+  .stat .v { font-size: 20px; font-weight: 600; margin-top: 4px; }
+  .stat .d { color: #1a7f37; font-size: 13px; margin-top: 2px; }
+  .note { max-width: 760px; color: #656d76; font-size: 12px; line-height: 1.6; margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>首屏 PNG 预热：前后对比</h1>
+<p class="sub">横轴为窗口创建后的墙上时间；每组分「主线程」「后台解码」两条泳道，各 5 次 release 交错测试均值。首帧 paint 从窗口创建起算，已包含构造时间。</p>
+
+<svg width="100%" viewBox="0 0 680 344" role="img" xmlns="http://www.w3.org/2000/svg" aria-label="无预热与首屏预热的主线程与后台解码泳道时序对比">
+<line x1="110" y1="98" x2="110" y2="268" stroke="#d8dee4" stroke-width="0.5"/>
+<line x1="210.96" y1="98" x2="210.96" y2="268" stroke="#d8dee4" stroke-width="0.5"/>
+<line x1="311.92" y1="98" x2="311.92" y2="268" stroke="#d8dee4" stroke-width="0.5"/>
+<line x1="412.88" y1="98" x2="412.88" y2="268" stroke="#d8dee4" stroke-width="0.5"/>
+<line x1="513.84" y1="98" x2="513.84" y2="268" stroke="#d8dee4" stroke-width="0.5"/>
+<line x1="614.8" y1="98" x2="614.8" y2="268" stroke="#d8dee4" stroke-width="0.5"/>
+<text x="110" y="92" text-anchor="middle" fill="#656d76" font-size="12" font-family="sans-serif">0</text>
+<text x="210.96" y="92" text-anchor="middle" fill="#656d76" font-size="12" font-family="sans-serif">20</text>
+<text x="311.92" y="92" text-anchor="middle" fill="#656d76" font-size="12" font-family="sans-serif">40</text>
+<text x="412.88" y="92" text-anchor="middle" fill="#656d76" font-size="12" font-family="sans-serif">60</text>
+<text x="513.84" y="92" text-anchor="middle" fill="#656d76" font-size="12" font-family="sans-serif">80</text>
+<text x="614.8" y="92" text-anchor="middle" fill="#656d76" font-size="12" font-family="sans-serif">100 ms</text>
+
+<text x="100" y="139" text-anchor="end" fill="#1f2328" font-size="14" font-weight="500" font-family="sans-serif">无预热</text>
+<text x="100" y="119" text-anchor="end" fill="#656d76" font-size="11" font-family="sans-serif">主线程</text>
+<text x="100" y="155" text-anchor="end" fill="#656d76" font-size="11" font-family="sans-serif">解码</text>
+<rect x="110" y="104" width="124.2" height="30" rx="5" fill="#4f8ff7" stroke="#d0d7de" stroke-width="0.5"/>
+<rect x="234.2" y="104" width="69.1" height="30" fill="#eaeef2" stroke="#d0d7de" stroke-width="0.5" stroke-dasharray="3 2"/>
+<rect x="303.3" y="104" width="189.9" height="30" rx="5" fill="#f0a020" stroke="#d0d7de" stroke-width="0.5"/>
+<text x="172.1" y="119" text-anchor="middle" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">24.6ms</text>
+<text x="268.75" y="119" text-anchor="middle" dominant-baseline="central" fill="#656d76" font-size="11" font-family="sans-serif">空窗 13.7</text>
+<text x="398.25" y="119" text-anchor="middle" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">补齐 37.6ms</text>
+<rect x="303.3" y="140" width="189.9" height="20" rx="4" fill="#f0a020" fill-opacity="0.25" stroke="#f0a020" stroke-width="0.5"/>
+<text x="398.25" y="150" text-anchor="middle" dominant-baseline="central" fill="#9a5b00" font-size="11" font-family="sans-serif">解码 37.6ms（视口出现后才启动）</text>
+<text x="500" y="119" dominant-baseline="central" fill="#656d76" font-size="12" font-family="sans-serif">总 75.9ms</text>
+
+<text x="100" y="227" text-anchor="end" fill="#1f2328" font-size="14" font-weight="500" font-family="sans-serif">首屏预热</text>
+<text x="100" y="207" text-anchor="end" fill="#656d76" font-size="11" font-family="sans-serif">主线程</text>
+<text x="100" y="243" text-anchor="end" fill="#656d76" font-size="11" font-family="sans-serif">解码</text>
+<rect x="110" y="192" width="116.6" height="30" rx="5" fill="#4f8ff7" stroke="#d0d7de" stroke-width="0.5"/>
+<rect x="226.6" y="192" width="66.6" height="30" fill="#eaeef2" stroke="#d0d7de" stroke-width="0.5" stroke-dasharray="3 2"/>
+<rect x="293.2" y="192" width="62.6" height="30" rx="5" fill="#f0a020" stroke="#d0d7de" stroke-width="0.5"/>
+<text x="168.3" y="207" text-anchor="middle" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">23.1ms</text>
+<text x="259.9" y="207" text-anchor="middle" dominant-baseline="central" fill="#656d76" font-size="11" font-family="sans-serif">空窗 13.2</text>
+<text x="324.5" y="207" text-anchor="middle" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">12.4ms</text>
+<rect x="150" y="228" width="205.8" height="20" rx="4" fill="#f0a020" fill-opacity="0.25" stroke="#f0a020" stroke-width="0.5"/>
+<text x="252.9" y="238" text-anchor="middle" dominant-baseline="central" fill="#9a5b00" font-size="11" font-family="sans-serif">401 张：解码与 paint 重叠，gen0 仅剩 12.4ms</text>
+<text x="362" y="207" dominant-baseline="central" fill="#656d76" font-size="12" font-family="sans-serif">总 48.7ms</text>
+
+<rect x="110" y="284" width="12" height="12" rx="2" fill="#4f8ff7"/>
+<text x="128" y="294" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">首帧 paint（含构造）</text>
+<rect x="278" y="284" width="12" height="12" rx="2" fill="#eaeef2" stroke="#d0d7de" stroke-width="0.5"/>
+<text x="296" y="294" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">空窗</text>
+<rect x="352" y="284" width="12" height="12" rx="2" fill="#f0a020"/>
+<text x="370" y="294" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">解码补齐段（实测）</text>
+<rect x="520" y="284" width="12" height="12" rx="2" fill="#f0a020" fill-opacity="0.25" stroke="#f0a020" stroke-width="0.5"/>
+<text x="538" y="294" dominant-baseline="central" fill="#1f2328" font-size="12" font-family="sans-serif">解码任务（示意）</text>
+
+<text x="110" y="322" fill="#656d76" font-size="11" font-family="sans-serif">解码泳道为时序示意：prewarm 的启动时刻未单独埋点；批内仍逐张解码，收益来自起点提前、与主线程 paint 重叠。</text>
+<text x="110" y="338" fill="#656d76" font-size="11" font-family="sans-serif">paint、首屏全显、gen0 补齐为实测；补齐口径 = filled − gen0.started，非解码总耗时。</text>
+</svg>
+
+<div class="stats">
+  <div class="stat"><div class="k">首屏全显</div><div class="v">75.9 → 48.7 ms</div><div class="d">−36%，t=3.25 显著</div></div>
+  <div class="stat"><div class="k">解码补齐段</div><div class="v">37.6 → 12.4 ms</div><div class="d">−67%，t=5.85 显著</div></div>
+  <div class="stat"><div class="k">副作用</div><div class="v">paint / 滚动 / 内存持平</div><div class="d">缓存 287 → 401 张（视口缓冲）</div></div>
+</div>
+<p class="note">空窗未被消除（13.7 → 13.2ms，无显著变化）。多出的 114 张是首屏视口外、前 26 行的预取缓冲。</p>
+</body>
+</html>

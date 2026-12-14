@@ -41,6 +41,9 @@ const WHEEL_LINE: f32 = 100. / 3.;
 const CELL_STEP: f32 = CELL + CELL_GAP;
 /// 网格左右内边距默认值：与剪贴板卡片风格一致（宿主按列表风格同步，无间风格 12）。
 const DEFAULT_CONTENT_PADDING: f32 = 20.;
+/// 首屏预热覆盖的行数：面板视口约 14 行，ListState overdraw 上下各 200px（约 5 行），
+/// 取 26 行盖住首屏及缓冲，让这批图与首帧 paint 并行解码。
+const PREWARM_ROWS: usize = 26;
 
 /// 平滑滚动的每帧状态：滚轮目标增量的剩余量与上帧时间（与剪贴板列表同款）。
 struct Motion {
@@ -696,6 +699,22 @@ impl Render for EmojiView {
         if self.rows_dirty {
             self.rows = self.build_rows(self.columns, cx);
             self.rows_dirty = false;
+            // 首帧构建出行后立刻预热首屏图：wanted 由 list 渲染填充，晚于 sync 一帧，
+            // 不等它就把首屏 glyph 交给 png 后台解码，与首帧 paint 重叠。
+            if !self.png.is_prewarmed() {
+                let first: Vec<SharedString> = self
+                    .rows
+                    .iter()
+                    .take(PREWARM_ROWS)
+                    .filter_map(|row| match row {
+                        Row::Grid { cells, .. } => Some(cells),
+                        Row::Header { .. } => None,
+                    })
+                    .flat_map(|cells| cells.iter())
+                    .filter_map(|cell| self.cell_glyph_and_name(cell).map(|(glyph, _)| glyph))
+                    .collect();
+                self.png.prewarm(&first, cx);
+            }
             // 行号变了，指针下格子的坐标随之失效。
             self.hovered = None;
             let top = self.state.logical_scroll_top();

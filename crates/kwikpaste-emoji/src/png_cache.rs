@@ -13,7 +13,7 @@ use std::{
     time::Instant,
 };
 
-use gpui::{AppContext as _, Context, RenderImage, Task, Window};
+use gpui::{AppContext as _, Context, RenderImage, SharedString, Task, Window};
 
 use crate::view::EmojiView;
 
@@ -55,6 +55,10 @@ pub struct PngCache {
     fills: Vec<ViewportFill>,
     /// 当前代是否已经记过全显，避免收敛后每帧重复记。
     fill_done: bool,
+    /// 首屏是否已预热：wanted 由 list 渲染在 sync 之后填充，首帧 sync 拿不到视口，
+    /// 解码要等下一帧才启动（实测空窗 8~24ms）。首帧构建出行后主动登记首屏格子并
+    /// 当场解码，让解码与首帧 paint 重叠；此标志确保只预热一次。
+    prewarmed: bool,
 }
 
 impl PngCache {
@@ -77,6 +81,7 @@ impl PngCache {
             tasks: Vec::new(),
             fills: Vec::new(),
             fill_done: false,
+            prewarmed: false,
         }
     }
 
@@ -152,6 +157,72 @@ impl PngCache {
             self.placeholder.set(self.placeholder.get() + 1);
         }
         found
+    }
+
+    /// 是否已经做过首屏预热。
+    pub fn is_prewarmed(&self) -> bool {
+        self.prewarmed
+    }
+
+    /// 首帧预热：把首屏 glyph 的解码提前到首帧 paint 期间，与渲染重叠。
+    /// wanted 由 list 渲染在 sync 之后才填充，首帧 sync 拿不到视口，解码要等下一帧
+    /// 才启动（实测空窗 8~24ms）；预热先把这批图解好，下一帧 sync 建立视口时即命中。
+    /// 不碰 visible 与 fills：gen0 仍由下一帧 sync 用真实 wanted 建立，计时口径与基线
+    /// 一致可比。只跑一次，复用 pending 去重避免下一帧重复解码。
+    pub fn prewarm(&mut self, glyphs: &[SharedString], cx: &mut Context<EmojiView>) {
+        if self.prewarmed || glyphs.is_empty() {
+            return;
+        }
+        self.prewarmed = true;
+
+        let keys: Vec<String> = glyphs.iter().map(|g| file_key(g)).collect();
+        for key in &keys {
+            self.pending.insert(key.clone());
+        }
+
+        let load = cx.background_spawn(async move {
+            keys.into_iter()
+                .map(|key| {
+                    let decoded = png_bytes(&key)
+                        .and_then(|bytes| image::load_from_memory(bytes).ok())
+                        .map(|image| {
+                            let mut rgba = image.into_rgba8();
+                            for pixel in rgba.pixels_mut() {
+                                pixel.0.swap(0, 2);
+                            }
+                            Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]))
+                        });
+                    (key, decoded)
+                })
+                .collect::<Vec<_>>()
+        });
+
+        let done = Rc::new(Cell::new(false));
+        let done_flag = done.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let results = load.await;
+            let _ = this.update(cx, |view, cx| {
+                let png = &mut view.png;
+                for (key, decoded) in results {
+                    png.pending.remove(&key);
+                    match decoded {
+                        Some(image) => {
+                            // 首屏预热图无条件收下：回调可能早于下一帧 sync，那时 visible 仍空，
+                            // 按 visible 守卫会丢弃全部预热成果；超出真实视口的由 sync 随后 evict。
+                            png.images.insert(key, image);
+                        }
+                        None => {
+                            png.failed.insert(key);
+                        }
+                    }
+                }
+                // 若下一帧 sync 已建立 gen0，这里补终点；若尚未发生，visible 空会跳过。
+                png.finish_fill(Instant::now());
+                cx.notify();
+            });
+            done_flag.set(true);
+        });
+        self.tasks.push((done, task));
     }
 
     /// 每次 render 开头调用：视口变化时严格淘汰视口外的图，再发起视口缺图的后台解码。
@@ -301,6 +372,12 @@ mod tests {
         assert_eq!(file_key("\u{1f600}"), "1f600");
         assert_eq!(file_key("\u{2764}\u{fe0f}"), "2764");
         assert_eq!(file_key("\u{1f1e6}\u{1f1e8}"), "1f1e6_1f1e8");
+    }
+
+    /// 预热标志初始为 false；`prewarm` 需要真实 Context 驱动，这里只锁定初始态语义。
+    #[test]
+    fn prewarm_starts_disabled() {
+        assert!(!PngCache::embedded().is_prewarmed());
     }
 
     /// 视口调度：miss 登记进视口但不产生图；`sync` 视口不变时不再重复发起解码。
