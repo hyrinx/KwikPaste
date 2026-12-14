@@ -278,27 +278,39 @@ impl PngCache {
             self.pending.insert(key.clone());
         }
 
-        let load = cx.background_spawn(async move {
-            keys.into_iter()
-                .map(|key| {
-                    let decoded = png_bytes(&key)
-                        .and_then(|bytes| image::load_from_memory(bytes).ok())
-                        .map(|image| {
-                            let mut rgba = image.into_rgba8();
-                            for pixel in rgba.pixels_mut() {
-                                pixel.0.swap(0, 2);
-                            }
-                            Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]))
-                        });
-                    (key, decoded)
-                })
-                .collect::<Vec<_>>()
-        });
+        // 按 CPU 核数切分，每份一个后台 task：一个 future 里的同步像素循环只在单线程
+        // poll，首屏这批一次几十上百张，串行解就是补齐段的全部开销。上限 8 并留一核给
+        // 首帧 paint——预热与绘制重叠，把核全占了反而会拖慢首帧。
+        let cores = cx
+            .background_executor()
+            .num_cpus()
+            .saturating_sub(1)
+            .clamp(1, 8)
+            .min(keys.len());
+        let chunk_size = keys.len().div_ceil(cores);
+        log::info!(
+            "emoji png: prewarm {} glyphs -> {} unique keys, {} cores",
+            glyphs.len(),
+            keys.len(),
+            cores
+        );
+        let loads: Vec<_> = keys
+            .chunks(chunk_size)
+            .map(|chunk| {
+                let chunk = chunk.to_vec();
+                cx.background_spawn(
+                    async move { chunk.into_iter().map(decode_key).collect::<Vec<_>>() },
+                )
+            })
+            .collect();
 
         let done = Rc::new(Cell::new(false));
         let done_flag = done.clone();
         let task = cx.spawn(async move |this, cx| {
-            let results = load.await;
+            let mut results = Vec::new();
+            for load in loads {
+                results.extend(load.await);
+            }
             let _ = this.update(cx, |view, cx| {
                 let png = &mut view.png;
                 for (key, decoded) in results {
@@ -373,23 +385,10 @@ impl PngCache {
             self.pending.insert(key.clone());
         }
 
-        let load = cx.background_spawn(async move {
-            missing
-                .into_iter()
-                .map(|key| {
-                    let decoded = png_bytes(&key)
-                        .and_then(|bytes| image::load_from_memory(bytes).ok())
-                        .map(|image| {
-                            let mut rgba = image.into_rgba8();
-                            for pixel in rgba.pixels_mut() {
-                                pixel.0.swap(0, 2);
-                            }
-                            Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]))
-                        });
-                    (key, decoded)
-                })
-                .collect::<Vec<_>>()
-        });
+        let load =
+            cx.background_spawn(
+                async move { missing.into_iter().map(decode_key).collect::<Vec<_>>() },
+            );
 
         let done = Rc::new(Cell::new(false));
         let done_flag = done.clone();
@@ -438,6 +437,20 @@ impl PngCache {
             }
         });
     }
+}
+
+/// 解码一张 PNG：取字节 → 解码 → RGBA 转 BGRA（GPUI 的图集格式）。
+fn decode_key(key: String) -> (String, Option<Arc<RenderImage>>) {
+    let decoded = png_bytes(&key)
+        .and_then(|bytes| image::load_from_memory(bytes).ok())
+        .map(|image| {
+            let mut rgba = image.into_rgba8();
+            for pixel in rgba.pixels_mut() {
+                pixel.0.swap(0, 2);
+            }
+            Arc::new(RenderImage::new(vec![image::Frame::new(rgba)]))
+        });
+    (key, decoded)
 }
 
 /// 单块内按索引取一张 PNG 的原始字节。
