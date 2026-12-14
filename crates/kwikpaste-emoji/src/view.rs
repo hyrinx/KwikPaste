@@ -244,6 +244,12 @@ impl EmojiView {
         self.png.stats()
     }
 
+    /// 自测：历代视口从出现到图片全显的计时记录。
+    #[doc(hidden)]
+    pub fn png_fills(&self) -> &[crate::png_cache::ViewportFill] {
+        self.png.fills()
+    }
+
     /// 自测：滚动全程拿不到图的格子总数（诊断）。
     #[doc(hidden)]
     pub fn png_placeholders(&self) -> u64 {

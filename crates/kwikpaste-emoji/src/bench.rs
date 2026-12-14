@@ -268,7 +268,9 @@ pub fn start(cx: &mut App) {
             .timer(Duration::from_millis(600))
             .await;
 
-        let (rows, counted, construct_us, first_frame_us) = window
+        // created_at 把首屏（gen0）的终点换算成「窗口出现→全显」；完整的视口计时在
+        // 滚动与页签定位结束后统一取快照（见下方 png stats 读取处）。
+        let (rows, counted, construct_us, first_frame_us, created_at) = window
             .update(cx, |_, _, cx| {
                 let bench = view.read(cx);
                 let (rows, counted) = bench.emoji.read(cx).bench_counts();
@@ -278,9 +280,10 @@ pub fn start(cx: &mut App) {
                     counted,
                     timing.as_ref().map_or(0., |t| t.construct_us),
                     timing.as_ref().map_or(0., |t| t.first_frame_us),
+                    timing.as_ref().ok().and_then(|t| t.created_at),
                 )
             })
-            .unwrap_or((0, 0, 0., 0.));
+            .unwrap_or((0, 0, 0., 0., None));
         let mut down = Phase::default().with_step(46.);
         let mut up = Phase::default().with_step(-46.);
 
@@ -389,6 +392,13 @@ pub fn start(cx: &mut App) {
             );
         }
 
+        // 视口全显计时快照：此刻滚动与页签定位都已结束，历代视口均已收敛。
+        let fills = window
+            .update(cx, |_, _, cx| {
+                view.read(cx).emoji.read(cx).png_fills().to_vec()
+            })
+            .unwrap_or_default();
+
         // KP_BENCH_KEEP 只做人工核对渲染，不当性能结论；此时跳过门禁退出，窗口留在屏幕上。
         let keep_open = std::env::var_os("KP_BENCH_KEEP").is_some();
         report(
@@ -402,6 +412,8 @@ pub fn start(cx: &mut App) {
             down_placeholders,
             up_placeholders,
             uncovered,
+            created_at,
+            &fills,
             keep_open,
         );
         if keep_open {
@@ -427,6 +439,8 @@ fn report(
     down_placeholders: u64,
     up_placeholders: u64,
     uncovered: usize,
+    created_at: Option<Instant>,
+    fills: &[crate::png_cache::ViewportFill],
     keep_open: bool,
 ) {
     let (down_mean, down_p95) = down.mean_p95();
@@ -471,6 +485,50 @@ fn report(
     );
     for (id, anchor, top, y) in anchors {
         log::info!("emoji bench: anchor {id:?} target={anchor} top={top} y={y:.1}");
+    }
+
+    // 视口全显计时：首屏单列（窗口出现→gen0 图片全显），随后逐代明细与汇总。
+    // 填充耗时 = filled - started（视口出现到图片补齐）；首屏总时长 = filled - created_at。
+    if let (Some(created), Some(first)) = (created_at, fills.first().and_then(|fill| fill.filled)) {
+        log::info!(
+            "emoji bench FILL first-screen: {:.3}ms from window (cells={}, cached={})",
+            first.duration_since(created).as_secs_f64() * 1000.,
+            fills.first().map_or(0, |fill| fill.cells),
+            fills.first().map_or(0, |fill| fill.cached)
+        );
+    }
+    let mut filled_ms: Vec<f64> = Vec::new();
+    for fill in fills {
+        let Some(done) = fill.filled else {
+            log::info!(
+                "emoji bench FILL gen={} never-filled (cells={}, cached={})",
+                fill.generation,
+                fill.cells,
+                fill.cached
+            );
+            continue;
+        };
+        let ms = done.duration_since(fill.started).as_secs_f64() * 1000.;
+        filled_ms.push(ms);
+        log::info!(
+            "emoji bench FILL gen={}: {:.3}ms (cells={}, cached={})",
+            fill.generation,
+            ms,
+            fill.cells,
+            fill.cached
+        );
+    }
+    if !filled_ms.is_empty() {
+        let mean = filled_ms.iter().sum::<f64>() / filled_ms.len() as f64;
+        let min = filled_ms.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = filled_ms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        log::info!(
+            "emoji bench FILL summary: {} viewports filled, min={:.3}ms mean={:.3}ms max={:.3}ms",
+            filled_ms.len(),
+            min,
+            mean,
+            max
+        );
     }
 
     let gate = |name: &str, ok: bool| {

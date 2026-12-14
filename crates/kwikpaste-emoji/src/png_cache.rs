@@ -10,6 +10,7 @@ use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
     sync::Arc,
+    time::Instant,
 };
 
 use gpui::{AppContext as _, Context, RenderImage, Task, Window};
@@ -19,6 +20,21 @@ use crate::view::EmojiView;
 /// 编译期生成的 PNG 单块与索引（`build.rs::build_emoji_png`）。
 const BLOB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/emoji-png.blob"));
 include!(concat!(env!("OUT_DIR"), "/emoji-png-index.rs"));
+
+/// 一次视口从出现到其中图片全部就绪的记录（自测用，见 [`bench`](crate::bench)）。
+#[derive(Clone, Copy, Debug)]
+pub struct ViewportFill {
+    /// 视口代次：首次出现为 0，之后每次视口集合变化自增。
+    pub generation: usize,
+    /// 视口首次登记的时刻。
+    pub started: Instant,
+    /// 视口内图片全部就绪的时刻；同一代只记第一次。
+    pub filled: Option<Instant>,
+    /// 全显瞬间视口内的格子数。
+    pub cells: usize,
+    /// 全显瞬间缓存的已解码图片数。
+    pub cached: usize,
+}
 
 pub struct PngCache {
     images: HashMap<String, Arc<RenderImage>>,
@@ -35,6 +51,10 @@ pub struct PngCache {
     /// 在途解码任务：每帧视口缺的图都立即发起（并发队列），完成时置位再被回收。
     /// 单任务串行会让快速滚动期间的新 miss 排不上队，停手才补图——「不及时出现」的根源。
     tasks: Vec<(Rc<Cell<bool>>, Task<()>)>,
+    /// 视口全显计时记录（自测用）：每次视口变化开一代，图片补齐时记 filled。
+    fills: Vec<ViewportFill>,
+    /// 当前代是否已经记过全显，避免收敛后每帧重复记。
+    fill_done: bool,
 }
 
 impl PngCache {
@@ -55,6 +75,8 @@ impl PngCache {
             miss: Cell::new(0),
             placeholder: Cell::new(0),
             tasks: Vec::new(),
+            fills: Vec::new(),
+            fill_done: false,
         }
     }
 
@@ -81,6 +103,41 @@ impl PngCache {
             .iter()
             .filter(|key| !self.images.contains_key(*key) && !self.failed.contains(*key))
             .count()
+    }
+
+    /// 自测：历代视口的全显计时记录。
+    #[doc(hidden)]
+    pub fn fills(&self) -> &[ViewportFill] {
+        &self.fills
+    }
+
+    /// 视口集合变化时开一代新计时：起点为当前时刻，尚未全显。
+    fn begin_fill(&mut self, now: Instant) {
+        let generation = self.fills.len();
+        self.fills.push(ViewportFill {
+            generation,
+            started: now,
+            filled: None,
+            cells: self.visible.len(),
+            cached: self.images.len(),
+        });
+        self.fill_done = false;
+    }
+
+    /// 本代视口图片补齐时记下终点；已记过或本代无格子则跳过。
+    fn finish_fill(&mut self, now: Instant) {
+        if self.fill_done || self.visible.is_empty() {
+            return;
+        }
+        if self.viewport_uncovered() != 0 {
+            return;
+        }
+        if let Some(fill) = self.fills.last_mut() {
+            fill.filled = Some(now);
+            fill.cells = self.visible.len();
+            fill.cached = self.images.len();
+            self.fill_done = true;
+        }
     }
 
     /// 返回已解码的图片，同时登记「当前视口」；没有就等下一批后台解码。
@@ -121,6 +178,8 @@ impl PngCache {
                 });
             }
             self.visible = wanted;
+            // 视口集合变了：开一代新计时（含首次进入表情页的第一帧视口）。
+            self.begin_fill(Instant::now());
         }
 
         // 回收已完成的任务句柄；并发不设上限——pending 去重保证同一张图只解一次，
@@ -137,6 +196,8 @@ impl PngCache {
             .cloned()
             .collect();
         if missing.is_empty() {
+            // 视口全命中（如回滚到已解码区域）：这一代在开计时当下即全显。
+            self.finish_fill(Instant::now());
             return;
         }
         for key in &missing {
@@ -181,6 +242,8 @@ impl PngCache {
                         }
                     }
                 }
+                // 一批图落地后视口可能已全显：记下这一代的终点。
+                png.finish_fill(Instant::now());
                 cx.notify();
             });
             done_flag.set(true);
@@ -254,5 +317,49 @@ mod tests {
         assert_eq!(miss, 1);
         assert_eq!(cache.placeholders(), 1);
         assert_eq!(cache.viewport_uncovered(), 0);
+    }
+
+    /// 计时状态机：开代后未补齐不记终点，补齐后只记一次，视口变化另开一代。
+    #[test]
+    fn viewport_fill_records_once_per_generation() {
+        use std::time::Instant;
+
+        let mut cache = PngCache::embedded();
+        let t0 = Instant::now();
+
+        // 第一代：开计时，仍缺图，不记终点。
+        cache.begin_fill(t0);
+        assert_eq!(cache.fills().len(), 1);
+        cache.finish_fill(t0);
+        let first = cache.fills().first();
+        assert!(first.is_some_and(|fill| fill.filled.is_none()));
+
+        // 手动补一张图后补齐：记终点，重复调用不再改。
+        cache.images.insert(
+            "k".into(),
+            std::sync::Arc::new(gpui::RenderImage::new(vec![])),
+        );
+        // visible 为空时 finish 应跳过；先登记一个 visible key。
+        cache.visible.insert("k".into());
+        let t1 = t0 + std::time::Duration::from_millis(20);
+        cache.finish_fill(t1);
+        let first = cache.fills().first();
+        assert!(first.is_some_and(|fill| {
+            fill.filled == Some(t1) && fill.cells == 1 && fill.cached == 1
+        }));
+        cache.finish_fill(t1 + std::time::Duration::from_millis(10));
+        assert!(
+            cache
+                .fills()
+                .first()
+                .is_some_and(|fill| fill.filled == Some(t1))
+        );
+
+        // 视口变化：开第二代，尚未补齐。
+        let t3 = t1 + std::time::Duration::from_millis(100);
+        cache.begin_fill(t3);
+        assert_eq!(cache.fills().len(), 2);
+        let second = cache.fills().get(1);
+        assert!(second.is_some_and(|fill| { fill.generation == 1 && fill.filled.is_none() }));
     }
 }
