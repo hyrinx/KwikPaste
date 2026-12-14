@@ -1,10 +1,13 @@
 //! 剪贴板面板共用的图标按钮、快捷键角标与分隔线。
 
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
-    Radians, Rems, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, svg,
+    Animation, AnimationExt as _, AnyElement, App, Div, ElementId, InteractiveElement as _,
+    IntoElement, ParentElement as _, Radians, Rems, Role, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, svg,
 };
+use gpui_base::animation::cubic_bezier;
 
 use crate::{Icon, IconName, KeyHint, TooltipExt as _, theme};
 
@@ -44,6 +47,8 @@ pub enum Look {
     Selected,
     /// 分组栏选中项：中性填充底。
     Chip,
+    /// [`tab_strip`] 里被选中的页签：底色由滑动的指示块画，按钮自己只把图标加深。
+    TabActive,
 }
 
 /// 图标按钮：`hint` 是按住修饰键时显示的角标（`None` 时不显示）。调用方挂点击。
@@ -69,6 +74,7 @@ pub fn icon_button(
             Some(button.chip_background),
             button.chip_hover,
         ),
+        Look::TabActive => (button.chip_foreground, None, button.chip_hover),
     };
     let hinted = hint.is_some();
     let keyshortcuts = hint.clone();
@@ -118,4 +124,89 @@ pub fn separator(cx: &App) -> Div {
         .h(theme::space(4.))
         .w(gpui::px(1.))
         .bg(theme::semantic(cx).border.divider)
+}
+
+/// 页签边长（rem）：与 [`icon_button`] 的 `size(space(6.))` 一致，选中块才能正对页签。
+const TAB_SIDE: f32 = 1.5;
+
+/// 一排页签的选中态落位：切换时选中块从上一个页签滑到新页签。
+///
+/// 调用方每个渲染前把当前选中项交给 [`Self::set_selected`]，切换一次记一次新的滑动。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TabSlide {
+    /// 滑动起点页签（上一次的选中项）。
+    from: usize,
+    /// 当前选中页签。
+    to: usize,
+    /// 重播代号：每次切换递增，动画元素按它重新起跑。
+    generation: u64,
+}
+
+impl TabSlide {
+    pub fn new(selected: usize) -> Self {
+        Self {
+            from: selected,
+            to: selected,
+            generation: 0,
+        }
+    }
+
+    /// 跟随选中项；真的换了页签才记一次滑动，重复赋值不会重播动画。
+    pub fn set_selected(&mut self, selected: usize) {
+        if self.to == selected {
+            return;
+        }
+        self.from = self.to;
+        self.to = selected;
+        self.generation = self.generation.wrapping_add(1);
+    }
+}
+
+/// 页签行：一排等宽图标按钮，选中块在页签之间滑动。
+///
+/// 页签是等宽等距的，落位直接由序号算出，不需要测量布局；行内不换行，放不下时由调用方裁剪。
+/// 动效时长由调用方按全局档位给出，传 [`Duration::ZERO`] 时直接落位、不起动画。
+pub fn tab_strip(
+    id: &'static str,
+    tabs: Vec<AnyElement>,
+    slide: TabSlide,
+    gap: Rems,
+    duration: Duration,
+    cx: &App,
+) -> AnyElement {
+    let button = &theme::components(cx).icon_button;
+    let step = TAB_SIDE + gap.0;
+    let from = Rems(slide.from as f32 * step);
+    let to = Rems(slide.to as f32 * step);
+
+    let indicator = div()
+        .absolute()
+        .top_0()
+        .flex_none()
+        .size(theme::space(6.))
+        .rounded(theme::space(1.75))
+        .bg(button.chip_background);
+
+    let indicator = if duration.is_zero() {
+        indicator.left(to).into_any_element()
+    } else {
+        indicator
+            .with_animation(
+                ElementId::NamedInteger(id.into(), slide.generation),
+                Animation::new(duration).with_easing(cubic_bezier(0.33, 1., 0.68, 1.)),
+                move |indicator, delta| indicator.left(Rems(from.0 + (to.0 - from.0) * delta)),
+            )
+            .into_any_element()
+    };
+
+    div()
+        .relative()
+        .flex()
+        .flex_none()
+        .flex_row()
+        .items_center()
+        .gap(gap)
+        .child(indicator)
+        .children(tabs)
+        .into_any_element()
 }

@@ -259,8 +259,11 @@ impl ClipboardPanel {
         if (settings.clipboard.display.layout == ListLayout::Split) != self.side.is_some() {
             cx.notify();
         }
+        let speed = settings.clipboard.window.smooth_scroll;
+        // 表情页签的切换动效与列表平滑滚动是同一个档位。
+        self.groups
+            .update(cx, |bar, cx| bar.set_smooth_scroll(speed, cx));
         if let Some(view) = &self.emoji {
-            let speed = settings.clipboard.window.smooth_scroll;
             let auto_paste = settings.clipboard.content.auto_paste;
             view.update(cx, |view, cx| {
                 view.set_smooth_scroll(speed, cx);
@@ -642,6 +645,19 @@ impl ClipboardPanel {
             return;
         }
         self.set_page(PanelPage::Emoji, window, cx);
+    }
+
+    /// 自测与截图：直接进入表情页面并选中一个分类（`KP_PANEL_DEMO=emoji-*` 用）。
+    #[doc(hidden)]
+    pub(crate) fn demo_emoji(
+        &mut self,
+        category: EmojiCategoryId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_emoji(window, cx);
+        self.select_emoji_tab(category, cx);
+        cx.notify();
     }
 
     /// 切换页面：分组栏按钮态、焦点与渲染跟随。表情视图首次进入时创建。

@@ -19,6 +19,7 @@ use gpui::{
     Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     PlatformInput, point, px,
 };
+use kwikpaste_emoji::EmojiCategoryId;
 use kwikpaste_ui::{MenuEntry, close_dialog, has_dialog, menu_open};
 
 use super::{
@@ -2370,6 +2371,17 @@ impl Driver {
             "group" => {
                 self.key(cx, "tab");
                 self.key(cx, "right");
+            }
+            // 表情页：分类页签的选中态与滑动落位（截图与外观核对用）。
+            "emoji" => {
+                let category = EmojiCategoryId::SmileysEmotion;
+                let panel = self.panel.clone();
+                self.window
+                    .update(cx, |_, window, cx| {
+                        panel.update(cx, |panel, cx| panel.demo_emoji(category, window, cx));
+                    })
+                    .ok();
+                self.pause(cx, 120).await;
             }
             "group-empty" => {
                 self.key(cx, "tab");

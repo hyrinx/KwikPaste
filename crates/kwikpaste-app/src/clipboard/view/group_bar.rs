@@ -13,11 +13,11 @@ use gpui::{
     Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _,
 };
-use kwikpaste_core::settings::GroupBarEntry;
+use kwikpaste_core::settings::{GroupBarEntry, SmoothScroll};
 use kwikpaste_emoji::EmojiCategoryId;
 use kwikpaste_ui::{
-    Glyph, IconButtonLook as Look, IconName, MenuEntry, MenuItem, MenuTrigger, context_menu,
-    group_icon_path, icon_button, separator, theme::space,
+    Glyph, IconButtonLook as Look, IconName, MenuEntry, MenuItem, MenuTrigger, TabSlide,
+    context_menu, group_icon_path, icon_button, separator, tab_strip, theme::space,
 };
 
 use crate::{
@@ -78,6 +78,10 @@ pub struct GroupBar {
     /// `None` 为剪贴板模式。版本号变化意味着页签集合变化（隐藏 / 恢复了分类）。
     /// 表情大分类选中时是当前分类页签；`None` 表示不在表情页面。
     emoji: Option<EmojiCategoryId>,
+    /// 表情页签选中块的落位（切换时从旧页签滑到新页签）。
+    tabs_slide: TabSlide,
+    /// 页签切换动效的档位：跟随剪贴板窗口的平滑滚动设置。
+    smooth_scroll: SmoothScroll,
     hints: bool,
 }
 
@@ -117,6 +121,8 @@ impl GroupBar {
             category: None,
             group_id: None,
             emoji: None,
+            tabs_slide: TabSlide::new(0),
+            smooth_scroll: SmoothScroll::default(),
             hints: false,
         }
     }
@@ -169,6 +175,14 @@ impl GroupBar {
     pub fn set_hints(&mut self, hints: bool, cx: &mut Context<Self>) {
         if self.hints != hints {
             self.hints = hints;
+            cx.notify();
+        }
+    }
+
+    /// 页签切换动效跟随全局平滑滚动档位（剪贴板窗口设置）。
+    pub fn set_smooth_scroll(&mut self, speed: SmoothScroll, cx: &mut Context<Self>) {
+        if self.smooth_scroll != speed {
+            self.smooth_scroll = speed;
             cx.notify();
         }
     }
@@ -233,7 +247,12 @@ impl GroupBar {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let selected = self.emoji == Some(category);
-        let look = if selected { Look::Chip } else { Look::Text };
+        // 选中态的底色由页签行里的滑动指示块画，按钮自己只加深图标。
+        let look = if selected {
+            Look::TabActive
+        } else {
+            Look::Text
+        };
 
         icon_button(
             cx,
@@ -478,8 +497,14 @@ impl Render for GroupBar {
             // 表情大分类：小分类区 = 表情细分页签，与「新增」不适用。
             if self.emoji.is_some() {
                 leading.push(separator(cx).into_any_element());
-                for (position, tab) in kwikpaste_emoji::tabs(cx).into_iter().enumerate() {
-                    leading.push(self.emoji_tab_button(
+                let tabs = kwikpaste_emoji::tabs(cx);
+                let selected = tabs
+                    .iter()
+                    .position(|tab| self.emoji == Some(tab.category))
+                    .unwrap_or(0);
+                let mut buttons = Vec::with_capacity(tabs.len());
+                for (position, tab) in tabs.into_iter().enumerate() {
+                    buttons.push(self.emoji_tab_button(
                         position,
                         tab.icon,
                         tab.category,
@@ -487,6 +512,15 @@ impl Render for GroupBar {
                         cx,
                     ));
                 }
+                self.tabs_slide.set_selected(selected);
+                leading.push(tab_strip(
+                    "group-emoji-tabs",
+                    buttons,
+                    self.tabs_slide,
+                    space(GAP / 4.),
+                    kwikpaste_emoji::tab_slide_duration(self.smooth_scroll),
+                    cx,
+                ));
                 return bar.children(leading).child(drag_area);
             }
 

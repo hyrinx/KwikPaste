@@ -16,7 +16,8 @@ use gpui::{
 use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry,
-    MenuItem, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
+    MenuItem, TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
+    tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -186,6 +187,8 @@ pub struct EmojiView {
     rows_preserve_scroll: bool,
     /// 下次渲染后要定位到的区块（页签锚点）。
     pending: Option<EmojiCategoryId>,
+    /// `Rail` 页签选中块的落位与本次滑动（切换时从旧页签滑到新页签）。
+    tabs_slide: TabSlide,
     /// 预烘焙 PNG 图集：格子只画图片，不再走系统字体字形。
     pub(crate) png: crate::png_cache::PngCache,
 }
@@ -415,6 +418,7 @@ impl EmojiView {
             rows_dirty: true,
             rows_preserve_scroll: false,
             pending: None,
+            tabs_slide: TabSlide::new(0),
             png: crate::png_cache::PngCache::embedded(),
         }
     }
@@ -746,7 +750,12 @@ impl EmojiView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let selected = self.category == category;
-        let look = if selected { Look::Chip } else { Look::Text };
+        // 选中态的底色由页签行里的滑动指示块画，按钮自己只加深图标，切换时才不会闪一下。
+        let look = if selected {
+            Look::TabActive
+        } else {
+            Look::Text
+        };
 
         icon_button(cx, id, Glyph::Icon(icon), label, None, look)
             .on_click(cx.listener(move |view, _, _, cx| {
@@ -760,22 +769,17 @@ impl EmojiView {
             .into_any_element()
     }
 
-    /// `Rail` 形态的分类页签：横排一行放不下时自动换行。
-    fn render_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// `Rail` 形态的分类页签：单行排列，选中块在页签之间滑动。
+    fn render_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let texts = texts::texts(cx);
-        let mut tabs = div()
-            .flex()
-            .flex_none()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap(space(0.5))
-            .px(space(3.))
-            .pt(space(2.));
-
+        let mut buttons = Vec::with_capacity(EMOJI_CATEGORIES.len());
+        let mut selected = 0;
         for (position, definition) in EMOJI_CATEGORIES.iter().enumerate() {
+            if definition.id == self.category {
+                selected = position;
+            }
             let id = SharedString::from(format!("emoji-tab-{position}"));
-            tabs = tabs.child(self.category_button(
+            buttons.push(self.category_button(
                 id,
                 definition.icon,
                 definition.id,
@@ -784,7 +788,23 @@ impl EmojiView {
             ));
         }
 
-        tabs.into_any_element()
+        self.tabs_slide.set_selected(selected);
+        div()
+            .flex()
+            .flex_none()
+            .flex_row()
+            .items_center()
+            .px(space(3.))
+            .pt(space(2.))
+            .child(tab_strip(
+                "emoji-tab-strip",
+                buttons,
+                self.tabs_slide,
+                space(0.5),
+                crate::tab_slide_duration(self.smooth_scroll),
+                cx,
+            ))
+            .into_any_element()
     }
 }
 
