@@ -210,8 +210,8 @@ impl Phase {
 
 /// 启动表情页跑分：独立自测窗口 + 真实视图，异步逐帧驱动。
 pub fn start(cx: &mut App) {
-    // 启动扫描已在 main 里预热；跑分路径没有面板，这里显式等待就绪。
-    crate::support::wait_warm();
+    // 启动数据解析已在 main 里预热；跑分路径没有面板，这里显式确保就绪。
+    crate::data::data();
 
     let root = std::env::temp_dir().join("kwikpaste-emoji-bench");
     let options = WindowOptions {

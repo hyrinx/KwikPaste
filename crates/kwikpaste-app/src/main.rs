@@ -82,8 +82,8 @@ fn main() -> anyhow::Result<()> {
         kwikpaste_ui::init(cx);
         i18n::init(cx);
         clipboard::init(cx);
-        // 字形支持检测约 100ms：启动时后台预热，进入表情页只读结果，首帧不阻塞。
-        kwikpaste_emoji::support::warm(cx);
+        // 表情数据解析在后台预热，进入表情页时首帧不必等解压。
+        kwikpaste_emoji::warm();
 
         // 组件展示窗是自测模式：不建面板、托盘和热键，关掉窗口就退出。
         if gallery::open_if_requested(cx) {

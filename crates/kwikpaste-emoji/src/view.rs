@@ -22,7 +22,7 @@ use kwikpaste_ui::{
 
 use crate::{
     data::{EMOJI_CATEGORIES, EmojiCategoryId, data},
-    favorites, folded, recent, support,
+    favorites, folded, recent,
     texts::{self, EmojiTexts},
 };
 
@@ -165,11 +165,6 @@ pub struct EmojiView {
     favorites: Vec<String>,
     /// 被收起（折叠）的分类：整体列表里这些区块只留标题行。
     folded: HashSet<EmojiCategoryId>,
-    /// 系统 emoji 字体画不出来的字形：内置、最近、常用、搜索结果一律不展示（见 [`crate::support`]）。
-    /// 启动时后台扫描，就绪后按版本号刷新，构造视图时只读快照。
-    unsupported: HashSet<SharedString>,
-    /// 扫描结果版本号：变化时重建行以应用新的过滤集合。
-    unsupported_generation: u64,
     /// 平滑滚动：滚轮拦截与每帧衰减由 [`Self::run_motion`] 驱动，档位跟宿主设置。
     smooth_scroll: SmoothScroll,
     /// 点击格子的动作：与剪贴板条目的「单击 / 双击粘贴或复制」是同一份设置。
@@ -306,8 +301,6 @@ impl EmojiView {
             recent,
             favorites,
             folded,
-            unsupported: support::unsupported(),
-            unsupported_generation: support::generation(),
             smooth_scroll: SmoothScroll::Standard,
             auto_paste: AutoPaste::default(),
             motion: Motion::default(),
@@ -477,16 +470,10 @@ impl EmojiView {
             .collect()
     }
 
-    /// [`Self::builtin_indices`] 里可见的下标（滤掉系统字体画不出来的），交 [`Row::Grid`] 渲染。
+    /// [`Self::builtin_indices`] 里可见的下标，交 [`Row::Grid`] 渲染。
     fn builtin_cells(&self, category: EmojiCategoryId, cx: &App) -> Vec<Cell> {
         self.builtin_indices(category, cx)
             .into_iter()
-            .filter(|index| {
-                data()
-                    .items
-                    .get(*index)
-                    .is_some_and(|item| !self.unsupported.contains(&item.glyph))
-            })
             .map(Cell::Builtin)
             .collect()
     }
@@ -564,9 +551,7 @@ impl EmojiView {
                 .items
                 .iter()
                 .enumerate()
-                .filter(|(_, item)| {
-                    !self.unsupported.contains(&item.glyph) && item.search_text.contains(&query)
-                })
+                .filter(|(_, item)| item.search_text.contains(&query))
                 .map(|(index, _)| Cell::Builtin(index))
                 .collect();
             for chunk in cells.chunks(columns) {
@@ -581,20 +566,10 @@ impl EmojiView {
         // 整体列表：每个分类一个区块，标题行作为锚点；顺序固定为数据里的分类顺序。
         for definition in EMOJI_CATEGORIES {
             let cells: Vec<Cell> = match definition.id {
-                EmojiCategoryId::Recent => self
-                    .recent
-                    .iter()
-                    .filter(|glyph| !self.unsupported.contains(glyph.as_str()))
-                    .cloned()
-                    .map(Cell::Recent)
-                    .collect(),
-                EmojiCategoryId::Favorite => self
-                    .favorites
-                    .iter()
-                    .filter(|glyph| !self.unsupported.contains(glyph.as_str()))
-                    .cloned()
-                    .map(Cell::Favorite)
-                    .collect(),
+                EmojiCategoryId::Recent => self.recent.iter().cloned().map(Cell::Recent).collect(),
+                EmojiCategoryId::Favorite => {
+                    self.favorites.iter().cloned().map(Cell::Favorite).collect()
+                }
                 category => self.builtin_cells(category, _cx),
             };
             push_section(
@@ -717,14 +692,6 @@ impl Render for EmojiView {
         self.run_motion(window, cx);
         self.png.sync(window, cx);
         let tokens = theme::semantic(cx);
-        // 启动后台扫描完成后刷新过滤集合；首次进入表情页时通常已就绪。
-        let generation = support::generation();
-        if generation != self.unsupported_generation {
-            self.unsupported = support::unsupported();
-            self.unsupported_generation = generation;
-            self.rows_dirty = true;
-            self.rows_preserve_scroll = true;
-        }
         // 行缓存：只在数据变化后全量重排，滚动与悬停不触发重建。
         if self.rows_dirty {
             self.rows = self.build_rows(self.columns, cx);

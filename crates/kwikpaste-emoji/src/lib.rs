@@ -11,10 +11,14 @@ pub mod favorites;
 pub mod folded;
 pub mod png_cache;
 pub mod recent;
-pub mod support;
 pub mod texts;
 pub mod view;
 
 pub use data::{EmojiCategoryId, EmojiTab, tabs};
 pub use texts::{EmojiLanguage, EmojiTexts, set_texts, texts};
 pub use view::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView};
+
+/// 启动时后台预热数据解析，进入表情页时首帧不必等解压。重复调用安全。
+pub fn warm() {
+    std::thread::spawn(crate::data::data);
+}
