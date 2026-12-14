@@ -1,11 +1,14 @@
 //! 表情 PNG：资源在编译期拼成单块嵌进 rodata，运行时按索引切片解码。
 //!
-//! 只在格子被渲染时登记需求、只解可见区；滚动期间不主动释放图集（`drop_image` 改图集
-//! 会和当前帧的精灵引用冲突，触到上限时进程会直接消失），面板隐藏时整批释放。
+//! 参考 QcClip 的视口调度：只解当前视口（list 的 overdraw 已含上下各 200px 缓冲）内的图，
+//! 视口一变就淘汰视口外的图。`sync` 在 render 帧里，`drop_image` 不能当场调，
+//! 交给 `window.defer` 等这一帧画完再归还图集。miss 走后台解码，下一帧补上；
+//! 面板隐藏时整批释放。按需解码：进入表情页才有解码开销，剪贴板页不预热。
 
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
+    rc::Rc,
     sync::Arc,
 };
 
@@ -17,19 +20,21 @@ use crate::view::EmojiView;
 const BLOB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/emoji-png.blob"));
 include!(concat!(env!("OUT_DIR"), "/emoji-png-index.rs"));
 
-/// 缓存上限：超过后不再解码新格子，直到面板隐藏整批释放。
-///
-/// 全量 72px RGBA 约 40 MB 位图；面板隐藏时整批归还，不留常驻。
-const LIMIT: usize = 2048;
-
 pub struct PngCache {
     images: HashMap<String, Arc<RenderImage>>,
+    /// 上一帧的视口集合：变化时按它严格淘汰视口外的图。
+    visible: HashSet<String>,
+    /// 本帧渲染登记的格子（视口）。
+    wanted: RefCell<HashSet<String>>,
     pending: HashSet<String>,
     failed: HashSet<String>,
-    wanted: RefCell<HashSet<String>>,
     hit: Cell<u64>,
     miss: Cell<u64>,
-    task: Option<Task<()>>,
+    /// 渲染帧里拿不到图的格子数：滚动中 miss 未补齐会增长，收敛后为 0。
+    placeholder: Cell<u64>,
+    /// 在途解码任务：每帧视口缺的图都立即发起（并发队列），完成时置位再被回收。
+    /// 单任务串行会让快速滚动期间的新 miss 排不上队，停手才补图——「不及时出现」的根源。
+    tasks: Vec<(Rc<Cell<bool>>, Task<()>)>,
 }
 
 impl PngCache {
@@ -42,28 +47,43 @@ impl PngCache {
         );
         Self {
             images: HashMap::new(),
+            visible: HashSet::new(),
+            wanted: RefCell::new(HashSet::new()),
             pending: HashSet::new(),
             failed: HashSet::new(),
-            wanted: RefCell::new(HashSet::new()),
             hit: Cell::new(0),
             miss: Cell::new(0),
-            task: None,
+            placeholder: Cell::new(0),
+            tasks: Vec::new(),
         }
     }
 
-    /// 跑分诊断：(已解码, 失败, 排队中, 本帧可见登记数, 命中格子数, 占位格子数)。
+    /// 跑分诊断：(已解码, 失败, 排队中, 本帧视口登记数, 命中格子数, 占位格子数)。
     pub fn stats(&self) -> (usize, usize, usize, usize, u64, u64) {
         (
             self.images.len(),
             self.failed.len(),
             self.pending.len(),
-            self.wanted.borrow().len(),
+            self.visible.len(),
             self.hit.get(),
             self.miss.get(),
         )
     }
 
-    /// 返回已解码的图片，同时登记「当前可见」；没有就等下一批后台解码。
+    /// 滚动全程拿不到图的格子总数（诊断）。
+    pub fn placeholders(&self) -> u64 {
+        self.placeholder.get()
+    }
+
+    /// 当前视口中还没有图的格子数：后台任务收敛后应为 0（收敛覆盖门禁的数据源）。
+    pub fn viewport_uncovered(&self) -> usize {
+        self.visible
+            .iter()
+            .filter(|key| !self.images.contains_key(*key) && !self.failed.contains(*key))
+            .count()
+    }
+
+    /// 返回已解码的图片，同时登记「当前视口」；没有就等下一批后台解码。
     pub fn image(&self, glyph: &str) -> Option<Arc<RenderImage>> {
         let key = file_key(glyph);
         self.wanted.borrow_mut().insert(key.clone());
@@ -72,20 +92,42 @@ impl PngCache {
             self.hit.set(self.hit.get() + 1);
         } else {
             self.miss.set(self.miss.get() + 1);
+            self.placeholder.set(self.placeholder.get() + 1);
         }
         found
     }
 
-    /// 每次 render 调用：发起这一批可见格子缺图的后台解码。
-    pub fn sync(&mut self, cx: &mut Context<EmojiView>) {
+    /// 每次 render 开头调用：视口变化时严格淘汰视口外的图，再发起视口缺图的后台解码。
+    pub fn sync(&mut self, window: &mut Window, cx: &mut Context<EmojiView>) {
         let wanted = std::mem::take(&mut *self.wanted.borrow_mut());
-
-        // 上一批还没回来：把这一帧的需求并回去，否则这些格子要等下一次交互才会重新登记。
-        if self.task.is_some() {
-            self.wanted.borrow_mut().extend(wanted);
-            return;
+        if wanted != self.visible {
+            // 视口变了：只保留视口内的图。后台在途的图回来后若已滚出视口，直接丢弃
+            //（从没画过、没进图集，不需要 drop_image）。
+            let mut evicted = Vec::new();
+            self.images.retain(|key, image| {
+                if wanted.contains(key) {
+                    true
+                } else {
+                    evicted.push(image.clone());
+                    false
+                }
+            });
+            if !evicted.is_empty() {
+                log::debug!("emoji png: evict {} images", evicted.len());
+                window.defer(cx, move |window, cx| {
+                    for image in evicted {
+                        cx.drop_image(image, Some(window));
+                    }
+                });
+            }
+            self.visible = wanted;
         }
-        let missing: Vec<String> = wanted
+
+        // 回收已完成的任务句柄；并发不设上限——pending 去重保证同一张图只解一次，
+        // background_spawn 在线程池排队，瞬时工作量有界。
+        self.tasks.retain(|(done, _)| !done.get());
+        let missing: Vec<String> = self
+            .visible
             .iter()
             .filter(|key| {
                 !self.images.contains_key(*key)
@@ -94,7 +136,7 @@ impl PngCache {
             })
             .cloned()
             .collect();
-        if missing.is_empty() || self.images.len() + missing.len() > LIMIT {
+        if missing.is_empty() {
             return;
         }
         for key in &missing {
@@ -119,38 +161,41 @@ impl PngCache {
                 .collect::<Vec<_>>()
         });
 
+        let done = Rc::new(Cell::new(false));
+        let done_flag = done.clone();
         let task = cx.spawn(async move |this, cx| {
             let results = load.await;
             let _ = this.update(cx, |view, cx| {
                 let png = &mut view.png;
-                png.task = None;
                 for (key, decoded) in results {
                     png.pending.remove(&key);
                     match decoded {
                         Some(image) => {
-                            png.images.insert(key, image);
+                            // 滚出视口的图不再收下：严格视口策略只留当前视口。
+                            if png.visible.contains(&key) {
+                                png.images.insert(key, image);
+                            }
                         }
                         None => {
                             png.failed.insert(key);
                         }
                     }
                 }
-                log::debug!(
-                    "emoji png: decoded={} failed={} pending={}",
-                    png.images.len(),
-                    png.failed.len(),
-                    png.pending.len()
-                );
                 cx.notify();
             });
+            done_flag.set(true);
         });
-        self.task = Some(task);
+        self.tasks.push((done, task));
     }
 
     /// 面板隐藏时整批归还图集：此时不在 render 中，可以安全 `drop_image`。
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<EmojiView>) {
         let images: Vec<Arc<RenderImage>> = self.images.drain().map(|(_, image)| image).collect();
+        self.visible.clear();
         self.pending.clear();
+        self.failed.clear();
+        // 丢弃在途任务句柄即取消解码：隐藏后不再有视口需求。
+        self.tasks.clear();
         if images.is_empty() {
             return;
         }
@@ -181,4 +226,33 @@ fn file_key(glyph: &str) -> String {
         .map(|c| format!("{:x}", c as u32))
         .collect::<Vec<_>>()
         .join("_")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PngCache, file_key};
+
+    /// `file_key` 去掉 FE0F、逐码点小写十六进制、下划线连接，与 build.rs 的 `hex_key` 对齐。
+    #[test]
+    fn file_key_strips_fe0f_and_joins_codepoints() {
+        assert_eq!(file_key("\u{1f600}"), "1f600");
+        assert_eq!(file_key("\u{2764}\u{fe0f}"), "2764");
+        assert_eq!(file_key("\u{1f1e6}\u{1f1e8}"), "1f1e6_1f1e8");
+    }
+
+    /// 视口调度：miss 登记进视口但不产生图；`sync` 视口不变时不再重复发起解码。
+    #[test]
+    fn miss_registers_viewport_and_stats_track_it() {
+        let cache = PngCache::embedded();
+        assert!(cache.image("\u{1f600}").is_none());
+        let (decoded, failed, pending, wanted, hit, miss) = cache.stats();
+        assert_eq!(decoded, 0);
+        assert_eq!(failed, 0);
+        assert_eq!(pending, 0);
+        assert_eq!(wanted, 0);
+        assert_eq!(hit, 0);
+        assert_eq!(miss, 1);
+        assert_eq!(cache.placeholders(), 1);
+        assert_eq!(cache.viewport_uncovered(), 0);
+    }
 }

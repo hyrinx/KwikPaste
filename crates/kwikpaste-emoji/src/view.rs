@@ -244,6 +244,18 @@ impl EmojiView {
         self.png.stats()
     }
 
+    /// 自测：滚动全程拿不到图的格子总数（诊断）。
+    #[doc(hidden)]
+    pub fn png_placeholders(&self) -> u64 {
+        self.png.placeholders()
+    }
+
+    /// 自测：当前视口中还没有图的格子数（收敛覆盖门禁的数据源）。
+    #[doc(hidden)]
+    pub fn png_viewport_uncovered(&self) -> usize {
+        self.png.viewport_uncovered()
+    }
+
     /// 面板隐藏时整批归还表情图片与图集占用。
     ///
     /// 滚动期间不做释放：`drop_image` 改图集会撞上当前帧的精灵引用。
@@ -697,7 +709,7 @@ impl Render for EmojiView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // 平滑滚动先于布局推进（request_animation_frame 驱动每帧重渲染）。
         self.run_motion(window, cx);
-        self.png.sync(cx);
+        self.png.sync(window, cx);
         let tokens = theme::semantic(cx);
         // 启动后台扫描完成后刷新过滤集合；首次进入表情页时通常已就绪。
         let generation = support::generation();
@@ -1080,7 +1092,7 @@ fn cell_position(rows: &[Row], row: usize, column: usize) -> Option<Position> {
     })
 }
 
-/// 格子内容：只画预烘焙图片；还没解码出来时留同尺寸占位，不做同步解码。
+/// 格子内容：只画预烘焙图片；后台还没解码出来时留同尺寸占位，下一帧补上。
 fn cell_content(view: &EmojiView, glyph: &SharedString) -> AnyElement {
     let size = px_rems(CELL * 0.86);
     match view.png.image(glyph.as_ref()) {
