@@ -108,6 +108,7 @@ fn initial_tab() -> TabId {
             Some("appearance") => TabId::Appearance,
             Some("capture") => TabId::Capture,
             Some("window") => TabId::Window,
+            Some("symbols") => TabId::Symbols,
             Some("paste") => TabId::Paste,
             Some("sync") => TabId::Sync,
             Some("extensions") => TabId::Extensions,

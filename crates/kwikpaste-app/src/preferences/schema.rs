@@ -16,6 +16,7 @@ pub enum TabId {
     Shortcuts,
     Appearance,
     Window,
+    Symbols,
     Paste,
     Capture,
     Sync,
@@ -32,6 +33,7 @@ impl TabId {
             Self::Appearance => "appearance",
             Self::Capture => "capture",
             Self::Window => "window",
+            Self::Symbols => "symbols",
             Self::Paste => "paste",
             Self::Sync => "sync",
             Self::Extensions => "extensions",
@@ -69,6 +71,7 @@ pub enum TilesKind {
     ListStyle,
     PanelLayout,
     WindowPosition,
+    EmojiCellStroke,
 }
 
 impl TilesKind {
@@ -79,6 +82,7 @@ impl TilesKind {
             Self::ListStyle => LIST_STYLES,
             Self::PanelLayout => PANEL_LAYOUTS,
             Self::WindowPosition => WINDOW_POSITIONS,
+            Self::EmojiCellStroke => EMOJI_CELL_STROKES,
         }
     }
 }
@@ -288,6 +292,8 @@ const LIST_PADDINGS_Y: &[u64] = &[2, 4, 6, 8];
 const DISPLAY_COUNTS: &[u64] = &[1, 2, 3, 4, 5];
 const WINDOW_POSITIONS: &[&str] = &["followCursor", "center", "remember"];
 const SMOOTH_SCROLLS: &[&str] = &["off", "fast", "standard", "slow"];
+/// 表情格子描边的四种效果，与 `EmojiCellStroke` 的 serde 值一致。
+const EMOJI_CELL_STROKES: &[&str] = &["off", "hover", "always", "strong"];
 const OPEN_RANGES: &[&str] = &["preserve", "all", "favorite"];
 const OPEN_CATEGORIES: &[&str] = &["preserve", "all", "text", "image", "files", "link"];
 const HOVER_DELAYS: &[&str] = &["ms300", "ms500", "ms1000"];
@@ -359,6 +365,12 @@ fn build_tabs(portable: bool) -> Vec<Tab> {
             group: Group::Clipboard,
             icon: PrefIcon::PanelTop,
             sections: window_sections(),
+        },
+        Tab {
+            id: TabId::Symbols,
+            group: Group::Clipboard,
+            icon: PrefIcon::Smile,
+            sections: symbols_sections(),
         },
         Tab {
             id: TabId::Paste,
@@ -817,6 +829,22 @@ fn appearance_sections() -> Vec<Section> {
             ],
         },
     ]
+}
+
+/// 表情与符号（emoji、公式、颜文字、表情包等）的设置集中在独立页签。
+/// 设置项以类型为前缀区分：`emoji.cellStroke` 是 emoji 专属，后续各类型各自独立设置项。
+fn symbols_sections() -> Vec<Section> {
+    vec![Section {
+        id: "symbols",
+        settings: vec![Setting::new(
+            "emoji.cellStroke",
+            Control::Tiles(TilesKind::EmojiCellStroke),
+        )
+        .path("symbols.emoji.cellStroke")
+        .keywords(&[
+            "emoji", "stroke", "border", "grid", "表情", "格子", "描边", "边框",
+        ])],
+    }]
 }
 
 fn window_sections() -> Vec<Section> {
@@ -1338,6 +1366,7 @@ mod tests {
                 TabId::Shortcuts,
                 TabId::Appearance,
                 TabId::Window,
+                TabId::Symbols,
                 TabId::Paste,
                 TabId::Capture,
                 TabId::Sync,
@@ -1347,8 +1376,8 @@ mod tests {
             ]
         );
         assert!(tabs[..3].iter().all(|tab| tab.group == Group::App));
-        assert!(tabs[3..6].iter().all(|tab| tab.group == Group::Clipboard));
-        assert!(tabs[6..].iter().all(|tab| tab.group == Group::Data));
+        assert!(tabs[3..7].iter().all(|tab| tab.group == Group::Clipboard));
+        assert!(tabs[7..].iter().all(|tab| tab.group == Group::Data));
         let find = |id| {
             tabs.iter()
                 .find_map(|tab| {
@@ -1372,6 +1401,10 @@ mod tests {
             (TabId::Window, "window", false)
         );
         assert_eq!(
+            find("emoji.cellStroke"),
+            (TabId::Symbols, "symbols", false)
+        );
+        assert_eq!(
             find("localData.storageLimit"),
             (TabId::Capture, "cleanup", true)
         );
@@ -1383,9 +1416,9 @@ mod tests {
             find("diagnostics.reportProblem"),
             (TabId::About, "diagnostics", true)
         );
-        // Data 组从第 6 个页签开始：同步、扩展在前，概览在后。
-        assert_eq!(tabs[7].sections[0].settings[0].id, "extensions.manager");
-        assert_eq!(tabs[8].sections[0].settings[0].id, "overview.dashboard");
+        // Data 组从第 7 个页签开始：同步、扩展在前，概览在后。
+        assert_eq!(tabs[8].sections[0].settings[0].id, "extensions.manager");
+        assert_eq!(tabs[9].sections[0].settings[0].id, "overview.dashboard");
         // Onboarding consumes this entire list, including advanced shortcuts.
         assert!(
             shortcut_settings()

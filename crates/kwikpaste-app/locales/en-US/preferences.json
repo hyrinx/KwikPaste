@@ -792,6 +792,9 @@
       "diagnostics": {
         "title": "Diagnostics & Recovery"
       },
+      "symbols": {
+        "title": "Cell Appearance"
+      },
       "extensions": {
         "title": "Extensions"
       },
@@ -1531,6 +1534,17 @@
           }
         }
       },
+      "emoji": {
+        "cellStroke": {
+          "options": {
+            "always": "Thin grid",
+            "hover": "Hover",
+            "off": "None",
+            "strong": "Thick grid"
+          },
+          "title": "Emoji Cell Stroke"
+        }
+      },
       "window": {
         "position": {
           "options": {
@@ -1594,6 +1608,9 @@
       },
       "data": {
         "title": "Data"
+      },
+      "symbols": {
+        "title": "Emoji & Symbols"
       },
       "extensions": {
         "title": "Extensions"

@@ -25,13 +25,16 @@ pub struct TextTokens {
     pub on_accent: Hsla,
     pub link: Hsla,
 }
-/// 默认、细微、分隔和强调边框。
+/// 默认、细微、分隔和强调边框，以及表情网格的三档格线。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BorderTokens {
     pub default: Hsla,
     pub subtle: Hsla,
     pub divider: Hsla,
     pub strong: Hsla,
+    pub grid_idle: Hsla,
+    pub grid_strong: Hsla,
+    pub grid_hover: Hsla,
 }
 /// 强、默认、细微、微弱、悬停和按下填充。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,6 +193,9 @@ impl SemanticTokens {
                 subtle: p.borders.subtle.hsla(),
                 divider: p.borders.divider.hsla(),
                 strong: p.accent.border.hsla(),
+                grid_idle: p.borders.grid_idle.hsla(),
+                grid_strong: p.borders.grid_strong.hsla(),
+                grid_hover: p.borders.grid_hover.hsla(),
             },
             fill: FillTokens {
                 strong: p.fills.strong.hsla(),

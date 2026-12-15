@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, BoxShadow, Div, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Toggled,
-    Window, div, point, prelude::FluentBuilder as _, px, relative, rems,
+    Window, div, point, prelude::FluentBuilder as _, px, relative, rems, transparent_black,
 };
 use kwikpaste_ui::{
     Icon, IconName, KpStyled as _,
@@ -138,7 +138,7 @@ pub(in crate::preferences) fn tiles(
                                     })
                             }
                         })
-                        .child(illustration(kind, value, cx))
+                        .child(illustration(kind, value, &group, cx))
                         .when(checked, |frame| frame.child(check_badge(tokens))),
                 )
                 .child(
@@ -184,7 +184,7 @@ fn check_badge(tokens: &SemanticTokens) -> Div {
 }
 
 /// 示意图用不透明的 token：磨砂材质下当前 token 整体半透明，画出来会发灰、透出底下的色块。
-fn illustration(kind: TilesKind, value: &str, cx: &App) -> AnyElement {
+fn illustration(kind: TilesKind, value: &str, group: &SharedString, cx: &App) -> AnyElement {
     let tokens = theme::semantic_for(theme::appearance(cx));
     match kind {
         TilesKind::Theme => theme_scene(value),
@@ -196,6 +196,7 @@ fn illustration(kind: TilesKind, value: &str, cx: &App) -> AnyElement {
         TilesKind::ListStyle => list_style_scene(value, tokens),
         TilesKind::PanelLayout => panel_layout_scene(value, tokens),
         TilesKind::WindowPosition => window_position_scene(value, tokens),
+        TilesKind::EmojiCellStroke => emoji_cell_stroke_scene(value, group, tokens),
     }
 }
 
@@ -427,5 +428,66 @@ fn window_position_scene(value: &str, tokens: &SemanticTokens) -> AnyElement {
                     .child(PrefIcon::MousePointer.view(rems(0.875), tokens.text.primary)),
             )
         })
+        .into_any_element()
+}
+
+/// 表情格子的描边档位：两行格子直接静态展示「常态」与「悬浮」两个状态
+/// 磁贴高度约 4rem，格子按 1.25rem 画、每行 5 格；用不透明的语义色，保证与真实面板观感一致。
+fn emoji_cell_stroke_scene(
+    value: &str,
+    _group: &SharedString,
+    tokens: &SemanticTokens,
+) -> AnyElement {
+    const GAP: f32 = 0.1875;
+    const GLYPHS: [&str; 5] = ["😀", "😄", "😊", "😍", "🤣"];
+    let (idle_line, hover_line) = match value {
+        "hover" => (None, Some(tokens.border.default)),
+        "always" => (
+            Some(tokens.border.grid_idle),
+            Some(tokens.border.grid_hover),
+        ),
+        "strong" => (
+            Some(tokens.border.grid_strong),
+            Some(tokens.border.grid_hover),
+        ),
+        _ => (None, None),
+    };
+    // 边框常态就占位成透明色，悬浮只换颜色，格子不会因描边出现而跳尺寸。
+    let idle_color = idle_line.unwrap_or_else(transparent_black);
+    let hover_color = hover_line.unwrap_or(idle_color);
+    let hover_bg = tokens.fill.default;
+
+    // 一行格子：`hovered` 为真时整行按悬浮样式静态渲染，与真实面板的悬浮完全同一套颜色。
+    let row = |hovered: bool| {
+        div()
+            .flex()
+            .gap(rems(GAP))
+            .children(GLYPHS.iter().map(|glyph| {
+                div()
+                    .flex_none()
+                    .size(rems(1.25))
+                    .rounded(theme::radius::SM)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_1()
+                    .border_color(if hovered { hover_color } else { idle_color })
+                    .when(hovered, |cell| cell.bg(hover_bg))
+                    .child(div().kp_text(TextSize::Sm).child(*glyph))
+            }))
+    };
+
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(rems(0.3125))
+        .px(rems(0.5))
+        .bg(tokens.surface.panel)
+        .child(row(false))
+        .child(row(true))
         .into_any_element()
 }

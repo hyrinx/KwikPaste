@@ -60,6 +60,9 @@ pub struct BorderPalette {
     pub subtle: Color,
     pub disabled: Color,
     pub divider: Color,
+    pub grid_idle: Color,
+    pub grid_strong: Color,
+    pub grid_hover: Color,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FillPalette {
@@ -291,6 +294,9 @@ pub const LIGHT: Palette = Palette {
         subtle: rgba(0x000000, 0.06),
         disabled: rgba(0x000000, 0.16),
         divider: rgba(0x000000, 0.055),
+        grid_idle: rgba(0x000000, 0.08),
+        grid_strong: rgba(0x000000, 0.14),
+        grid_hover: rgba(0x000000, 0.2),
     },
     fills: FillPalette {
         strong: rgba(0x000000, 0.08),
@@ -391,6 +397,9 @@ pub const DARK: Palette = Palette {
         subtle: rgba(0xffffff, 0.07),
         disabled: rgba(0xffffff, 0.17),
         divider: rgba(0xffffff, 0.055),
+        grid_idle: rgba(0xffffff, 0.09),
+        grid_strong: rgba(0xffffff, 0.16),
+        grid_hover: rgba(0xffffff, 0.22),
     },
     fills: FillPalette {
         strong: rgba(0xffffff, 0.11),

@@ -20,10 +20,26 @@ pub struct Settings {
     pub appearance: Appearance,
     pub shortcuts: Shortcuts,
     pub clipboard: Clipboard,
+    pub symbols: Symbols,
     pub sync: SyncSettings,
     pub extensions: ExtensionSettings,
     pub onboarding: Onboarding,
     pub update: Update,
+}
+
+/// 表情与符号（emoji、公式、颜文字、表情包等）的显示设置。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Symbols {
+    pub emoji: EmojiStyle,
+}
+
+/// emoji 表情网格的显示样式。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EmojiStyle {
+    /// 表情网格格子的描边展示效果；旧配置没有这个字段，按「无」读取。
+    pub cell_stroke: EmojiCellStroke,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -646,6 +662,21 @@ impl Default for Display {
             custom_layout: CustomListLayout::default(),
         }
     }
+}
+
+/// 表情网格格子的描边展示效果，对应设置页的四个磁贴选项。
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum EmojiCellStroke {
+    /// 不画描边，悬浮仍只有底色。
+    #[default]
+    Off,
+    /// 仅悬浮时描边，常态不画格线。
+    Hover,
+    /// 常驻细格线（分隔线色），悬浮加深并叠底色。
+    Always,
+    /// 常驻粗格线（比细格线重一档），悬浮再加深。
+    Strong,
 }
 
 /// 剪贴板窗口的布局：单栏，或左边历史、右边收藏与自定义分组的双栏。

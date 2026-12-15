@@ -265,9 +265,11 @@ impl ClipboardPanel {
             .update(cx, |bar, cx| bar.set_smooth_scroll(speed, cx));
         if let Some(view) = &self.emoji {
             let auto_paste = settings.clipboard.content.auto_paste;
+            let cell_stroke = settings.symbols.emoji.cell_stroke;
             view.update(cx, |view, cx| {
                 view.set_smooth_scroll(speed, cx);
                 view.set_auto_paste(auto_paste, cx);
+                view.set_cell_stroke(cell_stroke, cx);
             });
         }
         // 列表风格变了（无间/卡片），表情网格的边距跟着变。
@@ -739,9 +741,11 @@ impl ClipboardPanel {
         let settings = self.list.read(cx).settings();
         let speed = settings.clipboard.window.smooth_scroll;
         let auto_paste = settings.clipboard.content.auto_paste;
+        let cell_stroke = settings.symbols.emoji.cell_stroke;
         view.update(cx, |view, cx| {
             view.set_smooth_scroll(speed, cx);
             view.set_auto_paste(auto_paste, cx);
+            view.set_cell_stroke(cell_stroke, cx);
         });
         self.emoji = Some(view);
         self.sync_emoji_padding(cx);

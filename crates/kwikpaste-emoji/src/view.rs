@@ -13,7 +13,7 @@ use gpui::{
     Render, Role, ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, canvas, div, list, prelude::FluentBuilder as _, px,
 };
-use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
+use kwikpaste_core::settings::{AutoPaste, EmojiCellStroke, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry,
     MenuItem, TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
@@ -170,6 +170,8 @@ pub struct EmojiView {
     smooth_scroll: SmoothScroll,
     /// 点击格子的动作：与剪贴板条目的「单击 / 双击粘贴或复制」是同一份设置。
     auto_paste: AutoPaste,
+    /// 格子描边的展示效果（关闭 / 四种描边方案）。
+    cell_stroke: EmojiCellStroke,
     motion: Motion,
     /// 整体列表的滚动状态（可变行高：标题行 + 网格行）。
     state: ListState,
@@ -408,6 +410,7 @@ impl EmojiView {
             folded,
             smooth_scroll: SmoothScroll::Standard,
             auto_paste: AutoPaste::default(),
+            cell_stroke: EmojiCellStroke::default(),
             motion: Motion::default(),
             // overdraw 与剪贴板列表一致（200）：过大时每帧多渲染一屏的格子，滚动明显变沉。
             state: ListState::new(0, gpui::ListAlignment::Top, px(200.)),
@@ -507,6 +510,14 @@ impl EmojiView {
     pub fn set_auto_paste(&mut self, auto_paste: AutoPaste, cx: &mut Context<Self>) {
         if self.auto_paste != auto_paste {
             self.auto_paste = auto_paste;
+            cx.notify();
+        }
+    }
+
+    /// 跟随表情格子描边的展示效果设置。
+    pub fn set_cell_stroke(&mut self, stroke: EmojiCellStroke, cx: &mut Context<Self>) {
+        if self.cell_stroke != stroke {
+            self.cell_stroke = stroke;
             cx.notify();
         }
     }
@@ -1119,6 +1130,27 @@ impl EmojiView {
     }
 }
 
+/// 一种描边档位的格子配色：常态描边、悬浮描边与悬浮底色；`None` 表示该状态不画。
+fn cell_stroke_colors(
+    stroke: EmojiCellStroke,
+    tokens: &theme::SemanticTokens,
+) -> (Option<gpui::Hsla>, Option<gpui::Hsla>, gpui::Hsla) {
+    match stroke {
+        EmojiCellStroke::Off => (None, None, tokens.fill.default),
+        EmojiCellStroke::Hover => (None, Some(tokens.border.default), tokens.fill.default),
+        EmojiCellStroke::Always => (
+            Some(tokens.border.grid_idle),
+            Some(tokens.border.grid_hover),
+            tokens.fill.default,
+        ),
+        EmojiCellStroke::Strong => (
+            Some(tokens.border.grid_strong),
+            Some(tokens.border.grid_hover),
+            tokens.fill.default,
+        ),
+    }
+}
+
 /// 某个分类的标题行下标（页签锚点）；该区块为空时没有标题行，回顶部。
 fn section_anchor(rows: &[Row], category: EmojiCategoryId) -> usize {
     rows.iter()
@@ -1227,6 +1259,7 @@ fn cell_element(
     let favorite_glyph = glyph.clone();
     let (row, column) = index;
     let highlight = view.hovered == Some(index);
+    let (idle_line, hover_line, hover_bg) = cell_stroke_colors(view.cell_stroke, tokens);
     // 每行格子数远小于 1000，行号 * 1000 + 列号保证 id 唯一。
     let cell_id = row * 1000 + column;
     let element = div()
@@ -1240,7 +1273,15 @@ fn cell_element(
         .rounded(radius::SM)
         .cursor_pointer()
         .child(cell_content(view, &glyph))
-        .when(highlight, move |cell| cell.bg(tokens.fill.default));
+        // 常态描边先画，悬浮时被 hover 那层覆盖。
+        .when_some(idle_line, |cell, color| cell.border_1().border_color(color))
+        .when(highlight, move |cell| {
+            let cell = cell.bg(hover_bg);
+            match hover_line {
+                Some(color) => cell.border_1().border_color(color),
+                None => cell,
+            }
+        });
     let element = if let Some(name) = name {
         element.kp_tooltip(name)
     } else {
