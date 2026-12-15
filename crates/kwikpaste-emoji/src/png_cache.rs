@@ -101,6 +101,10 @@ pub struct PngCache {
     prewarm_diff: PrewarmDiff,
     /// 首帧布局求证快照（自测用）。
     probe: LayoutProbe,
+    /// 解码后重采样的目标边长（方块）：格子按显示尺寸渲染（逻辑 30.96px × scale_factor），
+    /// 按目标边长缩小后再进图集，CPU 缓冲与 GPU 图集同步按像素比例缩小；源图本身即 72px 时不缩放。
+    /// 由视图在每帧 render 前按 `rem_size × scale_factor` 计算写入，默认 72 兜底不失真。
+    decode_size: u32,
 }
 
 impl PngCache {
@@ -127,7 +131,14 @@ impl PngCache {
             prewarmed_keys: HashSet::new(),
             prewarm_diff: PrewarmDiff::default(),
             probe: LayoutProbe::default(),
+            decode_size: 72,
         }
+    }
+
+    /// 设定解码后重采样的目标边长（方块）。渲染层缩放的目标即显示物理尺寸，由视图
+    /// 在每帧 render 前写入；clamp 到 [8, 72]，极端缩放下也不失真、不放大。
+    pub fn set_decode_size(&mut self, side: u32) {
+        self.decode_size = side.clamp(8, 72);
     }
 
     /// 跑分诊断：(已解码, 失败, 排队中, 本帧视口登记数, 命中格子数, 占位格子数)。
@@ -298,8 +309,14 @@ impl PngCache {
             .chunks(chunk_size)
             .map(|chunk| {
                 let chunk = chunk.to_vec();
+                let decode_size = self.decode_size;
                 cx.background_spawn(
-                    async move { chunk.into_iter().map(decode_key).collect::<Vec<_>>() },
+                    async move {
+                        chunk
+                            .into_iter()
+                            .map(|key| decode_key(key, decode_size))
+                            .collect::<Vec<_>>()
+                    },
                 )
             })
             .collect();
@@ -385,9 +402,15 @@ impl PngCache {
             self.pending.insert(key.clone());
         }
 
+        let decode_size = self.decode_size;
         let load =
             cx.background_spawn(
-                async move { missing.into_iter().map(decode_key).collect::<Vec<_>>() },
+                async move {
+                    missing
+                        .into_iter()
+                        .map(|key| decode_key(key, decode_size))
+                        .collect::<Vec<_>>()
+                },
             );
 
         let done = Rc::new(Cell::new(false));
@@ -439,12 +462,25 @@ impl PngCache {
     }
 }
 
-/// 解码一张 PNG：取字节 → 解码 → RGBA 转 BGRA（GPUI 的图集格式）。
-fn decode_key(key: String) -> (String, Option<Arc<RenderImage>>) {
+/// 解码一张 PNG → 按显示所需边长重采样 → RGBA 转 BGRA（GPUI 的图集格式）。
+/// 源图固定 72×72（见 `build/emoji_export.rs`）；target_side≤72 时只缩不放，拿到的是
+/// 一块尺寸恰好等于该格子物理显示所需像素的纹理，图集按最小包围盒打包，占用随之下调。
+/// 目标边长与源边长相同时原样返回，无额外开销（例如大缩放显示器上的极端 clamp 场景）。
+fn decode_key(key: String, target_side: u32) -> (String, Option<Arc<RenderImage>>) {
     let decoded = png_bytes(&key)
         .and_then(|bytes| image::load_from_memory(bytes).ok())
         .map(|image| {
-            let mut rgba = image.into_rgba8();
+            let mut rgba = if image.width() == target_side && image.height() == target_side {
+                image.into_rgba8()
+            } else {
+                image
+                    .resize(
+                        target_side,
+                        target_side,
+                        image::imageops::FilterType::Triangle,
+                    )
+                    .into_rgba8()
+            };
             for pixel in rgba.pixels_mut() {
                 pixel.0.swap(0, 2);
             }

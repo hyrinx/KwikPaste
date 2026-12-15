@@ -829,6 +829,14 @@ impl Render for EmojiView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // 平滑滚动先于布局推进（request_animation_frame 驱动每帧重渲染）。
         self.run_motion(window, cx);
+        // 解码后按格子显示所需的物理像素尺寸重采样（见 `decode_key`）：CPU 缓冲与
+        // GPU 图集都按显示尺寸而不是 72×72 源图计，DPI 2x 时也仅为逻辑 31px 的两倍。
+        let side = (px_rems(CELL * 0.86)
+            .to_pixels(window.rem_size())
+            .as_f32()
+            * window.scale_factor())
+        .round() as u32;
+        self.png.set_decode_size(side);
         self.png.sync(window, cx);
         let tokens = theme::semantic(cx);
         // 行缓存：只在数据变化后全量重排，滚动与悬停不触发重建。
