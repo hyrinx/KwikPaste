@@ -185,7 +185,9 @@ pub struct EmojiView {
     rows: Vec<Row>,
     /// 行缓存失效：数据（搜索词/分类/最近/常用/列数/内边距）变化后重建，避免每帧全量重排。
     rows_dirty: bool,
-    /// 重建后是否保持滚动位置：几何变化（列数/内边距）用，数据集变化才回顶。
+    /// 重建后是否保持滚动位置：按「当前视口顶部所在分类区块 + 区块内行」实体锚定，
+    /// 无论上方/下方增删行、折叠展开，视口看到的行内容都停在原屏幕位置；
+    /// 数据集语义变化（搜索/切分类）才回顶。
     rows_preserve_scroll: bool,
     /// 下次渲染后要定位到的区块（页签锚点）。
     pending: Option<EmojiCategoryId>,
@@ -561,11 +563,11 @@ impl EmojiView {
         cx.notify();
     }
 
-    /// 切换一个分类区块的折叠态（点击标题行）：收起时该区块只剩标题行，展开时恢复格子。
+    /// 切换一个分类区块的折叠态（点击标题行）：收起时该区块只剩标题行，展开时补回格子。
     ///
-    /// 折叠只删除「被点标题之下」的格子行，视口顶部行号（在标题行号或更上的位置）不受影响，
-    /// 因此由 [`Self::rows_preserve_scroll`] 恢复原滚动位置即可保持上方内容与标题原位不动
-    /// （页签定位是 `select_category` / Rail 页签的语义，折叠不定位）。
+    /// 折叠/展开会增删该区块标题行之下的一批格行；由 [`Self::rows_preserve_scroll`] 的
+    /// 实体锚定恢复原视口内容：折叠的是视口上方区块时视口完全不动，折叠的正是视口所在
+    /// 区块时视口顶部就近落在该区块标题行（页签定位是 `select_category` / Rail 页签的语义）。
     fn toggle_folded(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
         if !self.folded.insert(category) {
             self.folded.remove(&category);
@@ -596,10 +598,14 @@ impl EmojiView {
     }
 
     /// 记录一次使用：置顶去重并落盘，然后通知宿主执行粘贴。
+    ///
+    /// 最近列表的行在顶部区域会增减/重排，但使用表情不应改变当前视图：由
+    /// [`Self::rows_preserve_scroll`] 的实体锚定保证——无论前面的行怎么变，
+    /// 用户正在看的格子仍停留在原屏幕位置（锚定的是行内容实体而非像素）。
     fn pick(&mut self, glyph: SharedString, cx: &mut Context<Self>) {
         self.recent = recent::record(&self.paths.recent, &glyph);
         self.rows_dirty = true;
-        self.rows_preserve_scroll = false;
+        self.rows_preserve_scroll = true;
         cx.notify();
         cx.emit(EmojiEvent::PasteEmoji(glyph));
     }
@@ -608,7 +614,7 @@ impl EmojiView {
     fn copy(&mut self, glyph: SharedString, cx: &mut Context<Self>) {
         self.recent = recent::record(&self.paths.recent, &glyph);
         self.rows_dirty = true;
-        self.rows_preserve_scroll = false;
+        self.rows_preserve_scroll = true;
         cx.notify();
         cx.emit(EmojiEvent::CopyEmoji(glyph));
     }
@@ -827,18 +833,27 @@ impl Render for EmojiView {
         let tokens = theme::semantic(cx);
         // 行缓存：只在数据变化后全量重排，滚动与悬停不触发重建。
         if self.rows_dirty {
+            // 重建前捕获视口锚点（见 [`capture_anchor`]）：锚定「当前视口顶部所在的分类区块 +
+            // 区块内行号 + 行内偏移」，而不是只记像素。只记像素做不到内容级不偏移：
+            // 顶部区块任意增删行都会让下方区块的绝对行号整体平移，恢复同一像素位置时
+            // 顶到的已是别的行的内容；锚定区块实体后，无论上方怎么增删/折叠，恢复出来的
+            // 仍是「同一行内容停在原屏幕位置」，上下方怎么变当前视口都不移位。
+            let anchor = if self.rows_preserve_scroll {
+                Some(capture_anchor(&self.rows, &self.state))
+            } else {
+                None
+            };
             self.rows = self.build_rows(self.columns, cx);
             self.rows_dirty = false;
             // 行号变了，指针下格子的坐标随之失效。
             self.hovered = None;
-            let top = self.state.logical_scroll_top();
             // 给未测量的行一个接近真实的行高，滚动条总量才不会从 0 长出来。
-            self.state.reset_with_uniform_height(
-                self.rows.len(),
-                px_rems(ROW).to_pixels(window.rem_size()),
-            );
-            if self.rows_preserve_scroll {
-                self.state.scroll_to(top);
+            let row_px = px_rems(ROW).to_pixels(window.rem_size());
+            self.state.reset_with_uniform_height(self.rows.len(), row_px);
+            if let Some(anchor) = anchor {
+                // 所有行等高（标题与网格行都是 ROW），区块内行号与行内偏移在重建后换算回
+                // 滚动位置精确无漂移；锚定区块消失（如最近使用清空）时退化为像素锚定。
+                restore_anchor(&self.state, &self.rows, anchor, row_px.as_f32());
             }
             self.rows_preserve_scroll = false;
         }
@@ -1160,6 +1175,121 @@ fn section_anchor(rows: &[Row], category: EmojiCategoryId) -> usize {
         .unwrap_or(0)
 }
 
+/// 重建前捕获的视口锚点：视口顶部所在的分类区块 + 区块内行号 + 行内偏移。
+///
+/// 分类区块是整体滚动列表里唯一连续的「内容实体」：顶部区块的任意增删行只会让下方
+/// 区块的绝对行号平移，而区块内第几行仍是同一行内容。锚定到区块实体后恢复，视口内容
+/// 与锚定行的相对位置不变——上方无论增行删行、折叠展开，当前视口都不移位。
+/// 搜索态没有标题行、列表为空等场景下区块不可用，退化为纯像素锚定（`category: None`）。
+#[derive(Clone, Copy, Debug)]
+struct ScrollAnchor {
+    /// 视口顶部所在分类区块；`None` 时用 `pixel` 兜底。
+    category: Option<EmojiCategoryId>,
+    /// 区块内行号（0 表示该区块的标题行）。
+    local_ix: usize,
+    /// 行内偏移（px）。
+    offset_in_item: f32,
+    /// 兜底：视口顶端相对内容顶端的像素距离（行集合可以只有这一档锚定）。
+    pixel: f32,
+}
+
+/// 重建前从当前行集合与滚动状态捕获视口锚点：调用时机必须先于行集合重建，
+/// 因为锚点描述的正是旧行的归属区块与区块内位置。
+fn capture_anchor(rows: &[Row], state: &ListState) -> ScrollAnchor {
+    // 兜底像素先取：视口顶端相对内容顶端的距离，重建后即便锚定区块消失也可用。
+    let pixel = -state.scroll_px_offset_for_scrollbar().y.as_f32();
+    if rows.is_empty() {
+        return ScrollAnchor {
+            category: None,
+            local_ix: 0,
+            offset_in_item: 0.,
+            pixel,
+        };
+    }
+
+    let top = state.logical_scroll_top();
+    let top_ix = top.item_ix.min(rows.len().saturating_sub(1));
+    if let Some(category) = rows
+        .get(..=top_ix)
+        .and_then(|rows| {
+            rows.iter()
+                .rposition(|row| matches!(row, Row::Header { .. }))
+                .and_then(|ix| {
+                    rows.get(ix).and_then(|row| match row {
+                        Row::Header { category, .. } => Some((ix, *category)),
+                        _ => None,
+                    })
+                })
+        })
+    {
+        let (header_ix, anchor_category) = category;
+        return ScrollAnchor {
+            category: Some(anchor_category),
+            // 视口顶部行相对该区块标题行的行差：同一行实体在重建前后的新标题行号上复盘。
+            local_ix: top_ix - header_ix,
+            offset_in_item: top.offset_in_item.as_f32(),
+            pixel,
+        };
+    }
+
+    ScrollAnchor {
+        category: None,
+        local_ix: 0,
+        offset_in_item: 0.,
+        pixel,
+    }
+}
+
+/// 重建后按锚点恢复滚动位置：优先按「分类区块实体 + 区块内行」定位。
+///
+/// 重建是全量重排 + 统一行高重置（滚动位置归零），据此把锚点换算回新的绝对行号；
+/// 区块上方增删的行只改标题行号，区块内行差不变，所以恢复出来的视口顶部就是
+/// 重建前的同一行内容，当前视口不随上下方变化而移位。锚定区块消失或没有标题行
+/// （最近使用被清空 / 搜索态）时，退化为像素锚定。
+fn restore_anchor(state: &ListState, rows: &[Row], anchor: ScrollAnchor, row_px: f32) {
+    let Some(category) = anchor.category else {
+        scroll_to_pixel(state, rows, anchor.pixel, row_px);
+        return;
+    };
+    let Some(header_ix) = rows.iter().position(|row| {
+        matches!(row, Row::Header { category: row_category, .. } if *row_category == category)
+    }) else {
+        scroll_to_pixel(state, rows, anchor.pixel, row_px);
+        return;
+    };
+    // 区块行数：从标题行到下一个标题行（含标题本身）；折叠区块只有标题一行。
+    let section_rows = 1 + rows
+        .get(header_ix + 1..)
+        .map(|rows| rows.iter().take_while(|row| !matches!(row, Row::Header { .. })).count())
+        .unwrap_or(0);
+    // 区块结构变化（折叠、列数变化）时行数可能变少，行差就地钳到区块末行。
+    let local_ix = anchor.local_ix.min(section_rows.saturating_sub(1));
+    let offset_in_item = anchor.offset_in_item.max(0.).min(row_px);
+    state.scroll_to(ListOffset {
+        item_ix: header_ix + local_ix,
+        offset_in_item: px(offset_in_item),
+    });
+}
+
+/// 按内容像素位置恢复滚动（无区块可锚定时退到这一档）：所有行等高（标题与网格行都是
+/// `ROW`），像素与行号、行内偏移同坐标系，换算精确无漂移。
+fn scroll_to_pixel(state: &ListState, rows: &[Row], scroll_px: f32, row_px: f32) {
+    if rows.is_empty() {
+        state.scroll_to(ListOffset {
+            item_ix: 0,
+            offset_in_item: px(0.),
+        });
+        return;
+    }
+    let scroll_px = scroll_px.max(0.);
+    let item_ix = (scroll_px / row_px).floor().max(0.) as usize;
+    let offset_in_item = scroll_px - item_ix as f32 * row_px;
+    state.scroll_to(ListOffset {
+        item_ix,
+        offset_in_item: px(offset_in_item),
+    });
+}
+
 /// 这个区块的格子是否计入「共 N 项」的总数：最近使用与常用是运行时集合，不计入。
 fn counted_section(section: Option<EmojiCategoryId>) -> bool {
     !matches!(
@@ -1371,8 +1501,10 @@ fn menu_entity_is_favorite(entity: &gpui::WeakEntity<EmojiView>, cx: &App, glyph
 #[cfg(test)]
 mod tests {
     use super::{
-        CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, cell_position, cell_total, section_anchor,
+        CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, capture_anchor, cell_position,
+        cell_total, restore_anchor, scroll_to_pixel, section_anchor,
     };
+    use gpui::{ListAlignment, ListOffset, px};
     use crate::data::EmojiCategoryId as Id;
 
     /// 任意可用宽度下：格子与间距恒定，行内容不溢出、右缘余量不满一格。
@@ -1478,5 +1610,224 @@ mod tests {
         assert_eq!(section_anchor(&rows, Id::SmileysEmotion), 2);
         // 没渲染出区块（例如最近使用为空）：回顶部，而不是停在上次的滚动位置。
         assert_eq!(section_anchor(&rows, Id::Flags), 0);
+    }
+
+    /// 两套行集合：顶部「最近使用」区块在第二套里多了一行，下方笑脸区块绝对行号整体后移。
+    fn anchor_rows() -> (Vec<Row>, Vec<Row>) {
+        let old = vec![
+            Row::Header {
+                label: "最近使用".into(),
+                category: Id::Recent,
+                folded: false,
+            },
+            Row::Grid {
+                section: Some(Id::Recent),
+                cells: vec![Cell::Recent("😀".into())],
+            },
+            Row::Header {
+                label: "笑脸与情感".into(),
+                category: Id::SmileysEmotion,
+                folded: false,
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(0), Cell::Builtin(1), Cell::Builtin(2)],
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(3)],
+            },
+        ];
+        let after = vec![
+            Row::Header {
+                label: "最近使用".into(),
+                category: Id::Recent,
+                folded: false,
+            },
+            Row::Grid {
+                section: Some(Id::Recent),
+                cells: vec![Cell::Recent("😀".into())],
+            },
+            Row::Grid {
+                section: Some(Id::Recent),
+                cells: vec![Cell::Recent("😁".into())],
+            },
+            Row::Header {
+                label: "笑脸与情感".into(),
+                category: Id::SmileysEmotion,
+                folded: false,
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(0), Cell::Builtin(1), Cell::Builtin(2)],
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(3)],
+            },
+        ];
+        (old, after)
+    }
+
+    /// 捕获阶段：视口顶在哪一行，就锚定到那一行所属的区块与其块内行差。
+    #[test]
+    fn capture_anchor_pins_the_visible_section_entity() {
+        let (rows, _) = anchor_rows();
+        let state = gpui::ListState::new(rows.len(), ListAlignment::Top, px(200.))
+            .with_uniform_item_height(px(40.));
+        // 视口顶在笑脸区块的第 1 个网格行（标题行是第 2 行）。
+        state.scroll_to(ListOffset {
+            item_ix: 3,
+            offset_in_item: px(0.),
+        });
+        let anchor = capture_anchor(&rows, &state);
+        assert_eq!(anchor.category, Some(Id::SmileysEmotion));
+        assert_eq!(anchor.local_ix, 1);
+        assert_eq!(anchor.offset_in_item, 0.);
+
+        // 视口顶恰好在区块标题行上：块内行差为 0。
+        state.scroll_to(ListOffset {
+            item_ix: 2,
+            offset_in_item: px(0.),
+        });
+        let anchor = capture_anchor(&rows, &state);
+        assert_eq!(anchor.category, Some(Id::SmileysEmotion));
+        assert_eq!(anchor.local_ix, 0);
+    }
+
+    /// 顶部区块增行后，恢复到的是「同一行内容」，而不是旧像素位置对应的行。
+    #[test]
+    fn restore_anchor_keeps_the_anchor_content_in_place() {
+        let (old, after) = anchor_rows();
+        let state = gpui::ListState::new(old.len(), ListAlignment::Top, px(200.))
+            .with_uniform_item_height(px(40.));
+        // 视口顶：笑脸区块第 1 个网格行（即 Builtin(0..3) 那一排）。
+        state.scroll_to(ListOffset {
+            item_ix: 3,
+            offset_in_item: px(0.),
+        });
+        let anchor = capture_anchor(&old, &state);
+
+        // 重建后行集合全量重排、滚动已归零：实体锚定要把视口顶放回「同一排内容」。
+        let new_state = gpui::ListState::new(after.len(), ListAlignment::Top, px(200.));
+        restore_anchor(&new_state, &after, anchor, 40.);
+        let top = new_state.logical_scroll_top();
+        // 旧行 3（笑脸第一排）在新集合里整体后移一行 → 新行 4，内容仍是同一排。
+        assert_eq!(top.item_ix, 4);
+        assert_eq!(top.offset_in_item, px(0.));
+    }
+
+    /// 锚定区块结构变化（折叠成只剩标题行）时，块内行差钳到末行，视口顶就近落在标题行；
+    /// 锚定区块消失时退化为像素锚定。
+    #[test]
+    fn restore_anchor_falls_back_when_the_section_shrinks_or_disappears() {
+        let (rows, _) = anchor_rows();
+        let state = gpui::ListState::new(rows.len(), ListAlignment::Top, px(200.))
+            .with_uniform_item_height(px(40.));
+        // 视口顶在笑脸区块最后一个网格行：块内行差 2。
+        state.scroll_to(ListOffset {
+            item_ix: 4,
+            offset_in_item: px(0.),
+        });
+        let anchor = capture_anchor(&rows, &state);
+        assert_eq!(anchor.local_ix, 2);
+
+        // 笑脸区块被折叠：只剩标题行。行差钳到 0，视口顶落在标题行。
+        let folded = vec![
+            Row::Header {
+                label: "最近使用".into(),
+                category: Id::Recent,
+                folded: false,
+            },
+            Row::Grid {
+                section: Some(Id::Recent),
+                cells: vec![Cell::Recent("😀".into())],
+            },
+            Row::Header {
+                label: "笑脸与情感".into(),
+                category: Id::SmileysEmotion,
+                folded: true,
+            },
+        ];
+        let new_state = gpui::ListState::new(folded.len(), ListAlignment::Top, px(200.));
+        restore_anchor(&new_state, &folded, anchor, 40.);
+        let top = new_state.logical_scroll_top();
+        assert_eq!(top.item_ix, 2);
+        assert_eq!(top.offset_in_item, px(0.));
+
+        // 笑脸区块整体消失（没有任何标题行）：退化为像素锚定，新旧像素位置一致。
+        let dropped = vec![
+            Row::Header {
+                label: "最近使用".into(),
+                category: Id::Recent,
+                folded: false,
+            },
+            Row::Grid {
+                section: Some(Id::Recent),
+                cells: vec![Cell::Recent("😀".into())],
+            },
+        ];
+        let pixel_state = gpui::ListState::new(dropped.len(), ListAlignment::Top, px(200.));
+        restore_anchor(&pixel_state, &dropped, anchor, 40.);
+        // 旧像素位置 = 4 行 × 40；新集合末行是 1，scroll_to 钳到末行。
+        assert_eq!(pixel_state.logical_scroll_top().item_ix, dropped.len());
+        assert_eq!(pixel_state.logical_scroll_top().offset_in_item, px(0.));
+    }
+
+    /// 视口处于区块外的搜索态（没有标题行）：捕获退化为像素锚定，恢复按像素换算。
+    #[test]
+    fn capture_and_restore_fall_back_to_pixels_without_sections() {
+        let rows = vec![
+            Row::Grid {
+                section: None,
+                cells: vec![Cell::Builtin(0), Cell::Builtin(1)],
+            },
+            Row::Grid {
+                section: None,
+                cells: vec![Cell::Builtin(2), Cell::Builtin(3)],
+            },
+            Row::Grid {
+                section: None,
+                cells: vec![Cell::Builtin(4)],
+            },
+        ];
+        let state = gpui::ListState::new(rows.len(), ListAlignment::Top, px(200.))
+            .with_uniform_item_height(px(40.));
+        state.scroll_to(ListOffset {
+            item_ix: 1,
+            offset_in_item: px(5.),
+        });
+        let anchor = capture_anchor(&rows, &state);
+        assert_eq!(anchor.category, None);
+
+        let new_state = gpui::ListState::new(rows.len(), ListAlignment::Top, px(200.));
+        restore_anchor(&new_state, &rows, anchor, 40.);
+        let top = new_state.logical_scroll_top();
+        assert_eq!(top.item_ix, 1);
+        assert_eq!(top.offset_in_item, px(5.));
+    }
+
+    /// 像素兜底档（无区块锚点时）：45px 位置换算回「1 行 + 5px 行内偏移」精确往返。
+    #[test]
+    fn scroll_to_pixel_round_trips_the_inline_offset() {
+        let rows = vec![
+            Row::Grid {
+                section: None,
+                cells: vec![Cell::Builtin(0)],
+            },
+            Row::Grid {
+                section: None,
+                cells: vec![Cell::Builtin(1)],
+            },
+            Row::Grid {
+                section: None,
+                cells: vec![Cell::Builtin(2)],
+            },
+        ];
+        let state = gpui::ListState::new(rows.len(), ListAlignment::Top, px(200.));
+        scroll_to_pixel(&state, &rows, 45., 40.);
+        let top = state.logical_scroll_top();
+        assert_eq!(top.item_ix, 1);
+        assert_eq!(top.offset_in_item, px(5.));
     }
 }
