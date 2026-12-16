@@ -98,17 +98,32 @@ fn build_emoji_png(out_dir: &Path) {
         .collect();
 
     let mut scanned = scan_emoji_png(png_dir, &slugs);
-    // 开关语义是"重新生成"，不是"校验失败才生成"：字体或排版参数变化时也要能主动重跑。
-    if export_requested() {
+    // 两级生成策略：
+    // 1. `KP_EXPORT_EMOJI=1` 无条件强制重刷（字体或排版参数变化时主动重跑，校验通过也会重跑）；
+    // 2. 校验不通过时自动补全（首次克隆 / 清理 target 后资源缺失，省掉手动步骤）。
+    let regenerated = if export_requested() {
         log_build("KP_EXPORT_EMOJI=1：重新生成表情 PNG…");
         emoji_export::export(png_dir, &sources, out_dir);
         scanned = scan_emoji_png(png_dir, &slugs);
-    }
+        true
+    } else if let Err(reason) = check_emoji_png(&scanned.0, &scanned.1, &slugs) {
+        log_build(&format!("表情 PNG 缺失，自动生成：{reason}"));
+        emoji_export::export(png_dir, &sources, out_dir);
+        scanned = scan_emoji_png(png_dir, &slugs);
+        true
+    } else {
+        false
+    };
     if let Err(reason) = check_emoji_png(&scanned.0, &scanned.1, &slugs) {
         panic!(
             "表情 PNG 缺失或与 emoji-test.txt 不一致（{reason}）。\n\
-             运行 `$env:KP_EXPORT_EMOJI=1; cargo build -p kwikpaste-emoji` 重新生成\
-             （需要 Windows 与 Edge/Chrome）。"
+             {}\n\
+             运行 `$env:KP_EXPORT_EMOJI=1; cargo build -p kwikpaste-emoji` 强制重新生成",
+            if regenerated {
+                "已自动生成过一次仍未通过：请检查上面的构建警告（常见原因：本机没有 Edge/Chrome，或渲染失败）"
+            } else {
+                ""
+            }
         );
     }
     let mut entries = scanned.0;
