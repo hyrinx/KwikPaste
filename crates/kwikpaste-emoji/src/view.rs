@@ -110,8 +110,40 @@ pub struct EmojiPaths {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Cell {
     Builtin(usize),
-    Recent(String),
-    Favorite(String),
+    Recent(RuntimeCell),
+    Favorite(RuntimeCell),
+}
+
+/// 最近使用 / 常用格子：构建 `rows` 时一次性把字形和展示名解析好，
+/// 渲染热路径只克隆 `SharedString`，不再二分查找名称或复制 `String`。
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct RuntimeCell {
+    glyph: SharedString,
+    name: SharedString,
+}
+
+impl RuntimeCell {
+    /// 按字形解析展示名：静态名称表查得到就用中文名，查不到退回字形本身。
+    fn resolve(glyph: &str) -> Self {
+        let glyph_text = SharedString::from(glyph);
+        let name = data().name_of(glyph).unwrap_or_else(|| glyph_text.clone());
+        Self {
+            glyph: glyph_text,
+            name,
+        }
+    }
+}
+
+impl From<&str> for RuntimeCell {
+    fn from(glyph: &str) -> Self {
+        Self::resolve(glyph)
+    }
+}
+
+impl From<String> for RuntimeCell {
+    fn from(glyph: String) -> Self {
+        Self::resolve(&glyph)
+    }
 }
 
 /// 一次点击要执行的动作。
@@ -290,7 +322,7 @@ impl EmojiView {
                 continue;
             };
             for cell in cells {
-                if let Some((glyph, _)) = self.cell_glyph_and_name(cell) {
+                if let Some((glyph, _)) = cell_glyph_and_name(cell) {
                     glyphs.push(glyph);
                 }
             }
@@ -333,7 +365,7 @@ impl EmojiView {
                 visible_rows += 1;
             }
             for cell in cells {
-                let Some((glyph, _)) = self.cell_glyph_and_name(cell) else {
+                let Some((glyph, _)) = cell_glyph_and_name(cell) else {
                     continue;
                 };
                 let key = PngCache::key_of(glyph.as_ref());
@@ -787,10 +819,16 @@ impl EmojiView {
         // 整体列表：每个分类一个区块，标题行作为锚点；顺序固定为数据里的分类顺序。
         for definition in EMOJI_CATEGORIES {
             let cells: Vec<Cell> = match definition.id {
-                EmojiCategoryId::Recent => self.recent.iter().cloned().map(Cell::Recent).collect(),
-                EmojiCategoryId::Favorite => {
-                    self.favorites.iter().cloned().map(Cell::Favorite).collect()
-                }
+                EmojiCategoryId::Recent => self
+                    .recent
+                    .iter()
+                    .map(|glyph| Cell::Recent(RuntimeCell::resolve(glyph)))
+                    .collect(),
+                EmojiCategoryId::Favorite => self
+                    .favorites
+                    .iter()
+                    .map(|glyph| Cell::Favorite(RuntimeCell::resolve(glyph)))
+                    .collect(),
                 category => self.builtin_cells(category, _cx),
             };
             push_section(
@@ -804,33 +842,6 @@ impl EmojiView {
         rows
     }
 
-    /// 格子的字形与展示名（tooltip 用）；数据下标越界时返回 `None`（数据只在启动时解析，正常不发生）。
-    /// 字形与名称是 `SharedString`：网格每帧渲染上百个格子，引用计数克隆避免堆分配。
-    fn cell_glyph_and_name(&self, cell: &Cell) -> Option<(SharedString, Option<SharedString>)> {
-        match cell {
-            Cell::Builtin(index) => data()
-                .items
-                .get(*index)
-                .map(|item| (item.glyph.clone(), Some(item.name.clone()))),
-            Cell::Recent(glyph) => Some((SharedString::from(glyph.clone()), None)),
-            Cell::Favorite(glyph) => Some((SharedString::from(glyph.clone()), None)),
-        }
-    }
-
-    /// 格子的显示名：内置项取数据里的名称，最近 / 常用项按字形反查；查不到时退回字形本身。
-    fn cell_display_name(&self, cell: &Cell) -> SharedString {
-        match cell {
-            Cell::Builtin(index) => data()
-                .items
-                .get(*index)
-                .map(|item| item.name.clone())
-                .unwrap_or_default(),
-            Cell::Recent(glyph) | Cell::Favorite(glyph) => data()
-                .name_of(glyph)
-                .unwrap_or_else(|| SharedString::from(glyph.clone())),
-        }
-    }
-
     /// 指针下格子：计数结果与显示名；坐标失效时为 `None`。
     fn hovered_cell(&self) -> Option<(Position, SharedString)> {
         let (row, column) = self.hovered?;
@@ -840,7 +851,7 @@ impl EmojiView {
         };
         Some((
             cell_position(&self.rows, row, column)?,
-            self.cell_display_name(cell),
+            cell_display_name(cell),
         ))
     }
 
@@ -1423,7 +1434,7 @@ fn cell_total(rows: &[Row]) -> usize {
         .sum()
 }
 
-/// 这个区块的格子是否计入 [`cell_total`]：最近使用与常用是运行时集合，不计入。
+/// 这个区块的格子是否计入 [`Self::cell_total`]：最近使用与常用是运行时集合，不计入。
 fn counted_section(section: Option<EmojiCategoryId>) -> bool {
     !matches!(
         section,
@@ -1433,7 +1444,7 @@ fn counted_section(section: Option<EmojiCategoryId>) -> bool {
 
 /// 第 `row` 行第 `column` 列格子在底栏的计数；坐标失效时为 `None`。
 /// 内置格子直接取全量数据下标作为序号（折叠移除区块不影响序号），
-/// 总数用 [`builtin_total`]；最近使用 / 常用只在本区块内编号。
+/// 总数用 [`Self::builtin_total`]；最近使用 / 常用只在本区块内编号。
 fn cell_position(rows: &[Row], row: usize, column: usize) -> Option<Position> {
     let (section, cells) = match rows.get(row)? {
         Row::Grid { section, cells } => (*section, cells),
@@ -1487,6 +1498,27 @@ fn cell_content(view: &EmojiView, glyph: &SharedString) -> AnyElement {
     }
 }
 
+/// 格子的字形与展示名（tooltip、底栏共用）；数据下标越界时返回 `None`（数据只在启动时解析，正常不发生）。
+///
+/// 内置项取静态表；最近使用 / 常用项取 [`RuntimeCell`] 在构建 `rows` 时缓存好的
+/// 字形与名称，渲染路径不再做名称反查和堆分配。
+fn cell_glyph_and_name(cell: &Cell) -> Option<(SharedString, SharedString)> {
+    match cell {
+        Cell::Builtin(index) => data()
+            .items
+            .get(*index)
+            .map(|item| (item.glyph.clone(), item.name.clone())),
+        Cell::Recent(item) | Cell::Favorite(item) => Some((item.glyph.clone(), item.name.clone())),
+    }
+}
+
+/// 格子的显示名：与 tooltip 同源，保证底栏与悬浮提示一致。
+fn cell_display_name(cell: &Cell) -> SharedString {
+    cell_glyph_and_name(cell)
+        .map(|(_, name)| name)
+        .unwrap_or_default()
+}
+
 /// 一个 emoji 格子：指针停在上面时铺底（与剪贴板卡片的当前项同一档底色），
 /// 点击按宿主设置粘贴或复制。
 fn cell_element(
@@ -1495,7 +1527,7 @@ fn cell_element(
     index: (usize, usize),
     cx: &mut Context<EmojiView>,
 ) -> AnyElement {
-    let Some((glyph, name)) = view.cell_glyph_and_name(&cell) else {
+    let Some((glyph, name)) = cell_glyph_and_name(&cell) else {
         return div().into_any_element();
     };
     let tokens = theme::semantic(cx);
@@ -1528,21 +1560,25 @@ fn cell_element(
                 None => cell,
             }
         });
-    let element = if let Some(name) = name {
-        element.kp_tooltip(name)
-    } else {
-        element
-    };
-    let element = element.on_click(cx.listener(move |view, event: &ClickEvent, _, cx| {
-        // 单击 / 双击的时机与动作跟剪贴板条目共用同一份设置。
-        let Some(action) = view.click_action(event.click_count()) else {
-            return;
-        };
-        match action {
-            ClickAction::Paste => view.pick(picked.clone(), cx),
-            ClickAction::Copy => view.copy(picked.clone(), cx),
-        }
-    }));
+    // 所有格子（内置、最近使用、常用）统一挂名称 tooltip；悬停追踪与 tooltip 共用一个
+    // on_hover（见 `TooltipExt::kp_tooltip_with_hover`），不再额外包一层 hover 容器。
+    let element = element
+        .on_click(cx.listener(move |view, event: &ClickEvent, _, cx| {
+            // 单击 / 双击的时机与动作跟剪贴板条目共用同一份设置。
+            let Some(action) = view.click_action(event.click_count()) else {
+                return;
+            };
+            match action {
+                ClickAction::Paste => view.pick(picked.clone(), cx),
+                ClickAction::Copy => view.copy(picked.clone(), cx),
+            }
+        }))
+        .kp_tooltip_with_hover(
+            name,
+            cx.listener(move |view, hovered: &bool, _, cx| {
+                view.hover_cell((row, column), *hovered, cx);
+            }),
+        );
 
     // 右键菜单：粘贴（同左键）、仅复制、切换常用。标签按常用状态动态取。
     let entity = cx.entity().downgrade();
@@ -1554,7 +1590,7 @@ fn cell_element(
         menu_texts.menu_remove_favorite,
     );
 
-    let element = context_menu(element, move |_, cx| {
+    context_menu(element, move |_, cx| {
         let is_favorite = menu_entity_is_favorite(&entity, cx, &favorite_glyph);
         let paste_entity = entity.clone();
         let copy_entity = entity.clone();
@@ -1593,18 +1629,7 @@ fn cell_element(
             )
             .into(),
         ]
-    });
-
-    // 外层只做悬停追踪：格子自己的 on_hover 已经给了 tooltip（gpui 每个元素只认一个 on_hover）。
-    div()
-        .id(("emoji-cell-hover", cell_id))
-        .size(px_rems(CELL))
-        .flex_none()
-        .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
-            view.hover_cell((row, column), *hovered, cx);
-        }))
-        .child(element)
-        .into_any_element()
+    })
 }
 
 /// 菜单打开时判断字形是否已在常用列表。
@@ -1618,10 +1643,11 @@ fn menu_entity_is_favorite(entity: &gpui::WeakEntity<EmojiView>, cx: &App, glyph
 mod tests {
     use super::{
         CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, builtin_total, capture_anchor,
-        cell_position, cell_total, restore_anchor, scroll_to_pixel, section_anchor,
+        cell_display_name, cell_glyph_and_name, cell_position, cell_total, restore_anchor,
+        scroll_to_pixel, section_anchor,
     };
     use crate::data::{EmojiCategoryId as Id, data};
-    use gpui::{ListAlignment, ListOffset, ListState, px};
+    use gpui::{ListAlignment, ListOffset, ListState, SharedString, px};
 
     /// 任意可用宽度下：格子与间距恒定，行内容不溢出、右缘余量不满一格。
     #[test]
@@ -2051,12 +2077,12 @@ mod tests {
         const COLUMNS: usize = 4;
         let recent = |count: usize| -> Vec<Cell> {
             (0..count)
-                .map(|index| Cell::Recent(format!("recent-{index}")))
+                .map(|index| Cell::Recent(format!("recent-{index}").into()))
                 .collect()
         };
         let favorites = |count: usize| -> Vec<Cell> {
             (0..count)
-                .map(|index| Cell::Favorite(format!("favorite-{index}")))
+                .map(|index| Cell::Favorite(format!("favorite-{index}").into()))
                 .collect()
         };
         let builtins: Vec<Cell> = (0..8).map(Cell::Builtin).collect();
@@ -2091,7 +2117,7 @@ mod tests {
         const COLUMNS: usize = 4;
         let favorites = |count: usize| -> Vec<Cell> {
             (0..count)
-                .map(|index| Cell::Favorite(format!("favorite-{index}")))
+                .map(|index| Cell::Favorite(format!("favorite-{index}").into()))
                 .collect()
         };
         let builtins: Vec<Cell> = (0..8).map(Cell::Builtin).collect();
@@ -2186,5 +2212,42 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// 最近使用 / 常用格子与内置格子共用同一份展示名：tooltip 与底栏取到同一个名称，
+    /// 派生中文名（国旗等）能按字形反查，未知字形退回字形本身。
+    #[test]
+    fn recent_and_favorite_cells_resolve_tooltip_names() {
+        let flag = "🇮🇹";
+        let Some(expected) = data().name_of(flag) else {
+            panic!("静态名称表应包含国旗");
+        };
+        assert_eq!(expected, "旗: 意大利");
+
+        let builtin = match data().items.iter().position(|item| item.glyph == flag) {
+            Some(index) => Cell::Builtin(index),
+            None => panic!("数据应包含国旗"),
+        };
+        for cell in [
+            Cell::Recent(flag.into()),
+            Cell::Favorite(flag.into()),
+            builtin,
+        ] {
+            let Some((glyph, name)) = cell_glyph_and_name(&cell) else {
+                panic!("格子应可解析");
+            };
+            assert_eq!(glyph, flag);
+            assert_eq!(name, expected);
+            assert_eq!(cell_display_name(&cell), expected);
+        }
+
+        // 表外字形不丢 tooltip：名称退回字形本身，底栏与 tooltip 保持一致。
+        let unknown = Cell::Recent("custom-glyph".into());
+        assert_eq!(cell_display_name(&unknown), "custom-glyph");
+        assert_eq!(
+            cell_glyph_and_name(&unknown).map(|(_, name)| name),
+            Some(SharedString::from("custom-glyph"))
+        );
+        assert!(cell_glyph_and_name(&Cell::Builtin(usize::MAX)).is_none());
     }
 }

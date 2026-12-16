@@ -93,12 +93,25 @@ pub(crate) fn render_tooltip(
 /// 给可交互元素挂 Tooltip。图标按钮必须挂：它的文字同时是读屏名称（见 [`crate::Button::icon`]）。
 pub trait TooltipExt: StatefulInteractiveElement + ParentElement + Sized {
     fn kp_tooltip(self, text: impl Into<SharedString>) -> Self {
+        self.kp_tooltip_with_hover(text, |_, _, _| {})
+    }
+
+    /// 同 [`Self::kp_tooltip`]，并在同一个 `on_hover` 回调里先转发悬停状态变化。
+    ///
+    /// gpui 每个元素只支持一个 `on_hover`：需要同时跟踪悬停（例如网格记录当前格给底栏）
+    /// 时用这个入口，避免为拆两个监听再包一层元素。
+    fn kp_tooltip_with_hover(
+        self,
+        text: impl Into<SharedString>,
+        on_hover_change: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
         let text = text.into();
         let bounds: Rc<Cell<Bounds<Pixels>>> = Rc::default();
         let writer = bounds.clone();
 
         self.on_prepaint(move |element_bounds, _, _| writer.set(element_bounds))
             .on_hover(move |hovered, window, cx| {
+                on_hover_change(hovered, window, cx);
                 let Some(overlays) = overlay::overlays(window, cx) else {
                     return;
                 };
