@@ -1162,7 +1162,9 @@ impl EmojiView {
         if !self.query.trim().is_empty() {
             return texts::with_count(&texts.footer_search_results, total);
         }
-        texts::with_count(&texts.footer_total, total)
+        // 「共 N 项」是表情库的全量口径：折叠分类区块只是收起展示，
+        // 不改变库里内置格子的数量，所以这里不用可见的 rows 计数。
+        texts::with_count(&texts.footer_total, builtin_total())
     }
 
     /// 铺满网格容器的隐形测量层：布局回调里按实际宽修正列数。
@@ -1403,15 +1405,15 @@ fn scroll_to_pixel(state: &ListState, rows: &[Row], scroll_px: f32, row_px: f32)
     });
 }
 
-/// 这个区块的格子是否计入「共 N 项」的总数：最近使用与常用是运行时集合，不计入。
-fn counted_section(section: Option<EmojiCategoryId>) -> bool {
-    !matches!(
-        section,
-        Some(EmojiCategoryId::Recent | EmojiCategoryId::Favorite)
-    )
+/// 表情库全量内置格子总数：数据里的 `items` 数，与折叠、搜索状态无关；
+/// 底栏「共 N 项」与内置格子的序号都用这个恒定口径。
+fn builtin_total() -> usize {
+    data().items.len()
 }
 
-/// 计入总数的可见格子数（标题行与最近使用 / 常用不计）。
+/// 当前 `rows` 里计入的内置格子数（标题行与最近使用 / 常用不计）。
+/// 折叠会把区块的格行从 `rows` 里移除，因此这个值随折叠变化；
+/// 它只用于自测计数和搜索命中数，不作为底栏「共 N 项」的正常口径。
 fn cell_total(rows: &[Row]) -> usize {
     rows.iter()
         .filter_map(|row| match row {
@@ -1421,8 +1423,17 @@ fn cell_total(rows: &[Row]) -> usize {
         .sum()
 }
 
+/// 这个区块的格子是否计入 [`cell_total`]：最近使用与常用是运行时集合，不计入。
+fn counted_section(section: Option<EmojiCategoryId>) -> bool {
+    !matches!(
+        section,
+        Some(EmojiCategoryId::Recent | EmojiCategoryId::Favorite)
+    )
+}
+
 /// 第 `row` 行第 `column` 列格子在底栏的计数；坐标失效时为 `None`。
-/// 最近使用 / 常用只在本区块内编号，其余按全网格连续编号。
+/// 内置格子直接取全量数据下标作为序号（折叠移除区块不影响序号），
+/// 总数用 [`builtin_total`]；最近使用 / 常用只在本区块内编号。
 fn cell_position(rows: &[Row], row: usize, column: usize) -> Option<Position> {
     let (section, cells) = match rows.get(row)? {
         Row::Grid { section, cells } => (*section, cells),
@@ -1432,18 +1443,10 @@ fn cell_position(rows: &[Row], row: usize, column: usize) -> Option<Position> {
         return None;
     }
 
-    if counted_section(section) {
-        let before: usize = rows
-            .iter()
-            .take(row)
-            .filter_map(|item| match item {
-                Row::Grid { section, cells } if counted_section(*section) => Some(cells.len()),
-                _ => None,
-            })
-            .sum();
+    if let (Some(_), Some(Cell::Builtin(index))) = (section, cells.get(column)) {
         return Some(Position {
-            index: before + column + 1,
-            count: cell_total(rows),
+            index: *index + 1,
+            count: builtin_total(),
             section: None,
         });
     }
@@ -1614,10 +1617,10 @@ fn menu_entity_is_favorite(entity: &gpui::WeakEntity<EmojiView>, cx: &App, glyph
 #[cfg(test)]
 mod tests {
     use super::{
-        CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, capture_anchor, cell_position, cell_total,
-        restore_anchor, scroll_to_pixel, section_anchor,
+        CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, builtin_total, capture_anchor,
+        cell_position, cell_total, restore_anchor, scroll_to_pixel, section_anchor,
     };
-    use crate::data::EmojiCategoryId as Id;
+    use crate::data::{EmojiCategoryId as Id, data};
     use gpui::{ListAlignment, ListOffset, ListState, px};
 
     /// 任意可用宽度下：格子与间距恒定，行内容不溢出、右缘余量不满一格。
@@ -1637,8 +1640,8 @@ mod tests {
         }
     }
 
-    /// 底栏计数：标题行不计，内置区块跨行连续编号；最近使用 / 常用不计入总数，
-    /// 只在本区块内编号。
+    /// 底栏计数：标题行不计，内置格子按全量数据下标编号，分母是恒定全量总数；
+    /// 最近使用 / 常用不计入总数，只在本区块内编号。
     #[test]
     fn footer_counts_skip_headers_and_keep_recent_and_favorites_out_of_total() {
         let rows = vec![
@@ -1666,17 +1669,18 @@ mod tests {
             },
         ];
 
-        // 总数只算内置区块：最近使用的 2 个不在内。
+        // 可见格子计数只算内置区块：最近使用的 2 个不在内。
         assert_eq!(cell_total(&rows), 4);
 
-        // 内置区块跨行连续编号，分母是计入总数的总量。
+        // 内置格子取全量数据下标作序号（1 起），分母是恒定的全量总数、与折叠无关。
+        assert_eq!(builtin_total(), data().items.len());
         assert_eq!(
             cell_position(&rows, 3, 0).map(|at| (at.index, at.count, at.section)),
-            Some((1, 4, None))
+            Some((1, builtin_total(), None))
         );
         assert_eq!(
             cell_position(&rows, 4, 0).map(|at| (at.index, at.count, at.section)),
-            Some((4, 4, None))
+            Some((4, builtin_total(), None))
         );
 
         // 最近使用：只在本区块内编号，并带上自身分类以便换成区块内文案。
@@ -1689,6 +1693,43 @@ mod tests {
         assert!(cell_position(&rows, 0, 0).is_none());
         assert!(cell_position(&rows, 1, 2).is_none());
         assert!(cell_position(&rows, 9, 0).is_none());
+    }
+
+    /// 折叠分类只是把该区块的格行从 rows 里移除，全量总数与内置格子的序号都不受影响。
+    #[test]
+    fn folding_sections_does_not_change_the_builtin_total_or_index() {
+        // 展开态：笑脸在 rows 里。
+        let expanded = vec![
+            Row::Header {
+                label: "笑脸与情感".into(),
+                category: Id::SmileysEmotion,
+                folded: false,
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(0), Cell::Builtin(1), Cell::Builtin(2)],
+            },
+            Row::Grid {
+                section: Some(Id::SmileysEmotion),
+                cells: vec![Cell::Builtin(3)],
+            },
+        ];
+        // 折叠态：只剩该分类的标题行，格行全部移出 rows。
+        let folded = vec![Row::Header {
+            label: "笑脸与情感".into(),
+            category: Id::SmileysEmotion,
+            folded: true,
+        }];
+
+        // 布局内的可见格数随折叠下降……
+        assert_eq!(cell_total(&expanded), 4);
+        assert_eq!(cell_total(&folded), 0);
+        // ……但「共 N 项」和内置格子的序号走全量口径，不随折叠变化。
+        assert_eq!(builtin_total(), data().items.len());
+        assert_eq!(
+            cell_position(&expanded, 1, 2).map(|at| (at.index, at.count, at.section)),
+            Some((3, builtin_total(), None))
+        );
     }
 
     /// 页签锚点就是该分类标题行的下标；空区块（没有标题行）回顶部。
