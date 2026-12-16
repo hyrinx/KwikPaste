@@ -195,6 +195,8 @@ pub struct EmojiView {
     tabs_slide: TabSlide,
     /// 预烘焙 PNG 图集：格子只画图片，不再走系统字体字形。
     pub(crate) png: crate::png_cache::PngCache,
+    /// 最近一次折叠状态落盘的耗时（微秒，自测诊断用）。
+    last_fold_save_us: f64,
 }
 
 impl EventEmitter<EmojiEvent> for EmojiView {}
@@ -379,6 +381,99 @@ impl EmojiView {
         (self.rows.len(), cell_total(&self.rows))
     }
 
+    /// 自测：清空折叠状态（跑分前确保所有分类处于展开态）。
+    #[doc(hidden)]
+    pub fn bench_reset_folded(&mut self, cx: &mut Context<Self>) {
+        if self.folded.is_empty() {
+            return;
+        }
+        self.folded.clear();
+        folded::save(&self.paths.folded, &self.folded);
+        self.rows_dirty = true;
+        self.rows_preserve_scroll = false;
+        cx.notify();
+    }
+
+    /// 自测：只定位到分类标题（等价点页签的 scroll_to 部分，不重建行、不改搜索词）。
+    #[doc(hidden)]
+    pub fn bench_scroll_to_category(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
+        self.state.scroll_to(ListOffset {
+            item_ix: section_anchor(&self.rows, category),
+            offset_in_item: px(0.),
+        });
+        cx.notify();
+    }
+
+    /// 自测：走 Rail 页签的点击入口定位到分类。
+    #[doc(hidden)]
+    pub fn bench_click_category_tab(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
+        self.click_category_tab(category, cx);
+    }
+
+    /// 自测：切换一个分类区块的折叠态（与点击标题行同一路径）。
+    #[doc(hidden)]
+    pub fn bench_toggle_folded(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
+        self.toggle_folded(category, cx);
+    }
+
+    /// 自测：分类区块当前的折叠态；区块为空（没有标题行）时返回 `None`。
+    #[doc(hidden)]
+    pub fn bench_section_folded(&self, category: EmojiCategoryId) -> Option<bool> {
+        self.rows.iter().find_map(|row| match row {
+            Row::Header {
+                category: row_category,
+                folded,
+                ..
+            } if *row_category == category => Some(*folded),
+            _ => None,
+        })
+    }
+
+    /// 自测：上一渲染帧画成占位的格子数。
+    #[doc(hidden)]
+    pub fn bench_frame_placeholders(&self) -> u64 {
+        self.png.frame_placeholders()
+    }
+
+    /// 自测：当前内存里留存的图片 key。
+    #[doc(hidden)]
+    pub fn bench_retained_keys(&self) -> Vec<String> {
+        self.png.retained_keys()
+    }
+
+    /// 自测：当前视口登记的图片 key。
+    #[doc(hidden)]
+    pub fn bench_visible_keys(&self) -> Vec<String> {
+        self.png.visible_keys()
+    }
+
+    /// 自测：最近一次折叠状态落盘耗时（微秒）。
+    #[doc(hidden)]
+    pub fn bench_last_save_us(&self) -> f64 {
+        self.last_fold_save_us
+    }
+
+    /// 自测：一步跳到列表最底部（等价 End 键/拖滚动条到底）。
+    #[doc(hidden)]
+    pub fn bench_scroll_to_bottom(&mut self, cx: &mut Context<Self>) {
+        let last = self.rows.len().saturating_sub(1);
+        self.state.scroll_to(ListOffset {
+            item_ix: last,
+            offset_in_item: px(0.),
+        });
+        cx.notify();
+    }
+
+    /// 自测：一步回到列表顶部。
+    #[doc(hidden)]
+    pub fn bench_scroll_to_top(&mut self, cx: &mut Context<Self>) {
+        self.state.scroll_to(ListOffset {
+            item_ix: 0,
+            offset_in_item: px(0.),
+        });
+        cx.notify();
+    }
+
     /// 视口顶部当前所在的分类：从顶部行向上找最近的标题行（页签高亮跟随滚动的依据）。
     fn visible_category(&self) -> Option<EmojiCategoryId> {
         let reached = self
@@ -425,6 +520,7 @@ impl EmojiView {
             pending: None,
             tabs_slide: TabSlide::new(0),
             png: crate::png_cache::PngCache::embedded(),
+            last_fold_save_us: 0.,
         }
     }
 
@@ -572,7 +668,9 @@ impl EmojiView {
         if !self.folded.insert(category) {
             self.folded.remove(&category);
         }
+        let save_started = Instant::now();
         folded::save(&self.paths.folded, &self.folded);
+        self.last_fold_save_us = save_started.elapsed().as_secs_f64() * 1e6;
         self.rows_dirty = true;
         self.rows_preserve_scroll = true;
         cx.notify();
@@ -758,6 +856,13 @@ impl EmojiView {
         ((available + CELL_GAP) / CELL_STEP).floor().max(1.) as usize
     }
 
+    /// Rail 形态页签的点击处理：只登记目标分类，下一帧由 `pending` 定位到标题行。
+    fn click_category_tab(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
+        self.category = category;
+        self.pending = Some(category);
+        cx.notify();
+    }
+
     fn category_button(
         &self,
         id: SharedString,
@@ -776,10 +881,7 @@ impl EmojiView {
 
         icon_button(cx, id, Glyph::Icon(icon), label, None, look)
             .on_click(cx.listener(move |view, _, _, cx| {
-                // Rail 形态的页签在本视图内，与宿主分组栏一样要定位到对应区块。
-                view.category = category;
-                view.pending = Some(category);
-                cx.notify();
+                view.click_category_tab(category, cx);
             }))
             .role(Role::Tab)
             .aria_selected(selected)
@@ -831,9 +933,7 @@ impl Render for EmojiView {
         self.run_motion(window, cx);
         // 解码后按格子显示所需的物理像素尺寸重采样（见 `decode_key`）：CPU 缓冲与
         // GPU 图集都按显示尺寸而不是 72×72 源图计，DPI 2x 时也仅为逻辑 31px 的两倍。
-        let side = (px_rems(CELL * 0.86)
-            .to_pixels(window.rem_size())
-            .as_f32()
+        let side = (px_rems(CELL * 0.86).to_pixels(window.rem_size()).as_f32()
             * window.scale_factor())
         .round() as u32;
         self.png.set_decode_size(side);
@@ -857,7 +957,8 @@ impl Render for EmojiView {
             self.hovered = None;
             // 给未测量的行一个接近真实的行高，滚动条总量才不会从 0 长出来。
             let row_px = px_rems(ROW).to_pixels(window.rem_size());
-            self.state.reset_with_uniform_height(self.rows.len(), row_px);
+            self.state
+                .reset_with_uniform_height(self.rows.len(), row_px);
             if let Some(anchor) = anchor {
                 // 所有行等高（标题与网格行都是 ROW），区块内行号与行内偏移在重建后换算回
                 // 滚动位置精确无漂移；锚定区块消失（如最近使用清空）时退化为像素锚定。
@@ -1220,19 +1321,16 @@ fn capture_anchor(rows: &[Row], state: &ListState) -> ScrollAnchor {
 
     let top = state.logical_scroll_top();
     let top_ix = top.item_ix.min(rows.len().saturating_sub(1));
-    if let Some(category) = rows
-        .get(..=top_ix)
-        .and_then(|rows| {
-            rows.iter()
-                .rposition(|row| matches!(row, Row::Header { .. }))
-                .and_then(|ix| {
-                    rows.get(ix).and_then(|row| match row {
-                        Row::Header { category, .. } => Some((ix, *category)),
-                        _ => None,
-                    })
+    if let Some(category) = rows.get(..=top_ix).and_then(|rows| {
+        rows.iter()
+            .rposition(|row| matches!(row, Row::Header { .. }))
+            .and_then(|ix| {
+                rows.get(ix).and_then(|row| match row {
+                    Row::Header { category, .. } => Some((ix, *category)),
+                    _ => None,
                 })
-        })
-    {
+            })
+    }) {
         let (header_ix, anchor_category) = category;
         return ScrollAnchor {
             category: Some(anchor_category),
@@ -1271,7 +1369,11 @@ fn restore_anchor(state: &ListState, rows: &[Row], anchor: ScrollAnchor, row_px:
     // 区块行数：从标题行到下一个标题行（含标题本身）；折叠区块只有标题一行。
     let section_rows = 1 + rows
         .get(header_ix + 1..)
-        .map(|rows| rows.iter().take_while(|row| !matches!(row, Row::Header { .. })).count())
+        .map(|rows| {
+            rows.iter()
+                .take_while(|row| !matches!(row, Row::Header { .. }))
+                .count()
+        })
         .unwrap_or(0);
     // 区块结构变化（折叠、列数变化）时行数可能变少，行差就地钳到区块末行。
     let local_ix = anchor.local_ix.min(section_rows.saturating_sub(1));
@@ -1512,11 +1614,11 @@ fn menu_entity_is_favorite(entity: &gpui::WeakEntity<EmojiView>, cx: &App, glyph
 #[cfg(test)]
 mod tests {
     use super::{
-        CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, capture_anchor, cell_position,
-        cell_total, restore_anchor, scroll_to_pixel, section_anchor,
+        CELL, CELL_GAP, CELL_STEP, Cell, EmojiView, Row, capture_anchor, cell_position, cell_total,
+        restore_anchor, scroll_to_pixel, section_anchor,
     };
-    use gpui::{ListAlignment, ListOffset, px};
     use crate::data::EmojiCategoryId as Id;
+    use gpui::{ListAlignment, ListOffset, px};
 
     /// 任意可用宽度下：格子与间距恒定，行内容不溢出、右缘余量不满一格。
     #[test]

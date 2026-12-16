@@ -34,6 +34,8 @@ pub struct ViewportFill {
     pub cells: usize,
     /// 全显瞬间缓存的已解码图片数。
     pub cached: usize,
+    /// 这一代新登记的解码张数（视口命中缓存时为 0）。
+    pub miss: usize,
 }
 
 /// 首帧布局求证：canvas paint 回调里读到的权威几何与行统计（自测用）。
@@ -84,6 +86,8 @@ pub struct PngCache {
     miss: Cell<u64>,
     /// 渲染帧里拿不到图的格子数：滚动中 miss 未补齐会增长，收敛后为 0。
     placeholder: Cell<u64>,
+    /// 当前帧渲染时画成占位的格子数：每次 `sync` 开头清零，`image` 未命中时累加（自测用）。
+    frame_miss: Cell<u64>,
     /// 在途解码任务：每帧视口缺的图都立即发起（并发队列），完成时置位再被回收。
     /// 单任务串行会让快速滚动期间的新 miss 排不上队，停手才补图——「不及时出现」的根源。
     tasks: Vec<(Rc<Cell<bool>>, Task<()>)>,
@@ -124,6 +128,7 @@ impl PngCache {
             hit: Cell::new(0),
             miss: Cell::new(0),
             placeholder: Cell::new(0),
+            frame_miss: Cell::new(0),
             tasks: Vec::new(),
             fills: Vec::new(),
             fill_done: false,
@@ -156,6 +161,25 @@ impl PngCache {
     /// 滚动全程拿不到图的格子总数（诊断）。
     pub fn placeholders(&self) -> u64 {
         self.placeholder.get()
+    }
+
+    /// 上一渲染帧画成占位的格子数（`sync` 清零后按本帧未命中累计）。
+    pub fn frame_placeholders(&self) -> u64 {
+        self.frame_miss.get()
+    }
+
+    /// 当前内存里留存的图片 key（排序后，自测诊断用）。
+    pub fn retained_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.images.keys().cloned().collect();
+        keys.sort();
+        keys
+    }
+
+    /// 当前视口登记的 key（排序后，自测诊断用）。
+    pub fn visible_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.visible.iter().cloned().collect();
+        keys.sort();
+        keys
     }
 
     /// 自测：首帧布局求证快照。
@@ -223,6 +247,7 @@ impl PngCache {
             filled: None,
             cells: self.visible.len(),
             cached: self.images.len(),
+            miss: 0,
         });
         self.fill_done = false;
     }
@@ -253,6 +278,7 @@ impl PngCache {
         } else {
             self.miss.set(self.miss.get() + 1);
             self.placeholder.set(self.placeholder.get() + 1);
+            self.frame_miss.set(self.frame_miss.get() + 1);
         }
         found
     }
@@ -310,14 +336,12 @@ impl PngCache {
             .map(|chunk| {
                 let chunk = chunk.to_vec();
                 let decode_size = self.decode_size;
-                cx.background_spawn(
-                    async move {
-                        chunk
-                            .into_iter()
-                            .map(|key| decode_key(key, decode_size))
-                            .collect::<Vec<_>>()
-                    },
-                )
+                cx.background_spawn(async move {
+                    chunk
+                        .into_iter()
+                        .map(|key| decode_key(key, decode_size))
+                        .collect::<Vec<_>>()
+                })
             })
             .collect();
 
@@ -354,6 +378,7 @@ impl PngCache {
 
     /// 每次 render 开头调用：视口变化时严格淘汰视口外的图，再发起视口缺图的后台解码。
     pub fn sync(&mut self, window: &mut Window, cx: &mut Context<EmojiView>) {
+        self.frame_miss.set(0);
         let wanted = std::mem::take(&mut *self.wanted.borrow_mut());
         if wanted != self.visible {
             // 视口变了：只保留视口内的图。后台在途的图回来后若已滚出视口，直接丢弃
@@ -393,6 +418,9 @@ impl PngCache {
             })
             .cloned()
             .collect();
+        if let Some(fill) = self.fills.last_mut() {
+            fill.miss = missing.len();
+        }
         if missing.is_empty() {
             // 视口全命中（如回滚到已解码区域）：这一代在开计时当下即全显。
             self.finish_fill(Instant::now());
@@ -403,15 +431,12 @@ impl PngCache {
         }
 
         let decode_size = self.decode_size;
-        let load =
-            cx.background_spawn(
-                async move {
-                    missing
-                        .into_iter()
-                        .map(|key| decode_key(key, decode_size))
-                        .collect::<Vec<_>>()
-                },
-            );
+        let load = cx.background_spawn(async move {
+            missing
+                .into_iter()
+                .map(|key| decode_key(key, decode_size))
+                .collect::<Vec<_>>()
+        });
 
         let done = Rc::new(Cell::new(false));
         let done_flag = done.clone();
