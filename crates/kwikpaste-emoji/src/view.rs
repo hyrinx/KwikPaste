@@ -864,6 +864,9 @@ impl Render for EmojiView {
                 restore_anchor(&self.state, &self.rows, anchor, row_px.as_f32());
             }
             self.rows_preserve_scroll = false;
+            // `png.sync` 用的是上一帧绘制登记的视口，本帧重建行后必须再要一帧，
+            // 否则新视口的缺图要等下一次外部 notify 才会发起解码。
+            window.request_animation_frame();
         }
         if let Some(category) = self.pending.take() {
             // 页签定位：标题行顶到视口顶端（`scroll_to_reveal_item` 是「刚好露出」语义，
