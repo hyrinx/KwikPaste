@@ -8,26 +8,76 @@ use std::{
 
 fn main() {
     let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("缺少构建输出目录"));
-    // 原始数据保留在仓库中，二进制仅嵌入无损压缩后的内容。
-    for (source, name) in [
-        ("assets/data/emoji-test.txt", "emoji-test.txt.zst"),
-        ("assets/data/annotations-zh.xml", "annotations-zh.xml.zst"),
-    ] {
-        println!("cargo:rerun-if-changed={source}");
-        let data = std::fs::read(source).expect("无法读取 emoji 数据");
-        let packed = zstd::stream::encode_all(data.as_slice(), 19).expect("无法压缩 emoji 数据");
-        std::fs::write(out_dir.join(name), packed).expect("无法保存压缩后的 emoji 数据");
-    }
 
-    // 中文拼音索引：把 CLDR 中文注释转成「全拼 / 分词 / 首字母」匹配文本，构建期一次生成，
-    // 运行时只解压拼进搜索文本（搜索链路仍是普通子串匹配）。
-    let annotations =
+    // emoji-test.txt 原样压缩；原始数据保留在仓库中。
+    write_zst(
+        &out_dir,
+        "emoji-test.txt.zst",
+        &std::fs::read("assets/data/emoji-test.txt").expect("无法读取 emoji-test.txt"),
+    );
+    println!("cargo:rerun-if-changed=assets/data/emoji-test.txt");
+
+    // CLDR 把中文注释拆成两份：annotations/ 只有单码位，annotationsDerived/ 覆盖国旗、
+    // ZWJ 组合、keycap 等派生表情。derived 打底、annotations 同名同类型覆盖，合并后
+    // 同时供运行期解析与拼音索引使用。
+    let primary =
         std::fs::read_to_string("assets/data/annotations-zh.xml").expect("无法读取中文注释");
+    let derived = std::fs::read_to_string("assets/data/annotations-derived-zh.xml")
+        .expect("无法读取派生中文注释");
+    println!("cargo:rerun-if-changed=assets/data/annotations-zh.xml");
+    println!("cargo:rerun-if-changed=assets/data/annotations-derived-zh.xml");
+    let annotations = merge_annotations(&primary, &derived);
+    write_zst(&out_dir, "annotations-zh.xml.zst", annotations.as_bytes());
+
+    // 中文拼音索引：把合并后的 CLDR 中文注释转成「全拼 / 分词 / 首字母」匹配文本，
+    // 构建期一次生成，运行时只解压拼进搜索文本（搜索链路仍是普通子串匹配）。
     let pinyin = build_pinyin_index(&annotations);
-    let packed = zstd::stream::encode_all(pinyin.as_bytes(), 19).expect("无法压缩拼音索引");
-    std::fs::write(out_dir.join("emoji-pinyin.txt.zst"), packed).expect("无法保存拼音索引");
+    write_zst(&out_dir, "emoji-pinyin.txt.zst", pinyin.as_bytes());
 
     build_emoji_png(&out_dir);
+}
+
+/// 把数据以 zstd 最高档压缩写到构建输出目录。
+fn write_zst(out_dir: &Path, name: &str, data: &[u8]) {
+    let packed = zstd::stream::encode_all(data, 19).expect("无法压缩 emoji 数据");
+    std::fs::write(out_dir.join(name), packed).expect("无法保存压缩后的 emoji 数据");
+}
+
+/// 解析一行 `<annotation cp="…" [type="tts"]>文本</annotation>`，返回
+/// （去 VS16 的码点键, 是否 tts, 原始行）；与运行期解析的归一化口径一致。
+fn parse_annotation_raw(line: &str) -> Option<(String, bool, &str)> {
+    let marker = "<annotation cp=\"";
+    let cp_start = line.find(marker)? + marker.len();
+    let cp_end = line[cp_start..].find('"')? + cp_start;
+    let cp = strip_variation_selector(&line[cp_start..cp_end]);
+    if cp.is_empty() || !line.contains("</annotation>") {
+        return None;
+    }
+    let is_tts = line[cp_end..].contains("type=\"tts\"");
+    Some((cp, is_tts, line.trim()))
+}
+
+/// 合并 CLDR 的两份中文注释：`derived` 打底，`annotations` 同名同类型覆盖。
+fn merge_annotations(primary: &str, derived: &str) -> String {
+    use std::collections::BTreeMap;
+
+    let mut entries: BTreeMap<(String, bool), &str> = BTreeMap::new();
+    for source in [derived, primary] {
+        for line in source.lines() {
+            if let Some((cp, is_tts, raw)) = parse_annotation_raw(line) {
+                entries.insert((cp, is_tts), raw);
+            }
+        }
+    }
+
+    let mut merged = String::with_capacity(primary.len() + derived.len());
+    merged.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<annotations>\n");
+    for raw in entries.values() {
+        merged.push_str(raw);
+        merged.push('\n');
+    }
+    merged.push_str("</annotations>\n");
+    merged
 }
 
 /// emoji-test.txt 的一条 fully-qualified 记录。

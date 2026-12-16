@@ -424,4 +424,43 @@ mod tests {
             "挥手 emoji 的搜索文本必须含拼音"
         );
     }
+
+    /// CLDR 把组合/派生的中文注释放在 annotationsDerived/，合并后不能再回退英文短名。
+    #[test]
+    fn derived_annotations_cover_combined_emoji() {
+        let data = data();
+        let name = |glyph: &str| {
+            data.items
+                .iter()
+                .find(|item| item.glyph == glyph)
+                .map(|item| item.name.to_string())
+        };
+
+        // 国旗（区域指示符对）
+        assert_eq!(name("\u{1f1ee}\u{1f1f9}").as_deref(), Some("旗: 意大利"));
+        // ZWJ 家庭
+        assert_eq!(
+            name("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}\u{200d}\u{1f466}").as_deref(),
+            Some("家庭: 男人女人女孩男孩")
+        );
+        // 带 VS16 + ZWJ 的彩虹旗
+        assert_eq!(
+            name("\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}").as_deref(),
+            Some("彩虹旗")
+        );
+        // keycap 序列（# 带 VS16 + 组合用围合符）
+        assert_eq!(name("\u{23}\u{fe0f}\u{20e3}").as_deref(), Some("按键: #"));
+        // ZWJ 亲吻
+        assert_eq!(
+            name("\u{1f469}\u{200d}\u{2764}\u{fe0f}\u{200d}\u{1f48b}\u{200d}\u{1f468}").as_deref(),
+            Some("亲吻: 女人男人")
+        );
+        // 拼音索引也必须基于合并后的注释：意大利 → yidali。
+        assert!(
+            data.items.iter().any(|item| {
+                item.glyph == "\u{1f1ee}\u{1f1f9}" && item.search_text.contains("yidali")
+            }),
+            "派生中文名「旗: 意大利」的拼音应进入搜索文本"
+        );
+    }
 }
