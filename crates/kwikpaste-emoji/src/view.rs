@@ -1618,7 +1618,7 @@ mod tests {
         restore_anchor, scroll_to_pixel, section_anchor,
     };
     use crate::data::EmojiCategoryId as Id;
-    use gpui::{ListAlignment, ListOffset, px};
+    use gpui::{ListAlignment, ListOffset, ListState, px};
 
     /// 任意可用宽度下：格子与间距恒定，行内容不溢出、右缘余量不满一格。
     #[test]
@@ -1942,5 +1942,208 @@ mod tests {
         let top = state.logical_scroll_top();
         assert_eq!(top.item_ix, 1);
         assert_eq!(top.offset_in_item, px(5.));
+    }
+
+    // ---- 换行（最近/常用增删）与折叠场景的锚定测试辅助 ----
+
+    /// 按真实布局规则拼一个区块：标题行 + 每 `columns` 个格子一排；空列表不产生区块，
+    /// 收起时只剩标题行。
+    fn test_section(category: Id, cells: Vec<Cell>, folded: bool, columns: usize) -> Vec<Row> {
+        if cells.is_empty() {
+            return Vec::new();
+        }
+        let mut rows = vec![Row::Header {
+            label: "分类".into(),
+            category,
+            folded,
+        }];
+        if folded {
+            return rows;
+        }
+        for chunk in cells.chunks(columns) {
+            rows.push(Row::Grid {
+                section: Some(category),
+                cells: chunk.to_vec(),
+            });
+        }
+        rows
+    }
+
+    fn test_rows(sections: Vec<Vec<Row>>) -> Vec<Row> {
+        sections.into_iter().flatten().collect()
+    }
+
+    fn test_state(rows: &[Row]) -> ListState {
+        ListState::new(rows.len(), ListAlignment::Top, px(200.)).with_uniform_item_height(px(40.))
+    }
+
+    /// 当前视口顶部所在的网格行（分类 + 格子），用来比对「还是同一排内容」。
+    fn top_grid(rows: &[Row], state: &ListState) -> Option<(Option<Id>, Vec<Cell>)> {
+        match rows.get(state.logical_scroll_top().item_ix)? {
+            Row::Grid { section, cells } => Some((*section, cells.clone())),
+            Row::Header { .. } => None,
+        }
+    }
+
+    /// 捕获 → 重建 → 恢复后，视口顶部应仍是旧视口的同一排内容与同一行内偏移（视口不偏移）。
+    fn assert_visible_row_pinned(old: &[Row], old_ix: usize, offset: f32, new: &[Row]) {
+        let old_state = test_state(old);
+        old_state.scroll_to(ListOffset {
+            item_ix: old_ix,
+            offset_in_item: px(offset),
+        });
+        let anchor = capture_anchor(old, &old_state);
+        let restored = test_state(new);
+        restore_anchor(&restored, new, anchor, 40.);
+        assert_eq!(
+            top_grid(new, &restored),
+            top_grid(old, &old_state),
+            "视口顶部应停在旧视口同一排内容（old ix {old_ix} → new ix {}）",
+            restored.logical_scroll_top().item_ix
+        );
+        assert_eq!(restored.logical_scroll_top().offset_in_item, px(offset));
+    }
+
+    /// 最近 / 常用增删跨列换行（多一排 / 少一排）时，下方视口仍停在原内容与偏移。
+    #[test]
+    fn recent_and_favorite_wrap_keep_lower_viewport_pinned() {
+        const COLUMNS: usize = 4;
+        let recent = |count: usize| -> Vec<Cell> {
+            (0..count)
+                .map(|index| Cell::Recent(format!("recent-{index}")))
+                .collect()
+        };
+        let favorites = |count: usize| -> Vec<Cell> {
+            (0..count)
+                .map(|index| Cell::Favorite(format!("favorite-{index}")))
+                .collect()
+        };
+        let builtins: Vec<Cell> = (0..8).map(Cell::Builtin).collect();
+        let build = |recent_count: usize, favorite_count: usize| {
+            test_rows(vec![
+                test_section(Id::Recent, recent(recent_count), false, COLUMNS),
+                test_section(Id::Favorite, favorites(favorite_count), false, COLUMNS),
+                test_section(Id::SmileysEmotion, builtins.clone(), false, COLUMNS),
+            ])
+        };
+
+        // 最近 4 个占 1 排 → 第 5 个换出第 2 排：Recent h0 g1 (g2)；Favorite h3 g4；
+        // Smileys h5 g6 g7。下方视口顶（原行 6 = Smileys 第 2 排）随之后移一行到 7。
+        let before = build(4, 1);
+        let after = build(5, 1);
+        assert_visible_row_pinned(&before, 6, 12., &after);
+        // 最近删除一个跨行少 1 排：反向也保持同一排内容与偏移。
+        assert_visible_row_pinned(&after, 7, 12., &before);
+
+        // 常用 4 个占 1 排 → 第 5 个换出第 2 排；下方视口不跳。
+        let before = build(1, 4);
+        let after = build(1, 5);
+        assert_visible_row_pinned(&before, 6, 8., &after);
+        // 常用删除一个跨行少 1 排：反向保持。
+        assert_visible_row_pinned(&after, 7, 8., &before);
+    }
+
+    /// 视口正在最近 / 常用区块内部时，区块跨行增删仍保持行内偏移；区块缩到比原行差
+    /// 更短时钳到区块末排，不会越界飘到相邻分类。
+    #[test]
+    fn wrap_inside_anchored_section_stays_in_section() {
+        const COLUMNS: usize = 4;
+        let favorites = |count: usize| -> Vec<Cell> {
+            (0..count)
+                .map(|index| Cell::Favorite(format!("favorite-{index}")))
+                .collect()
+        };
+        let builtins: Vec<Cell> = (0..8).map(Cell::Builtin).collect();
+        let build = |favorite_count: usize| {
+            test_rows(vec![
+                test_section(Id::Favorite, favorites(favorite_count), false, COLUMNS),
+                test_section(Id::SmileysEmotion, builtins.clone(), false, COLUMNS),
+            ])
+        };
+
+        // 常用 5 个（标题 + 2 排）时视口顶在第 2 排（行差 2）；删除到只剩 3 个后区块
+        // 只有标题 + 1 排，行差钳到 1：仍停在常用区块内，行内偏移保留。
+        let old = build(5);
+        let new = build(3);
+        let old_state = test_state(&old);
+        old_state.scroll_to(ListOffset {
+            item_ix: 2,
+            offset_in_item: px(10.),
+        });
+        let anchor = capture_anchor(&old, &old_state);
+        assert_eq!(anchor.local_ix, 2);
+        let restored = test_state(&new);
+        restore_anchor(&restored, &new, anchor, 40.);
+        let top = restored.logical_scroll_top();
+        assert_eq!(top.item_ix, 1);
+        assert_eq!(top.offset_in_item, px(10.));
+        assert!(matches!(
+            new.get(top.item_ix),
+            Some(Row::Grid {
+                section: Some(Id::Favorite),
+                ..
+            })
+        ));
+
+        // 区块内部增行（4 → 5 个常用，换出第 2 排）时视口顶仍锚在同一排、同一偏移。
+        let old = build(4);
+        let new = build(5);
+        assert_visible_row_pinned(&old, 1, 6., &new);
+    }
+
+    /// 折叠 / 展开视口上方区块（含跨行格排增删）时下方视口内容不动；折叠视口所在
+    /// 区块时钳到该区块标题行，行内偏移不漂移。
+    #[test]
+    fn fold_and_unfold_keep_viewport_pinned() {
+        const COLUMNS: usize = 4;
+        let builtins: Vec<Cell> = (0..8).map(Cell::Builtin).collect();
+        let objects: Vec<Cell> = (8..16).map(Cell::Builtin).collect();
+        let build = |smileys_folded: bool| {
+            test_rows(vec![
+                test_section(
+                    Id::Recent,
+                    vec![Cell::Recent("recent-0".into())],
+                    false,
+                    COLUMNS,
+                ),
+                test_section(
+                    Id::SmileysEmotion,
+                    builtins.clone(),
+                    smileys_folded,
+                    COLUMNS,
+                ),
+                test_section(Id::Objects, objects.clone(), false, COLUMNS),
+            ])
+        };
+        let expanded = build(false);
+        let folded = build(true);
+
+        // 展开：Recent h0 g1；Smileys h2 g3 g4；Objects h5 g6 g7。
+        // 折叠 Smileys 后 Objects 整体上移 2 行（h3 g4 g5），视口顶仍在 Objects 第 2 排。
+        assert_visible_row_pinned(&expanded, 7, 9., &folded);
+        // 从折叠态展开 Smileys：Objects 回到第 2 排（行 7），内容与偏移保持。
+        assert_visible_row_pinned(&folded, 5, 9., &expanded);
+
+        // 视口正在被折叠的 Smileys 第 2 排（行 4）：收起后钳到该区块标题行（行 2），
+        // 行内偏移保留，不跨到别的分类。
+        let old_state = test_state(&expanded);
+        old_state.scroll_to(ListOffset {
+            item_ix: 4,
+            offset_in_item: px(9.),
+        });
+        let anchor = capture_anchor(&expanded, &old_state);
+        let restored = test_state(&folded);
+        restore_anchor(&restored, &folded, anchor, 40.);
+        let top = restored.logical_scroll_top();
+        assert_eq!(top.item_ix, 2);
+        assert_eq!(top.offset_in_item, px(9.));
+        assert!(matches!(
+            folded.get(top.item_ix),
+            Some(Row::Header {
+                category: Id::SmileysEmotion,
+                folded: true,
+                ..
+            })
+        ));
     }
 }
