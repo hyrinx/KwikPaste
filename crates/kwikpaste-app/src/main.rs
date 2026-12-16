@@ -82,7 +82,7 @@ fn main() -> anyhow::Result<()> {
         kwikpaste_ui::init(cx);
         i18n::init(cx);
         clipboard::init(cx);
-        // 表情数据解析在后台预热，进入表情页时首帧不必等解压。
+        // 表情数据在构建期已解析为静态表，这里只做幂等预热入口。
         kwikpaste_emoji::warm();
 
         // 组件展示窗是自测模式：不建面板、托盘和热键，关掉窗口就退出。

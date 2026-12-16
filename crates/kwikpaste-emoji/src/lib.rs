@@ -1,6 +1,6 @@
 //! 表情（emoji）页面：插件式 UI 模块，由 kwikpaste-app 编译期接入主面板。
 //!
-//! 数据（Unicode CLDR 的 emoji-test 与中文 annotations）在构建期压缩、运行时一次性解析；
+//! 数据（Unicode CLDR 的 emoji-test 与中文注释）在构建期合并解析为静态表，运行时直接引用；
 //! 页面视图见 [`view`]，最近使用见 [`recent`]。
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
@@ -35,7 +35,7 @@ pub fn tab_slide_duration(speed: SmoothScroll) -> Duration {
     }
 }
 
-/// 启动时后台预热数据解析，进入表情页时首帧不必等解压。重复调用安全。
+/// 表情数据已在构建期解析为静态表，这里只保留幂等预热入口（不再解压或解析）。
 pub fn warm() {
-    std::thread::spawn(crate::data::data);
+    let _ = crate::data::data();
 }

@@ -2,24 +2,15 @@
 mod emoji_export;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
 fn main() {
     let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("缺少构建输出目录"));
 
-    // emoji-test.txt 原样压缩；原始数据保留在仓库中。
-    write_zst(
-        &out_dir,
-        "emoji-test.txt.zst",
-        &std::fs::read("assets/data/emoji-test.txt").expect("无法读取 emoji-test.txt"),
-    );
-    println!("cargo:rerun-if-changed=assets/data/emoji-test.txt");
-
     // CLDR 把中文注释拆成两份：annotations/ 只有单码位，annotationsDerived/ 覆盖国旗、
-    // ZWJ 组合、keycap 等派生表情。derived 打底、annotations 同名同类型覆盖，合并后
-    // 同时供运行期解析与拼音索引使用。
+    // ZWJ 组合、keycap 等派生表情。derived 打底、annotations 同名同类型覆盖，合并成一份。
     let primary =
         std::fs::read_to_string("assets/data/annotations-zh.xml").expect("无法读取中文注释");
     let derived = std::fs::read_to_string("assets/data/annotations-derived-zh.xml")
@@ -27,20 +18,17 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/data/annotations-zh.xml");
     println!("cargo:rerun-if-changed=assets/data/annotations-derived-zh.xml");
     let annotations = merge_annotations(&primary, &derived);
-    write_zst(&out_dir, "annotations-zh.xml.zst", annotations.as_bytes());
 
-    // 中文拼音索引：把合并后的 CLDR 中文注释转成「全拼 / 分词 / 首字母」匹配文本，
-    // 构建期一次生成，运行时只解压拼进搜索文本（搜索链路仍是普通子串匹配）。
-    let pinyin = build_pinyin_index(&annotations);
-    write_zst(&out_dir, "emoji-pinyin.txt.zst", pinyin.as_bytes());
+    let source =
+        std::fs::read_to_string("assets/data/emoji-test.txt").expect("无法读取 emoji-test.txt");
+    println!("cargo:rerun-if-changed=assets/data/emoji-test.txt");
+
+    // 构建期一次算好最终结构（中文名、英文名、关键词、拼音搜索文本、肤色变体），
+    // 生成静态表嵌入二进制；运行时不再解压或解析文本。
+    let seeds = build_emoji_seeds(&source, &annotations);
+    write_emoji_data(&out_dir, &seeds);
 
     build_emoji_png(&out_dir);
-}
-
-/// 把数据以 zstd 最高档压缩写到构建输出目录。
-fn write_zst(out_dir: &Path, name: &str, data: &[u8]) {
-    let packed = zstd::stream::encode_all(data, 19).expect("无法压缩 emoji 数据");
-    std::fs::write(out_dir.join(name), packed).expect("无法保存压缩后的 emoji 数据");
 }
 
 /// 解析一行 `<annotation cp="…" [type="tts"]>文本</annotation>`，返回
@@ -59,8 +47,6 @@ fn parse_annotation_raw(line: &str) -> Option<(String, bool, &str)> {
 
 /// 合并 CLDR 的两份中文注释：`derived` 打底，`annotations` 同名同类型覆盖。
 fn merge_annotations(primary: &str, derived: &str) -> String {
-    use std::collections::BTreeMap;
-
     let mut entries: BTreeMap<(String, bool), &str> = BTreeMap::new();
     for source in [derived, primary] {
         for line in source.lines() {
@@ -323,14 +309,50 @@ fn hex_key(code_points: &str) -> String {
         .join("_")
 }
 
-/// 逐行提取 `<annotation cp="…">文本</annotation>`（tts 名称与关键词都算），把每个码点的
-/// 中文文本转成拼音，输出 `cp\t段1\t段2…` 行（每段 = 全拼 分词 首字母，tts 与关键词各一段）；
-/// 没有汉字的码点跳过。
-fn build_pinyin_index(source: &str) -> String {
-    let mut entries: std::collections::BTreeMap<String, Vec<String>> =
-        std::collections::BTreeMap::new();
+/// 解析合并后的中文注释 → 码点键到（名称, 关键词）。
+#[derive(Default)]
+struct Annotation {
+    name: Option<String>,
+    keywords: String,
+}
+
+fn parse_annotations(source: &str) -> HashMap<String, Annotation> {
+    let mut annotations: HashMap<String, Annotation> = HashMap::new();
     for line in source.lines() {
-        let Some((cp, text)) = parse_annotation_line(line) else {
+        let Some((cp, text, is_tts)) = parse_annotation_entry(line) else {
+            continue;
+        };
+        let entry = annotations.entry(cp).or_default();
+        if is_tts {
+            entry.name = Some(text);
+        } else {
+            entry.keywords = text;
+        }
+    }
+    annotations
+}
+
+/// 解析一行 `<annotation cp="…" [type="tts"]>文本</annotation>` →（码点键, 文本, 是否 tts）。
+fn parse_annotation_entry(line: &str) -> Option<(String, String, bool)> {
+    let marker = "<annotation cp=\"";
+    let cp_start = line.find(marker)? + marker.len();
+    let cp_end = line[cp_start..].find('"')? + cp_start;
+    let cp = strip_variation_selector(&line[cp_start..cp_end]);
+    let text_start = line[cp_end..].find('>')? + cp_end + 1;
+    let text_end = line[text_start..].find("</annotation>")? + text_start;
+    let text = unescape_xml(&line[text_start..text_end]);
+    if cp.is_empty() {
+        return None;
+    }
+    let is_tts = line[cp_end..].contains("type=\"tts\"");
+    Some((cp, text, is_tts))
+}
+
+/// 把合并后的中文注释转成码点键 → 拼音搜索文本（全拼 + 分词 + 首字母）；没有汉字的跳过。
+fn build_pinyin_map(source: &str) -> HashMap<String, String> {
+    let mut entries: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for line in source.lines() {
+        let Some((cp, text, _)) = parse_annotation_entry(line) else {
             continue;
         };
         if let Some((full, spaced, initials)) = pinyin_of(&text) {
@@ -342,26 +364,196 @@ fn build_pinyin_index(source: &str) -> String {
     }
     entries
         .into_iter()
-        .map(|(cp, parts)| format!("{cp}\t{}\n", parts.join("\t")))
+        .map(|(cp, parts)| (cp, parts.join(" ")))
         .collect()
 }
 
-/// 解析一行 annotation，返回（归一化码点文本, 内容文本）；无码点或空文本返回 `None`。
-fn parse_annotation_line(line: &str) -> Option<(String, String)> {
-    let cp_start = line.find("<annotation cp=\"")? + "<annotation cp=\"".len();
-    let cp_end = line[cp_start..].find('"')? + cp_start;
-    let cp = strip_variation_selector(&line[cp_start..cp_end]);
-    let text_start = line[cp_end..].find('>')? + cp_end + 1;
-    let text_end = line[text_start..].find("</annotation>")? + text_start;
-    let text = unescape_xml(&line[text_start..text_end]);
-    if cp.is_empty() || text.is_empty() {
-        return None;
-    }
-    Some((cp, text))
+/// 分组名 → 运行时分类枚举的变体名；Component 等不参与列表分类的返回 `None`。
+fn category_variant(group: &str) -> Option<&'static str> {
+    Some(match group {
+        "Smileys & Emotion" => "SmileysEmotion",
+        "People & Body" => "PeopleBody",
+        "Animals & Nature" => "AnimalsNature",
+        "Food & Drink" => "FoodDrink",
+        "Travel & Places" => "TravelPlaces",
+        "Activities" => "Activities",
+        "Objects" => "Objects",
+        "Symbols" => "Symbols",
+        "Flags" => "Flags",
+        _ => return None,
+    })
 }
 
-/// 与运行时 [`crate::data`] 的 `annotation_key` 一致：去掉 VS16，让拼音索引跟 emoji-test.txt
-/// 的字形对得上。
+/// 构建期一条表情的最终数据（与运行时 `EmojiItem` 同构）。
+struct EmojiSeed {
+    glyph: String,
+    name: String,
+    search_text: String,
+    category: &'static str,
+    skin_variants: Vec<String>,
+}
+
+/// 解析 `emoji-test.txt` 与合并后的中文注释，一次算好最终结构：
+/// 只取 fully-qualified、跳过标签序列，肤色变体挂到基础字形上。
+fn build_emoji_seeds(source: &str, annotations_source: &str) -> Vec<EmojiSeed> {
+    let annotations = parse_annotations(annotations_source);
+    let pinyin = build_pinyin_map(annotations_source);
+
+    let mut group = None;
+    let mut seeds: Vec<EmojiSeed> = Vec::new();
+    let mut seed_index: HashMap<String, usize> = HashMap::new();
+    let mut skin_variants: HashMap<String, Vec<String>> = HashMap::new();
+
+    for raw_line in source.lines() {
+        let line = raw_line.trim_end();
+        if let Some(value) = line.strip_prefix("# group: ") {
+            group = category_variant(value);
+            continue;
+        }
+        let Some((code_points, metadata)) = line.split_once(';') else {
+            continue;
+        };
+        if !metadata.trim_start().starts_with("fully-qualified") {
+            continue;
+        }
+        let Some(category) = group else {
+            continue;
+        };
+        // 标签序列（英格兰、苏格兰、威尔士旗）在 Windows 上只会画成一面纯黑旗，不收录。
+        if code_points.split_whitespace().any(|code_point| {
+            u32::from_str_radix(code_point, 16)
+                .is_ok_and(|value| (0xE0020..=0xE007F).contains(&value))
+        }) {
+            continue;
+        }
+        let Some(comment) = metadata.split_once('#').map(|(_, value)| value.trim()) else {
+            continue;
+        };
+        let Some(glyph) = code_points_to_string(code_points) else {
+            continue;
+        };
+        let base_glyph = remove_skin_modifiers(&glyph);
+        if base_glyph != glyph {
+            skin_variants
+                .entry(strip_variation_selector(&base_glyph))
+                .or_default()
+                .push(glyph);
+            continue;
+        }
+        let mut comment_parts = comment.split_whitespace();
+        let _ = comment_parts.next();
+        let _ = comment_parts.next();
+        let english_name = comment_parts.collect::<Vec<_>>().join(" ");
+        let key = strip_variation_selector(&glyph);
+        let annotation = annotations.get(&key);
+        let name = annotation
+            .and_then(|annotation| annotation.name.clone())
+            .unwrap_or_else(|| english_name.clone());
+        let keywords = annotation
+            .map(|annotation| annotation.keywords.as_str())
+            .unwrap_or("");
+        let mut search_text = format!("{glyph} {name} {english_name} {keywords}").to_lowercase();
+        if let Some(pinyin) = pinyin.get(&key) {
+            search_text.push(' ');
+            search_text.push_str(pinyin);
+        }
+        seed_index.insert(key, seeds.len());
+        seeds.push(EmojiSeed {
+            glyph,
+            name,
+            search_text,
+            category,
+            skin_variants: Vec::new(),
+        });
+    }
+
+    for (key, variants) in skin_variants {
+        if let Some(index) = seed_index.get(&key) {
+            seeds[*index].skin_variants = variants;
+        }
+    }
+
+    seeds
+}
+
+fn code_points_to_string(code_points: &str) -> Option<String> {
+    code_points
+        .split_whitespace()
+        .map(|code_point| {
+            u32::from_str_radix(code_point, 16)
+                .ok()
+                .and_then(char::from_u32)
+        })
+        .collect()
+}
+
+fn remove_skin_modifiers(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| !matches!(*c as u32, 0x1F3FB..=0x1F3FF))
+        .collect()
+}
+
+/// 生成运行时静态表源码：`EMOJI_ITEMS`（全量结构）与 `EMOJI_NAMES`（按字形排序，
+/// 供 `name_of` 二分查找）。字符串用 `SharedString::new_static` / `&'static str`，
+/// 运行时零分配、零解析。
+fn write_emoji_data(out_dir: &Path, seeds: &[EmojiSeed]) {
+    let mut out = String::with_capacity(seeds.len() * 256);
+    out.push_str("// 由 build.rs 生成：构建期解析并合并 CLDR 数据后的表情静态表，请勿手改。\n\n");
+    out.push_str("pub(crate) static EMOJI_ITEMS: &[EmojiItem] = &[\n");
+    for seed in seeds {
+        out.push_str("    EmojiItem {\n");
+        out.push_str(&format!(
+            "        glyph: SharedString::new_static({}),\n",
+            rust_str(&seed.glyph)
+        ));
+        out.push_str(&format!(
+            "        name: SharedString::new_static({}),\n",
+            rust_str(&seed.name)
+        ));
+        out.push_str(&format!(
+            "        search_text: {},\n",
+            rust_str(&seed.search_text)
+        ));
+        out.push_str(&format!(
+            "        category: EmojiCategoryId::{},\n",
+            seed.category
+        ));
+        if seed.skin_variants.is_empty() {
+            out.push_str("        skin_variants: &[],\n");
+        } else {
+            out.push_str("        skin_variants: &[");
+            for (index, variant) in seed.skin_variants.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(&rust_str(variant));
+            }
+            out.push_str("],\n");
+        }
+        out.push_str("    },\n");
+    }
+    out.push_str("];\n\n");
+
+    let mut names: BTreeMap<&str, &str> = BTreeMap::new();
+    for seed in seeds {
+        names.insert(&seed.glyph, &seed.name);
+    }
+    out.push_str("pub(crate) static EMOJI_NAMES: &[(&str, &str)] = &[\n");
+    for (glyph, name) in names {
+        out.push_str(&format!("    ({}, {}),\n", rust_str(glyph), rust_str(name)));
+    }
+    out.push_str("];\n");
+
+    std::fs::write(out_dir.join("emoji-data.rs"), out).expect("无法写入结构化表情数据");
+}
+
+/// Rust 字符串字面量（转义引号、反斜杠与不可打印字符）。
+fn rust_str(value: &str) -> String {
+    format!("{value:?}")
+}
+
+/// 去掉 VS16：让中文注释的 cp、emoji-test.txt 的字形与查找键对得上。
 fn strip_variation_selector(value: &str) -> String {
     value.chars().filter(|c| *c != '\u{fe0f}').collect()
 }
