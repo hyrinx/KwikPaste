@@ -246,4 +246,20 @@ mod tests {
             "派生中文名「旗: 意大利」的拼音应进入搜索文本"
         );
     }
+
+    /// 字形→名称的静态表与全量条目一一对应，排序后二分查找能命中每个字形。
+    #[test]
+    fn names_table_covers_every_item() {
+        let data = data();
+        for item in data.items.iter() {
+            assert_eq!(
+                data.name_of(&item.glyph).as_deref(),
+                Some(item.name.as_str()),
+                "name_of 未命中字形 {}",
+                item.glyph
+            );
+        }
+        assert!(data.name_of("\u{1f600}").is_some());
+        assert!(data.name_of("kwikpaste-not-a-glyph").is_none());
+    }
 }
