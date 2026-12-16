@@ -669,13 +669,13 @@ impl Default for Display {
 #[serde(rename_all = "camelCase")]
 pub enum EmojiCellStroke {
     /// 不画描边，悬浮仍只有底色。
-    #[default]
     Off,
     /// 仅悬浮时描边，常态不画格线。
     Hover,
     /// 常驻细格线（分隔线色），悬浮加深并叠底色。
     Always,
-    /// 常驻粗格线（比细格线重一档），悬浮再加深。
+    /// 常驻粗格线（比细格线重一档），悬浮再加深。默认档。
+    #[default]
     Strong,
 }
 
