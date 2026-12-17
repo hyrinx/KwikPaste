@@ -34,7 +34,11 @@ async fn time_pages(pool: &SqlitePool, label: &str, group: ClipboardGroupFilter)
             best = ms;
         }
     }
-    println!("[{label}] {:?}: total={total} first-page best={:.2}ms", group, best as f64 / 1000.0);
+    println!(
+        "[{label}] {:?}: total={total} first-page best={:.2}ms",
+        group,
+        best as f64 / 1000.0
+    );
 }
 
 #[tokio::test]
@@ -64,6 +68,9 @@ async fn bench_category_queries() {
         };
         let t = Instant::now();
         let (_, n) = query_items_page(pool, &q).await.expect("fts");
-        println!("[{label}] fts 'https': total={n} in {:.2}ms", t.elapsed().as_micros() as f64 / 1000.0);
+        println!(
+            "[{label}] fts 'https': total={n} in {:.2}ms",
+            t.elapsed().as_micros() as f64 / 1000.0
+        );
     }
 }

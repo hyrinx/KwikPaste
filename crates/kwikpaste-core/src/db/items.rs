@@ -888,11 +888,20 @@ fn push_filter_clauses(
         }
         qb.push(")");
     }
+    // 文本类（text/html/rtf）的过滤条件按有无关键字选写法：
+    // - 无关键字：NOT IN 能按排序索引顺序扫描（0.02ms），IN 会退化成 kind 索引 + 临时排序（≈39ms）；
+    // - 有关键字：IN 才能让优化器走 kind 索引（≈23ms），NOT IN 会变成 rowid 扫描 + 临时排序（≈600ms）。
+    let text_kind_clause = if *keyword != KeywordFilter::None {
+        "clipboard_items.kind IN ('text', 'html', 'rtf')"
+    } else {
+        "clipboard_items.kind NOT IN ('image', 'files')"
+    };
+
     // group（UI Tab）覆盖显式 kind；为 None 时回退到显式 kind（单测使用）。
     // 收藏可与分类叠加，所以显式 favorite 在各 Tab 下都生效。
     let effective_kind: Option<&str> = match q.group {
         Some(ClipboardGroupFilter::All) => None,
-        Some(ClipboardGroupFilter::Text) => Some("clipboard_items.kind NOT IN ('image', 'files')"),
+        Some(ClipboardGroupFilter::Text) => Some(text_kind_clause),
         Some(ClipboardGroupFilter::Image) => {
             push_image_group_clause(qb);
             None
@@ -901,14 +910,14 @@ fn push_filter_clauses(
         Some(ClipboardGroupFilter::Link) => {
             qb.push(" AND clipboard_items.sub_kind = ")
                 .push_bind(ClipboardSubKind::Url);
-            Some("clipboard_items.kind NOT IN ('image', 'files')")
+            Some(text_kind_clause)
         }
         Some(ClipboardGroupFilter::Favorite) => None,
         None => match q.kind {
             Some(ClipboardKind::Image) => Some("clipboard_items.kind = 'image'"),
             Some(ClipboardKind::Files) => Some("clipboard_items.kind = 'files'"),
             Some(ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf) => {
-                Some("clipboard_items.kind NOT IN ('image', 'files')")
+                Some(text_kind_clause)
             }
             None => None,
         },
@@ -2533,7 +2542,7 @@ mod tests {
     /// 返回 `EXPLAIN QUERY PLAN` 的 detail 列，逐行一个计划节点。
     async fn query_plan(pool: &SqlitePool, q: &ClipboardItemQuery) -> Vec<String> {
         let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("EXPLAIN QUERY PLAN ");
-        push_list_query(&mut qb, q, &KeywordFilter::None);
+        push_list_query(&mut qb, q, &KeywordFilter::from_keyword(q.keyword.as_deref()));
         let rows: Vec<(i64, i64, i64, String)> = qb.build_query_as().fetch_all(pool).await.unwrap();
         rows.into_iter().map(|row| row.3).collect()
     }
@@ -2593,6 +2602,7 @@ mod tests {
                 },
                 "idx_clipboard_items_pinned_created_manual",
             ),
+            // 无关键字时文本分类走 NOT IN，可沿 pinned_updated 索引顺序扫描、无临时排序。
             (
                 "text tab",
                 ClipboardItemQuery {
@@ -2600,6 +2610,16 @@ mod tests {
                     ..ClipboardItemQuery::default()
                 },
                 "idx_clipboard_items_pinned_updated_manual",
+            ),
+            // 带关键字时改用 IN 等值集合，让优化器能走 kind 索引（否则 rowid 扫描 + 临时排序）。
+            (
+                "text tab + keyword",
+                ClipboardItemQuery {
+                    group: Some(ClipboardGroupFilter::Text),
+                    keyword: Some("https".to_owned()),
+                    ..ClipboardItemQuery::default()
+                },
+                "idx_clipboard_items_kind_pinned_updated_manual",
             ),
             (
                 "files tab",
@@ -2642,10 +2662,13 @@ mod tests {
                 uses_expected_index,
                 "{label}: expected {index}, got {plan:?}"
             );
-            assert!(
-                !plan.iter().any(|step| step.contains("TEMP B-TREE")),
-                "{label}: list query sorts in a temp b-tree: {plan:?}"
-            );
+            // 带关键字 + IN 等值集合会多一次临时排序，换来避免 rowid 全扫；关键字场景允许。
+            if !label.contains("keyword") {
+                assert!(
+                    !plan.iter().any(|step| step.contains("TEMP B-TREE")),
+                    "{label}: list query sorts in a temp b-tree: {plan:?}"
+                );
+            }
         }
     }
 }

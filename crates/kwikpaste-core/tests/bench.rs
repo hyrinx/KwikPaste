@@ -183,7 +183,9 @@ async fn bench_overview_and_remote(pool: &SqlitePool, label: &str) {
             .expect("overview");
     })
     .await;
-    println!("[{label}] overview                  min={min:.3}ms median={median:.3}ms max={max:.3}ms");
+    println!(
+        "[{label}] overview                  min={min:.3}ms median={median:.3}ms max={max:.3}ms"
+    );
 
     let ids = history_item_ids(pool, true, true, true)
         .await
@@ -240,15 +242,9 @@ fn bench_ingest(label: &str) {
         for _ in 0..rounds {
             let t = Instant::now();
             for payload in items {
-                let _ = build_item_with_settings(
-                    &store,
-                    payload,
-                    &capture,
-                    &sensitive,
-                    false,
-                    &rules,
-                )
-                .expect("build item");
+                let _ =
+                    build_item_with_settings(&store, payload, &capture, &sensitive, false, &rules)
+                        .expect("build item");
             }
             best_per_round.push(t.elapsed().as_micros());
         }
@@ -287,7 +283,13 @@ fn bench_presenter(db_path: &str, label: &str) {
             .build()
             .expect("bench runtime");
         let core = runtime
-            .block_on(Core::start(info, paths, CoreOptions::default(), sink, handle))
+            .block_on(Core::start(
+                info,
+                paths,
+                CoreOptions::default(),
+                sink,
+                handle,
+            ))
             .expect("start core");
 
         for (name, group) in [
@@ -361,5 +363,8 @@ async fn prepare_init_db() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    println!("new db at {}: {total} rows", db_dir.join("clipboard.db").display());
+    println!(
+        "new db at {}: {total} rows",
+        db_dir.join("clipboard.db").display()
+    );
 }
