@@ -25,7 +25,9 @@ impl ClipboardKind {
     }
 }
 
-/// 纯文本的语义子类型；格式（HTML / RTF）由 [`ClipboardKind`] 表示。
+/// 语义子类型；格式（HTML / RTF）由 [`ClipboardKind`] 表示。
+/// 文本用 url/email/color/path；`Image` 标记图片记录以及「只复制了一个图片文件」的文件记录，
+/// 也是「图片」分组与后续文件子分类（文档/视频等）的扩展位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
@@ -34,6 +36,7 @@ pub enum ClipboardSubKind {
     Email,
     Color,
     Path,
+    Image,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]

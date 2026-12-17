@@ -171,6 +171,7 @@ fn sub_kind_text(kind: ClipboardSubKind) -> &'static str {
         ClipboardSubKind::Email => "email",
         ClipboardSubKind::Color => "color",
         ClipboardSubKind::Path => "path",
+        ClipboardSubKind::Image => "image",
     }
 }
 

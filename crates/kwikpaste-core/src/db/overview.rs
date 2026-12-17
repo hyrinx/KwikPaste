@@ -53,7 +53,8 @@ impl ContentCategory {
             Some(ClipboardSubKind::Email) => Self::Email,
             Some(ClipboardSubKind::Color) => Self::Color,
             Some(ClipboardSubKind::Path) => Self::Path,
-            None => match kind {
+            // 统计分类按 kind 划分：图片记录归 Image、单文件图片归 Files，与 sql_condition 一致。
+            None | Some(ClipboardSubKind::Image) => match kind {
                 ClipboardKind::Text => Self::Text,
                 ClipboardKind::Html => Self::Html,
                 ClipboardKind::Rtf => Self::Rtf,

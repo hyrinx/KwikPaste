@@ -843,22 +843,6 @@ pub const IMAGE_FILE_EXTENSIONS: [&str; 13] = [
     "jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "ico", "tif", "tiff", "heic", "apng",
 ];
 
-/// 「图片」分组：图片记录，加上只复制了一个图片文件的文件记录（卡片按图片显示）。
-/// SQLite 的 `LIKE` 对 ASCII 不区分大小写，扩展名是常量，直接拼进 SQL。
-fn push_image_group_clause(qb: &mut QueryBuilder<Sqlite>) {
-    qb.push(
-        " AND (clipboard_items.kind = 'image' OR (clipboard_items.kind = 'files' \
-         AND instr(clipboard_items.content, char(10)) = 0 AND (",
-    );
-    for (index, ext) in IMAGE_FILE_EXTENSIONS.iter().enumerate() {
-        if index > 0 {
-            qb.push(" OR ");
-        }
-        qb.push(format!("clipboard_items.content LIKE '%.{ext}'"));
-    }
-    qb.push(")))");
-}
-
 /// 把当前查询的过滤条件追加到 `qb`（不含 ORDER BY / LIMIT / OFFSET），供列表查询与计数共用。
 fn push_filter_clauses(
     qb: &mut QueryBuilder<Sqlite>,
@@ -903,7 +887,9 @@ fn push_filter_clauses(
         Some(ClipboardGroupFilter::All) => None,
         Some(ClipboardGroupFilter::Text) => Some(text_kind_clause),
         Some(ClipboardGroupFilter::Image) => {
-            push_image_group_clause(qb);
+            // 图片记录与单文件图片都在入库时写了 sub_kind='image'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Image);
             None
         }
         Some(ClipboardGroupFilter::Files) => Some("clipboard_items.kind = 'files'"),
@@ -1293,14 +1279,16 @@ mod tests {
         let pool = memory_pool().await;
         let mut image = sample_item("image");
         image.kind = ClipboardKind::Image;
+        image.sub_kind = Some(ClipboardSubKind::Image);
         insert_item(&pool, &image).await.unwrap();
-        for (id, content) in [
-            ("photo", "C:\\pics\\a.PNG"),
-            ("many", "C:\\pics\\a.png\nC:\\pics\\b.png"),
-            ("doc", "C:\\docs\\a.txt"),
+        for (id, content, sub_kind) in [
+            ("photo", "C:////pics////a.PNG", Some(ClipboardSubKind::Image)),
+            ("many", "C:////pics////a.png//nC:////pics////b.png", None),
+            ("doc", "C:////docs////a.txt", None),
         ] {
             let mut files = sample_item(id);
             files.kind = ClipboardKind::Files;
+            files.sub_kind = sub_kind;
             files.content = content.to_owned();
             files.content_hash = content_hash(ClipboardKind::Files, content);
             insert_item(&pool, &files).await.unwrap();
@@ -1329,9 +1317,11 @@ mod tests {
         text_fav.is_favorite = true;
         let mut image_fav = sample_item("image-fav");
         image_fav.kind = ClipboardKind::Image;
+        image_fav.sub_kind = Some(ClipboardSubKind::Image);
         image_fav.is_favorite = true;
         let mut image_plain = sample_item("image-plain");
         image_plain.kind = ClipboardKind::Image;
+        image_plain.sub_kind = Some(ClipboardSubKind::Image);
         for item in [&text_fav, &image_fav, &image_plain] {
             insert_item(&pool, item).await.unwrap();
         }

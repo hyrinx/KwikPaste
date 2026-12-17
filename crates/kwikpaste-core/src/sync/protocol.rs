@@ -150,11 +150,13 @@ impl WireSubKind {
         match kind {
             ClipboardKind::Html => Some(Self::Html),
             ClipboardKind::Rtf => Some(Self::Rtf),
-            ClipboardKind::Text => sub_kind.map(|sub| match sub {
-                ClipboardSubKind::Url => Self::Url,
-                ClipboardSubKind::Email => Self::Email,
-                ClipboardSubKind::Color => Self::Color,
-                ClipboardSubKind::Path => Self::Path,
+            ClipboardKind::Text => sub_kind.and_then(|sub| match sub {
+                ClipboardSubKind::Url => Some(Self::Url),
+                ClipboardSubKind::Email => Some(Self::Email),
+                ClipboardSubKind::Color => Some(Self::Color),
+                ClipboardSubKind::Path => Some(Self::Path),
+                // 文件子分类不跨机传输，接收端按内容重新识别。
+                ClipboardSubKind::Image => None,
             }),
             ClipboardKind::Image | ClipboardKind::Files => None,
         }

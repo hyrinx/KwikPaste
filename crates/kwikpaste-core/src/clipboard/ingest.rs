@@ -288,9 +288,13 @@ pub fn build_item_with_settings(
                     .collect::<Vec<_>>()
                     .join("\n");
 
+                // 只复制了一个图片文件时，语义上就是「图片」；多文件或非图片保持 None。
+                let sub_kind = (files.len() == 1 && files.first().is_some_and(|p| crate::presenter::is_image_path(p)))
+                    .then_some(ClipboardSubKind::Image);
+
                 Some(Draft {
                     kind: ClipboardKind::Files,
-                    sub_kind: None,
+                    sub_kind,
                     content,
                     search_text: Some(basenames),
                     summary: None,
@@ -317,7 +321,7 @@ pub fn build_item_with_settings(
             let stored = store.store(image)?;
             Some(Draft {
                 kind: ClipboardKind::Image,
-                sub_kind: None,
+                sub_kind: Some(ClipboardSubKind::Image),
                 content: stored.file_name,
                 search_text: None,
                 summary: None,
@@ -849,11 +853,30 @@ mod tests {
         let payload = ClipboardPayload::Files(vec!["/a/b.txt".to_owned(), "/c/d".to_owned()]);
         let item = build_item(&s, &payload).unwrap().unwrap();
         assert_eq!(item.kind, ClipboardKind::Files);
+        assert_eq!(item.sub_kind, None);
         assert_eq!(item.content, "/a/b.txt\n/c/d");
         assert_eq!(
             item.content_hash,
             content_hash(ClipboardKind::Files, "/a/b.txt\n/c/d")
         );
+    }
+
+    #[test]
+    fn single_image_file_gets_image_sub_kind() {
+        let (_d, s) = store();
+        for (files, expected) in [
+            (vec!["C:////pics////a.PNG".to_owned()], Some(ClipboardSubKind::Image)),
+            (vec!["C:////docs////a.txt".to_owned()], None),
+            (
+                vec!["C:////pics////a.png".to_owned(), "C:////pics////b.png".to_owned()],
+                None,
+            ),
+        ] {
+            let payload = ClipboardPayload::Files(files);
+            let item = build_item(&s, &payload).unwrap().unwrap();
+            assert_eq!(item.kind, ClipboardKind::Files);
+            assert_eq!(item.sub_kind, expected);
+        }
     }
 
     #[test]
@@ -887,6 +910,7 @@ mod tests {
         });
         let item = build_item(&s, &payload).unwrap().unwrap();
         assert_eq!(item.kind, ClipboardKind::Image);
+        assert_eq!(item.sub_kind, Some(ClipboardSubKind::Image));
         assert!(item.content.ends_with(".png"));
         assert_eq!(item.width, Some(20));
         assert_eq!(item.height, Some(10));

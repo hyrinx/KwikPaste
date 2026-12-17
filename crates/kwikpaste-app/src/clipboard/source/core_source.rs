@@ -622,11 +622,13 @@ impl From<ClipboardItemView> for ListItem {
         Self {
             id: shared(item.id),
             kind: item_kind(item.kind),
-            sub_kind: item.sub_kind.map(|sub_kind| match sub_kind {
-                ClipboardSubKind::Url => SubKind::Url,
-                ClipboardSubKind::Email => SubKind::Email,
-                ClipboardSubKind::Color => SubKind::Color,
-                ClipboardSubKind::Path => SubKind::Path,
+            // 文件子分类（图片等）不参与 app 侧的文本语义筛选；展示用的类型由 type_key 按 kind 决定。
+            sub_kind: item.sub_kind.and_then(|sub_kind| match sub_kind {
+                ClipboardSubKind::Url => Some(SubKind::Url),
+                ClipboardSubKind::Email => Some(SubKind::Email),
+                ClipboardSubKind::Color => Some(SubKind::Color),
+                ClipboardSubKind::Path => Some(SubKind::Path),
+                ClipboardSubKind::Image => None,
             }),
             group_id: item.group_id.map(shared),
             content: shared(item.content),

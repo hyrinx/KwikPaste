@@ -1596,11 +1596,11 @@ fn type_key(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> &'static
         (Some(ClipboardSubKind::Email), _) => "clipboard:types.email",
         (Some(ClipboardSubKind::Color), _) => "clipboard:types.color",
         (Some(ClipboardSubKind::Path), _) => "clipboard:types.path",
-        (None, ClipboardKind::Text) => "clipboard:types.text",
-        (None, ClipboardKind::Html) => "clipboard:types.html",
-        (None, ClipboardKind::Rtf) => "clipboard:types.rtf",
-        (None, ClipboardKind::Image) => "clipboard:types.image",
-        (None, ClipboardKind::Files) => "clipboard:types.files",
+        (_, ClipboardKind::Image) => "clipboard:types.image",
+        (_, ClipboardKind::Files) => "clipboard:types.files",
+        (_, ClipboardKind::Text) => "clipboard:types.text",
+        (_, ClipboardKind::Html) => "clipboard:types.html",
+        (_, ClipboardKind::Rtf) => "clipboard:types.rtf",
     }
 }
 
