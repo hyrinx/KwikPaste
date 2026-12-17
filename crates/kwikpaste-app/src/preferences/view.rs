@@ -330,7 +330,7 @@ struct Preferences {
     lan_ui: lan_sync::LanUi,
     /// 同一窗口内仅保留一次目录拉取，列表和重试按钮共用加载状态。
     extensions_refreshing: bool,
-    /// 展开的扩展及其待定位标记。只在用户刚展开的一帧把说明滚入视野。
+/// 展开的扩展说明、模型列表或性能对比及其待定位标记。只在用户刚展开的一帧滚入视野。
     extensions_expanded: std::collections::HashMap<String, Rc<Cell<bool>>>,
     /// 侧栏二级菜单打开的扩展页（扩展 id）；只在扩展分类下有值。
     extension_page: Option<String>,
@@ -2538,6 +2538,7 @@ impl Preferences {
         self.narrow_sidebar_open = false;
         self.reveal_sidebar_tab = true;
         self.extension_page = None;
+        self.collapse_ocr_models();
         self.shortcut_detail = None;
         self.shortcut_conflict = None;
         self.stop_recording(cx);
@@ -2608,6 +2609,7 @@ impl Preferences {
         if self.tab != TabId::Extensions || !self.search_query.is_empty() {
             self.navigate_to(TabId::Extensions, None, window, cx);
         }
+        self.collapse_ocr_models();
         self.detail_scroll.set_offset(gpui::point(px(0.), px(0.)));
         self.extension_page = Some(id);
         self.extension_nav_open = true;
