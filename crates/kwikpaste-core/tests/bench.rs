@@ -33,32 +33,54 @@ async fn open(path: &str) -> SqlitePool {
         .expect("open db")
 }
 
-/// 重复跑 `n` 次取最快一次（毫秒）。
-async fn best_ms<F, Fut>(n: usize, mut f: F) -> f64
+fn env_usize(name: &str, default: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+/// 测一组耗时：分 `rounds` 轮、每轮跑 `iters` 次，每轮取最快一次；
+/// 返回（所有轮最小, 轮最小值的中位数, 轮最小值中的最慢），单位毫秒。
+/// 多轮中位数用来抵消机器负载/温度造成的偶然波动。
+async fn bench_stats<F, Fut>(f: F) -> (f64, f64, f64)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
-    let mut best = u128::MAX;
-    for _ in 0..n {
-        let t = Instant::now();
-        f().await;
-        let us = t.elapsed().as_micros();
-        if us < best {
-            best = us;
+    let rounds = env_usize("BENCH_ROUNDS", 5);
+    let iters = env_usize("BENCH_ITERS", 10);
+    let mut best_per_round = Vec::with_capacity(rounds);
+    let mut f = f;
+    for _ in 0..rounds {
+        let mut best = u128::MAX;
+        for _ in 0..iters {
+            let t = Instant::now();
+            f().await;
+            let us = t.elapsed().as_micros();
+            if us < best {
+                best = us;
+            }
         }
+        best_per_round.push(best);
     }
-    best as f64 / 1000.0
+    best_per_round.sort_unstable();
+    let min = best_per_round[0] as f64 / 1000.0;
+    let median = best_per_round[rounds / 2] as f64 / 1000.0;
+    let max = best_per_round[rounds - 1] as f64 / 1000.0;
+    (min, median, max)
 }
 
 async fn bench_page(pool: &SqlitePool, label: &str, name: &str, q: &ClipboardItemQuery) {
     let (page, total) = query_items_page(pool, q).await.expect("query");
     let rows = page.len();
-    let ms = best_ms(10, || async {
+    let (min, median, max) = bench_stats(|| async {
         let _ = query_items_page(pool, q).await.expect("query");
     })
     .await;
-    println!("[{label}] {name:26} rows={rows:<3} total={total:<5} best={ms:.3}ms");
+    println!(
+        "[{label}] {name:26} rows={rows:<3} total={total:<5} min={min:.3}ms median={median:.3}ms max={max:.3}ms"
+    );
 }
 
 async fn run_query_cases(pool: &SqlitePool, label: &str) {
@@ -155,25 +177,25 @@ async fn run_query_cases(pool: &SqlitePool, label: &str) {
 }
 
 async fn bench_overview_and_remote(pool: &SqlitePool, label: &str) {
-    let ms = best_ms(10, || async {
+    let (min, median, max) = bench_stats(|| async {
         let _ = load_history_overview(pool, Utc::now(), &Local)
             .await
             .expect("overview");
     })
     .await;
-    println!("[{label}] overview                  best={ms:.3}ms");
+    println!("[{label}] overview                  min={min:.3}ms median={median:.3}ms max={max:.3}ms");
 
     let ids = history_item_ids(pool, true, true, true)
         .await
         .expect("history ids");
-    let ms = best_ms(10, || async {
+    let (min, median, max) = bench_stats(|| async {
         let _ = history_item_ids(pool, true, true, true)
             .await
             .expect("history ids");
     })
     .await;
     println!(
-        "[{label}] remote history ids        rows={} best={ms:.3}ms",
+        "[{label}] remote history ids        rows={} min={min:.3}ms median={median:.3}ms max={max:.3}ms",
         ids.len()
     );
 }
@@ -213,15 +235,28 @@ fn bench_ingest(label: &str) {
         ("ingest 200 html links", &html_items),
         ("ingest 200 plain", &plain_items),
     ] {
-        let t = Instant::now();
-        for payload in items {
-            let _ = build_item_with_settings(&store, payload, &capture, &sensitive, false, &rules)
+        let rounds = env_usize("BENCH_ROUNDS", 5);
+        let mut best_per_round = Vec::with_capacity(rounds);
+        for _ in 0..rounds {
+            let t = Instant::now();
+            for payload in items {
+                let _ = build_item_with_settings(
+                    &store,
+                    payload,
+                    &capture,
+                    &sensitive,
+                    false,
+                    &rules,
+                )
                 .expect("build item");
+            }
+            best_per_round.push(t.elapsed().as_micros());
         }
-        println!(
-            "[{label}] {name:26} best={:.3}ms",
-            t.elapsed().as_micros() as f64 / 1000.0
-        );
+        best_per_round.sort_unstable();
+        let min = best_per_round[0] as f64 / 1000.0;
+        let median = best_per_round[rounds / 2] as f64 / 1000.0;
+        let max = best_per_round[rounds - 1] as f64 / 1000.0;
+        println!("[{label}] {name:26} min={min:.3}ms median={median:.3}ms max={max:.3}ms");
     }
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -270,10 +305,12 @@ fn bench_presenter(db_path: &str, label: &str) {
                 .expect("list")
                 .list
                 .len();
-            let ms = runtime.block_on(best_ms(5, || async {
+            let (min, median, max) = runtime.block_on(bench_stats(|| async {
                 let _ = core.list_items(q.clone()).await.expect("list");
             }));
-            println!("[{label}] {name:26} rows={n:<3} best={ms:.3}ms");
+            println!(
+                "[{label}] {name:26} rows={n:<3} min={min:.3}ms median={median:.3}ms max={max:.3}ms"
+            );
         }
         drop(core);
         drop(runtime);
@@ -297,4 +334,32 @@ async fn bench_all() {
     bench_overview_and_remote(&pool, &label).await;
     bench_ingest(&label);
     bench_presenter(&db, &label);
+}
+
+/// 把转换好的新库跑一遍 `db::init`（应用 0013 索引迁移），供基准使用。
+/// 运行：SRC_DB=<转换后的库> OUT_DB=<目标> cargo test -p kwikpaste-core --test bench -- prepare_init_db --nocapture
+#[tokio::test]
+async fn prepare_init_db() {
+    let Ok(src) = std::env::var("SRC_DB") else {
+        eprintln!("SRC_DB not set; skipping");
+        return;
+    };
+    let out = std::env::var("OUT_DB").expect("OUT_DB");
+    let out_path = std::path::PathBuf::from(&out);
+    let tmp = out_path.parent().expect("out parent").to_path_buf();
+    let db_dir = tmp.join("dev").join("db");
+    std::fs::create_dir_all(&db_dir).expect("db dir");
+    std::fs::copy(&src, db_dir.join("clipboard.db")).expect("copy");
+    let paths = kwikpaste_core::CorePaths::new(
+        kwikpaste_core::AppEnv::Dev,
+        tmp.clone(),
+        tmp.join("logs"),
+        None,
+    );
+    let pool = kwikpaste_core::db::init(&paths, 1).await.expect("init db");
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clipboard_items")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    println!("new db at {}: {total} rows", db_dir.join("clipboard.db").display());
 }
