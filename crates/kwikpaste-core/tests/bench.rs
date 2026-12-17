@@ -368,3 +368,35 @@ async fn prepare_init_db() {
         db_dir.join("clipboard.db").display()
     );
 }
+
+/// 对便携目录（`<root>/data/prod/db/clipboard.db`）直接跑 `db::init`，把迁移应用到已有库。
+/// 运行：PORTABLE_ROOT=<dist 目录> cargo test -p kwikpaste-core --test bench -- init_portable_db --nocapture
+#[tokio::test]
+async fn init_portable_db() {
+    let Ok(root) = std::env::var("PORTABLE_ROOT") else {
+        eprintln!("PORTABLE_ROOT not set; skipping");
+        return;
+    };
+    let data_root = std::path::PathBuf::from(root).join("data");
+    let paths = kwikpaste_core::CorePaths::new(
+        kwikpaste_core::AppEnv::Prod,
+        data_root.join("local"),
+        data_root.join("logs"),
+        Some(data_root),
+    );
+    let pool = kwikpaste_core::db::init(&paths, 1).await.expect("init db");
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clipboard_items")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let with_sub: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM clipboard_items WHERE sub_kind IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    println!(
+        "portable db at {}: {total} rows, sub_kind set {with_sub}",
+        paths.db_dir().unwrap().display()
+    );
+}
