@@ -38,7 +38,7 @@ pub struct Symbols {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct EmojiStyle {
-    /// 表情网格格子的描边展示效果；旧配置没有这个字段，按「无」读取。
+    /// 表情网格格子的描边展示效果；旧配置没有这个字段，按默认档（Strong）读取。
     pub cell_stroke: EmojiCellStroke,
 }
 

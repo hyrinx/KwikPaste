@@ -237,7 +237,7 @@ fn customized_settings_round_trip_exactly() {
         serde_json::json!(["favorite", "text", "image", "files", "link"]);
     expected["clipboard"]["window"]["groupBarKnowsLink"] = Value::Bool(true);
     expected["clipboard"]["window"]["smoothScroll"] = Value::from("standard");
-    expected["symbols"]["emoji"]["cellStroke"] = Value::from("off");
+    expected["symbols"]["emoji"]["cellStroke"] = Value::from("strong");
     expected["appearance"]["preferencesSidebarCollapsed"] = Value::from(false);
     expected["appearance"]["textSize"] = Value::from("standard");
     expected["general"]["offlineMode"] = Value::from(false);
