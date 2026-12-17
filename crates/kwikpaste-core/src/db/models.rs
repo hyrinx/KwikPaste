@@ -7,16 +7,29 @@ use sqlx::FromRow;
 #[serde(rename_all = "lowercase")]
 pub enum ClipboardKind {
     Text,
+    Html,
+    Rtf,
     Image,
     Files,
 }
 
+impl ClipboardKind {
+    /// 文本类记录（纯文本 / HTML / RTF）：内容以字符串形式存于 `content`。
+    pub fn is_text(self) -> bool {
+        matches!(self, Self::Text | Self::Html | Self::Rtf)
+    }
+
+    /// 富文本记录：需要按源格式渲染 / 写回。
+    pub fn is_rich(self) -> bool {
+        matches!(self, Self::Html | Self::Rtf)
+    }
+}
+
+/// 纯文本的语义子类型；格式（HTML / RTF）由 [`ClipboardKind`] 表示。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum ClipboardSubKind {
-    Rtf,
-    Html,
     Url,
     Email,
     Color,
@@ -157,8 +170,10 @@ pub struct ClipboardItemQuery {
     pub keyword: Option<String>,
     /// 来源应用 id（同一应用的各安装版本都要列上）；空表示不限。
     pub source_app_ids: Vec<String>,
-    /// 子类型；空表示不限。
+    /// 子类型（语义维度）；空表示不限。
     pub sub_kinds: Vec<ClipboardSubKind>,
+    /// 主类型（格式维度）多选；与 `sub_kinds` 均非空时两者取或。空表示不限。
+    pub kinds: Vec<ClipboardKind>,
     /// 只要这个时间及之后创建的记录。
     pub created_since: Option<DateTime<Utc>>,
     pub sort: ClipboardItemSort,
@@ -191,6 +206,7 @@ impl Default for ClipboardItemQuery {
             keyword: None,
             source_app_ids: Vec::new(),
             sub_kinds: Vec::new(),
+            kinds: Vec::new(),
             created_since: None,
             sort: ClipboardItemSort::UpdatedAt,
             limit: 20,

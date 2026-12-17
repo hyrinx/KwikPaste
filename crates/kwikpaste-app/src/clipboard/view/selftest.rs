@@ -2416,9 +2416,9 @@ impl Driver {
                     "preview-files" => {
                         |item: &ListItem| item.kind == ItemKind::Files && item.file_rows().len() > 1
                     }
-                    "preview-html" => |item: &ListItem| {
-                        item.sub_kind == Some(crate::clipboard::model::item::SubKind::Html)
-                    },
+                    "preview-html" => {
+                        |item: &ListItem| item.kind == crate::clipboard::model::item::ItemKind::Html
+                    }
                     _ => |item: &ListItem| {
                         item.kind == ItemKind::Text
                             && item.sub_kind.is_none()

@@ -109,8 +109,8 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
                             continue;
                         }
                         return Some(Draft {
-                            kind: ClipboardKind::Text,
-                            sub_kind: Some(ClipboardSubKind::Html),
+                            kind: ClipboardKind::Html,
+                            sub_kind: detect_text_sub_kind(plain),
                             content: html.clone(),
                             search_text: plain_search.clone(),
                             summary: summary.clone(),
@@ -127,8 +127,8 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
                             continue;
                         }
                         return Some(Draft {
-                            kind: ClipboardKind::Text,
-                            sub_kind: Some(ClipboardSubKind::Rtf),
+                            kind: ClipboardKind::Rtf,
+                            sub_kind: detect_text_sub_kind(plain),
                             content: rtf.clone(),
                             search_text: plain_search.clone(),
                             summary: summary.clone(),
@@ -177,11 +177,7 @@ fn draft_plain_text(plain: &str, plain_search: Option<String>, summary: Option<S
 /// 去重指纹。纯文本按 trim 后的文本算：前后空白不同的同一段文字仍是一条，也与旧版入库前就
 /// trim 过的记录、写回时登记的回环抑制哈希、同步的 itemKey 保持一致。HTML / RTF 源原样算。
 fn draft_hash(draft: &Draft) -> String {
-    let rich = matches!(
-        draft.sub_kind,
-        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
-    );
-    if draft.kind == ClipboardKind::Text && !rich {
+    if draft.kind == ClipboardKind::Text {
         content_hash(draft.kind, draft.content.trim())
     } else {
         content_hash(draft.kind, &draft.content)
@@ -371,6 +367,7 @@ pub fn build_item_with_settings(
 pub(crate) fn rewrite_text_content(item: &mut ClipboardItem, content: &str) {
     let draft = draft_plain_text(content, Some(content.to_owned()), make_summary(content));
     item.content_hash = draft_hash(&draft);
+    item.kind = draft.kind;
     item.content = draft.content;
     item.sub_kind = draft.sub_kind;
     item.search_text = draft.search_text;
@@ -472,7 +469,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_eq!(item.sub_kind, Some(ClipboardSubKind::Html));
+        assert_eq!(item.kind, ClipboardKind::Html);
         assert_eq!(item.content, "<b>Hello</b> World");
         // OS 提供的 plain 文本优先作为检索文本。
         assert_eq!(item.search_text.as_deref(), Some("Hello World"));
@@ -517,7 +514,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_eq!(item.sub_kind, Some(ClipboardSubKind::Rtf));
+        assert_eq!(item.kind, ClipboardKind::Rtf);
         assert_eq!(item.content, r"{\rtf1 plain repr}");
         assert_eq!(item.search_text.as_deref(), Some("plain repr"));
         assert_eq!(item.size, Some(18));
@@ -740,7 +737,7 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_eq!(item.sub_kind, Some(ClipboardSubKind::Rtf));
+        assert_eq!(item.kind, ClipboardKind::Rtf);
         assert_eq!(item.content, r"{\rtf1 plain repr}");
         assert_eq!(item.search_text.as_deref(), Some("plain repr"));
     }

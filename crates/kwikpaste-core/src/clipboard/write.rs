@@ -20,7 +20,7 @@ use super::backend::{ClipboardBackend, ClipboardWrite};
 use super::guard::WritebackGuard;
 use super::storage::ImageStore;
 use crate::db::items::content_hash;
-use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
+use crate::db::models::{ClipboardItem, ClipboardKind};
 use crate::error::{AppError, Result};
 
 /// 把 `item` 写回剪贴板；`plain = true` 强制只写纯文本（剥离 HTML/RTF）。
@@ -32,7 +32,9 @@ pub fn write_to_clipboard(
     plain: bool,
 ) -> Result<()> {
     match item.kind {
-        ClipboardKind::Text => write_text(backend, guard, item, plain)?,
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
+            write_text(backend, guard, item, plain)?
+        }
         ClipboardKind::Image => write_image(backend, store, guard, item)?,
         // files + plain：把路径列表当文本写回，供「粘贴为路径」使用。
         ClipboardKind::Files if plain => write_files_as_text(backend, guard, item)?,
@@ -60,23 +62,24 @@ fn write_text(
 ) -> Result<()> {
     // 纯文本模式下，OS 提供的 plain 表示优先；缺失时退回 content（plain 文本场景下 content 即纯文本）。
     // 去掉末尾空白：Excel 等来源的纯文本自带结尾换行，粘贴后会多出一行。
-    let (content, sub_kind) = if plain {
+    let content = if plain {
         let text = item.search_text.as_deref().unwrap_or(&item.content);
-        (text.trim_end().to_owned(), None)
+        text.trim_end().to_owned()
     } else {
-        (item.content.clone(), item.sub_kind)
+        item.content.clone()
     };
 
-    match sub_kind {
-        // 纯文本模式必须只写 Text flavor，确保清掉剪贴板中可能残留的 HTML/RTF。
-        None if plain => {
-            guard.suppress(content_hash(ClipboardKind::Text, content.trim()));
-            backend.set(vec![ClipboardWrite::Text(content)])?;
-        }
-        // HTML / RTF 必须同时写入纯文本回退：clipboard-rs 的 set_html / set_rich_text
-        // 会先 clearContents，单独写时只剩富格式，多数应用读 plain/text 拿不到就拒绝粘贴。
-        // 走 set(Vec<..>) 一次写多格式（内部不再相互清空）。
-        Some(ClipboardSubKind::Html) => {
+    // 纯文本模式必须只写 Text flavor，确保清掉剪贴板中可能残留的 HTML/RTF。
+    if plain {
+        guard.suppress(content_hash(ClipboardKind::Text, content.trim()));
+        backend.set(vec![ClipboardWrite::Text(content)])?;
+        return Ok(());
+    }
+
+    // HTML / RTF 由 kind 表示格式；必须同时写入纯文本回退，否则多数应用读不到 plain 会拒绝粘贴。
+    // 走 set(Vec<..>) 一次写多格式（内部不再相互清空）。
+    match item.kind {
+        ClipboardKind::Html => {
             let plain = item.search_text.clone().unwrap_or_else(|| content.clone());
             guard.suppress_alternatives(vec![
                 content_hash(ClipboardKind::Text, &content),
@@ -87,7 +90,7 @@ fn write_text(
                 ClipboardWrite::Html(content),
             ])?;
         }
-        Some(ClipboardSubKind::Rtf) => {
+        ClipboardKind::Rtf => {
             let plain = item.search_text.clone().unwrap_or_else(|| content.clone());
             guard.suppress_alternatives(vec![
                 content_hash(ClipboardKind::Text, &content),
@@ -98,11 +101,12 @@ fn write_text(
                 ClipboardWrite::Rtf(content),
             ])?;
         }
-        // url / email / color / path 及无 sub_kind 都走纯文本通道。
-        _ => {
+        // 纯文本及 url / email / color / path 语义都走纯文本通道。
+        ClipboardKind::Text => {
             guard.suppress(content_hash(ClipboardKind::Text, content.trim()));
             backend.set_text(content)?;
         }
+        ClipboardKind::Image | ClipboardKind::Files => {}
     }
     Ok(())
 }
@@ -167,15 +171,11 @@ mod tests {
     use crate::db::models::Platform;
     use chrono::Utc;
 
-    fn text_item(
-        content: &str,
-        sub: Option<ClipboardSubKind>,
-        search: Option<&str>,
-    ) -> ClipboardItem {
+    fn text_item(content: &str, kind: ClipboardKind, search: Option<&str>) -> ClipboardItem {
         ClipboardItem {
             id: uuid::Uuid::new_v4().to_string(),
-            kind: ClipboardKind::Text,
-            sub_kind: sub,
+            kind,
+            sub_kind: None,
             group_id: None,
             source_app_id: None,
             content_hash: content_hash(ClipboardKind::Text, content),
@@ -225,7 +225,7 @@ mod tests {
         let guard = WritebackGuard::new();
         let clipboard = MemoryClipboard::new();
 
-        let item = text_item("hello write", None, None);
+        let item = text_item("hello write", ClipboardKind::Text, None);
         write_to_clipboard(&clipboard, &store, &guard, &item, false).unwrap();
 
         let read_item = read_back(&clipboard, &store);
@@ -245,7 +245,7 @@ mod tests {
 
         let item = text_item(
             "<b>Hello</b> World",
-            Some(ClipboardSubKind::Html),
+            ClipboardKind::Html,
             Some("Hello World"),
         );
         write_to_clipboard(&clipboard, &store, &guard, &item, true).unwrap();
@@ -271,7 +271,7 @@ mod tests {
         let guard = WritebackGuard::new();
         let clipboard = MemoryClipboard::new();
 
-        let item = text_item("a\tb\r\n", None, None);
+        let item = text_item("a\tb\r\n", ClipboardKind::Text, None);
         write_to_clipboard(&clipboard, &store, &guard, &item, true).unwrap();
 
         assert_eq!(clipboard.snapshot().text.as_deref(), Some("a\tb"));
@@ -284,7 +284,7 @@ mod tests {
         for plain in [false, true] {
             let guard = WritebackGuard::new();
             let clipboard = MemoryClipboard::new();
-            let item = text_item("  edited phrase \r\n", None, None);
+            let item = text_item("  edited phrase \r\n", ClipboardKind::Text, None);
             write_to_clipboard(&clipboard, &store, &guard, &item, plain).unwrap();
 
             let expected = if plain {
@@ -303,11 +303,11 @@ mod tests {
     fn rich_writeback_suppresses_either_original_source_or_trimmed_plain() {
         let (_dir, store) = temp_store();
 
-        for sub_kind in [ClipboardSubKind::Html, ClipboardSubKind::Rtf] {
+        for kind in [ClipboardKind::Html, ClipboardKind::Rtf] {
             for read_plain in [false, true] {
                 let guard = WritebackGuard::new();
                 let clipboard = MemoryClipboard::new();
-                let item = text_item("  rich source  ", Some(sub_kind), Some("  Hello \r\n"));
+                let item = text_item("  rich source  ", kind, Some("  Hello \r\n"));
                 write_to_clipboard(&clipboard, &store, &guard, &item, false).unwrap();
 
                 assert_eq!(clipboard.snapshot().text.as_deref(), Some("  Hello \r\n"));
@@ -344,7 +344,7 @@ mod tests {
 
         let item = text_item(
             "<b>Hello</b> World",
-            Some(ClipboardSubKind::Html),
+            ClipboardKind::Html,
             Some("Hello World"),
         );
         write_to_clipboard(&clipboard, &store, &guard, &item, false).unwrap();
@@ -368,7 +368,7 @@ mod tests {
         let (_dir, store) = temp_store();
         let guard = WritebackGuard::new();
         let clipboard = MemoryClipboard::new();
-        let mut item = text_item("", None, None);
+        let mut item = text_item("", ClipboardKind::Text, None);
         item.kind = ClipboardKind::Files;
         item.content = "C:/a.txt\nC:/b".to_owned();
         item.content_hash = content_hash(ClipboardKind::Files, &item.content);
@@ -418,7 +418,7 @@ mod tests {
                 height: 32,
             })
             .unwrap();
-        let mut item = text_item("", None, None);
+        let mut item = text_item("", ClipboardKind::Text, None);
         item.kind = ClipboardKind::Image;
         item.content_hash = content_hash(ClipboardKind::Image, &stored.file_name);
         item.content = stored.file_name.clone();
@@ -455,7 +455,7 @@ mod tests {
                 height: 30,
             })
             .unwrap();
-        let mut item = text_item("", None, None);
+        let mut item = text_item("", ClipboardKind::Text, None);
         item.kind = ClipboardKind::Image;
         item.content_hash = content_hash(ClipboardKind::Image, &stored.file_name);
         item.content = stored.file_name.clone();

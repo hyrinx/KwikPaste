@@ -29,9 +29,7 @@ use gpui::{
     PlatformInput, Point, Task, Window, point, px,
 };
 use kwikpaste_core::Core;
-use kwikpaste_core::db::models::{
-    ClipboardItem, ClipboardItemQuery, ClipboardKind, ClipboardSubKind,
-};
+use kwikpaste_core::db::models::{ClipboardItem, ClipboardItemQuery, ClipboardKind};
 use kwikpaste_core::i18n::commands::{Key, label};
 use kwikpaste_core::ops::MergedSelection;
 #[allow(unused_imports, reason = "UI 接线用的接口，见本模块文档")]
@@ -338,7 +336,7 @@ fn payload(item: &ClipboardItem, core: &Core) -> anyhow::Result<DragData> {
             }
             Ok(DragData::Files(vec![path]))
         }
-        ClipboardKind::Text => {
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
             if item.content.is_empty() {
                 return Err(anyhow!(label(language, Key::DragTextEmpty)));
             }
@@ -347,22 +345,23 @@ fn payload(item: &ClipboardItem, core: &Core) -> anyhow::Result<DragData> {
                     .clone()
                     .unwrap_or_else(|| item.content.clone())
             };
-            Ok(match item.sub_kind {
-                Some(ClipboardSubKind::Html) => DragData::Text {
+            Ok(match item.kind {
+                ClipboardKind::Html => DragData::Text {
                     plain: plain(),
                     html: Some(item.content.clone()),
                     rtf: None,
                 },
-                Some(ClipboardSubKind::Rtf) => DragData::Text {
+                ClipboardKind::Rtf => DragData::Text {
                     plain: plain(),
                     html: None,
                     rtf: Some(item.content.clone()),
                 },
-                _ => DragData::Text {
+                ClipboardKind::Text => DragData::Text {
                     plain: item.content.clone(),
                     html: None,
                     rtf: None,
                 },
+                ClipboardKind::Image | ClipboardKind::Files => unreachable!(),
             })
         }
     }

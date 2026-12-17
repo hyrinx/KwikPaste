@@ -18,12 +18,12 @@ use kwikpaste_ext_protocol::{
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
 
-use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
+use crate::db::models::{ClipboardItem, ClipboardKind};
 use crate::extensions::process::ProcessHost;
 use crate::root::CoreInner;
 use crate::settings::WeTypeSettings;
 use crate::sync::engine::{EchoFilter, ReceiveOptions};
-use crate::sync::protocol::WireItem;
+use crate::sync::protocol::{WireItem, WireKind};
 use crate::{Core, CoreEvent, Result};
 pub(crate) use devices::DeviceNames;
 
@@ -224,7 +224,7 @@ impl WeTypeService {
                 if own_client || text.len() > WETYPE_MAX_TEXT_BYTES || text.trim().is_empty() {
                     return Ok(());
                 }
-                (wire(ClipboardKind::Text, text), Vec::new(), None)
+                (wire(WireKind::Text, text), Vec::new(), None)
             }
             Content::Image { path } => {
                 let inbox = core.paths.extensions_dir().join("wetype/state/inbox");
@@ -245,7 +245,7 @@ impl WeTypeService {
                     }
                     return Ok(());
                 };
-                (wire(ClipboardKind::Image, String::new()), bytes, Some(path))
+                (wire(WireKind::Image, String::new()), bytes, Some(path))
             }
         };
         crate::sync::engine::receive_with_options(
@@ -296,7 +296,7 @@ fn outcome(ok: bool, error: Option<String>) -> std::result::Result<(), String> {
     }
 }
 
-fn wire(kind: ClipboardKind, content: String) -> WireItem {
+fn wire(kind: WireKind, content: String) -> WireItem {
     WireItem {
         kind,
         sub_kind: None,
@@ -607,11 +607,8 @@ pub(crate) fn on_local_capture(core: &CoreInner, item: &ClipboardItem, seq: Opti
         return;
     }
     let command = match item.kind {
-        ClipboardKind::Text => {
-            let text = if matches!(
-                item.sub_kind,
-                Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
-            ) {
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
+            let text = if item.kind.is_rich() {
                 item.search_text.as_deref().unwrap_or_default()
             } else {
                 &item.content

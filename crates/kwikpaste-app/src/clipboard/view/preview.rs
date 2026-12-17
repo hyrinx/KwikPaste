@@ -517,7 +517,7 @@ impl PreviewPanel {
                         ),
                     )
                 }
-                ClipboardKind::Text => {
+                ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
                     let count = payload.size.unwrap_or_else(|| {
                         let units = payload
                             .text
@@ -697,7 +697,7 @@ impl PreviewPanel {
                 self.image(&preview, window, cx)
             }
             ClipboardKind::Files => self.files(&preview, window, cx),
-            ClipboardKind::Text => {
+            ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
                 let text = payload.text.as_deref().unwrap_or_default();
                 if text.is_empty() {
                     Self::empty("preview:empty.text", cx)
@@ -1592,13 +1592,13 @@ fn document_runs(runs: &[PreviewInline], cx: &App) -> StyledText {
 
 fn type_key(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> &'static str {
     match (sub_kind, kind) {
-        (Some(ClipboardSubKind::Rtf), _) => "clipboard:types.rtf",
-        (Some(ClipboardSubKind::Html), _) => "clipboard:types.html",
         (Some(ClipboardSubKind::Url), _) => "clipboard:types.url",
         (Some(ClipboardSubKind::Email), _) => "clipboard:types.email",
         (Some(ClipboardSubKind::Color), _) => "clipboard:types.color",
         (Some(ClipboardSubKind::Path), _) => "clipboard:types.path",
         (None, ClipboardKind::Text) => "clipboard:types.text",
+        (None, ClipboardKind::Html) => "clipboard:types.html",
+        (None, ClipboardKind::Rtf) => "clipboard:types.rtf",
         (None, ClipboardKind::Image) => "clipboard:types.image",
         (None, ClipboardKind::Files) => "clipboard:types.files",
     }

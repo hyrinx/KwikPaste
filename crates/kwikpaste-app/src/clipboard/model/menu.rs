@@ -184,7 +184,9 @@ pub fn menu_groups(item: &ListItem, can_delete: bool, has_groups: bool) -> Vec<V
                 && item.available_actions.contains(&ItemAction::SaveImage)
         }
         MenuAction::PinToScreen => match item.kind {
-            super::item::ItemKind::Text => true,
+            super::item::ItemKind::Text
+            | super::item::ItemKind::Html
+            | super::item::ItemKind::Rtf => true,
             super::item::ItemKind::Image => item.available_actions.contains(&ItemAction::SaveImage),
             super::item::ItemKind::Files => false,
         },

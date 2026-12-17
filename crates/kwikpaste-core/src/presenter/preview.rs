@@ -149,7 +149,7 @@ pub(crate) fn preview_content_metrics(
     let redact_sensitive = clipboard.sensitive.redact_secrets;
 
     match item.kind {
-        ClipboardKind::Text => preview_text_metrics(
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => preview_text_metrics(
             item,
             redact_sensitive,
             clipboard.preview.text_view,
@@ -280,7 +280,7 @@ pub(crate) async fn build_preview_payload(
     let mut words_truncated = false;
 
     match item.kind {
-        ClipboardKind::Text => {
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
             text = Some(if redact_sensitive && item.is_sensitive {
                 super::text::mask_with_rules(preview_text_source(&item), clipboard.compiled_rules())
             } else {
@@ -288,7 +288,7 @@ pub(crate) async fn build_preview_payload(
             });
             let armored = is_armored_block(preview_text_source(&item));
             if !(redact_sensitive && item.is_sensitive) {
-                if item.sub_kind == Some(ClipboardSubKind::Html) && !armored {
+                if item.kind == ClipboardKind::Html && !armored {
                     document = Some(parse_preview_html(&item.content));
                 }
                 // armored 块不给词块 / 快捷信息：逐行 base64 会被当成一堆编号片段画满高亮。
@@ -409,7 +409,7 @@ mod tests {
             "A".repeat(64),
             "B".repeat(64)
         );
-        let mut item = text_item(Some(ClipboardSubKind::Html), false);
+        let mut item = text_item(ClipboardKind::Html, false);
         item.content = format!("<pre>{pem}</pre>");
         item.search_text = Some(pem.clone());
         let clipboard = Clipboard::default();
@@ -432,7 +432,7 @@ mod tests {
         let images = ImageStore::for_test(temp.path().join("images"));
         let icons = FileIconStore::for_test(temp.path().join("icons"));
         let text = "王工，快递单号 SF1234567890123 明天到，收货电话 138 0013 8000；发票抬头发到你邮箱 wang@example.com 了。周四 14:00 前确认一下，新版在 https://paste.fastthree.com 。";
-        let mut item = text_item(Some(ClipboardSubKind::Html), false);
+        let mut item = text_item(ClipboardKind::Html, false);
         item.content = format!("<p>{text}</p>");
         item.search_text = Some(text.to_owned());
         let mut clipboard = Clipboard::default();
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(payload.snippets.len(), 5);
         assert!(payload.document.is_some());
 
-        item.sub_kind = Some(ClipboardSubKind::Rtf);
+        item.kind = ClipboardKind::Rtf;
         let payload = build_preview_payload(&pool, &images, &icons, item.clone(), &clipboard)
             .await
             .unwrap();
@@ -527,7 +527,7 @@ mod tests {
         let image = temp.path().join("a.png");
         std::fs::write(&image, crate::presenter::tests::sample_png(30, 20)).unwrap();
         let clipboard = Clipboard::default();
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         item.kind = ClipboardKind::Files;
         item.content = image.display().to_string();
 
@@ -579,7 +579,7 @@ mod tests {
                 PreviewContentMetrics::Words { .. }
             )
         };
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         item.content = "9140BT 19mm".to_owned();
 
         assert!(!is_words(&item, false, PreviewTextView::Plain));

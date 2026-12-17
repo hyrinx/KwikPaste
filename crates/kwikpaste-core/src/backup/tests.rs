@@ -124,10 +124,7 @@ fn ecopaste_old_backup_always_merges_history() {
             .find(|item| item.search_text.as_deref() == Some("old html"))
             .unwrap();
         assert_eq!(html.content, "<b>old html</b>");
-        assert_eq!(
-            html.sub_kind,
-            Some(crate::db::models::ClipboardSubKind::Html)
-        );
+        assert_eq!(html.kind, crate::db::models::ClipboardKind::Html);
         let image = items
             .iter()
             .find(|item| item.kind == ClipboardKind::Image)

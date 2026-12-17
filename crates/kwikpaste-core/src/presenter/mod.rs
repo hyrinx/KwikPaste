@@ -76,18 +76,15 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::db::items::content_hash;
-    use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind, Platform};
+    use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
 
-    pub(crate) fn text_item(
-        sub_kind: Option<ClipboardSubKind>,
-        is_sensitive: bool,
-    ) -> ClipboardItem {
+    pub(crate) fn text_item(kind: ClipboardKind, is_sensitive: bool) -> ClipboardItem {
         let content = "<b>secret</b>".to_owned();
 
         ClipboardItem {
             id: "item".to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind,
+            kind,
+            sub_kind: None,
             group_id: None,
             source_app_id: None,
             content_hash: content_hash(ClipboardKind::Text, &content),
@@ -116,7 +113,7 @@ pub(crate) mod tests {
 
     pub(crate) fn image_item() -> ClipboardItem {
         let content = "abcdef0123.png".to_owned();
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
 
         item.kind = ClipboardKind::Image;
         item.content_hash = content_hash(ClipboardKind::Image, &content);

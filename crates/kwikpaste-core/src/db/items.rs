@@ -23,9 +23,9 @@ const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, c
 /// 不再额外发 list_clipboard_apps + get_clipboard_app_icon_path 请求。
 const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind, \
      clipboard_items.sub_kind, clipboard_items.group_id, clipboard_items.source_app_id, \
-     CASE WHEN clipboard_items.kind = 'text' THEN '' ELSE clipboard_items.content END AS content, \
+     CASE WHEN clipboard_items.kind IN ('text', 'html', 'rtf') THEN '' ELSE clipboard_items.content END AS content, \
      clipboard_items.content_hash, \
-     CASE WHEN clipboard_items.kind = 'text' THEN NULL ELSE clipboard_items.search_text END AS search_text, \
+     CASE WHEN clipboard_items.kind IN ('text', 'html', 'rtf') THEN NULL ELSE clipboard_items.search_text END AS search_text, \
      clipboard_items.summary, clipboard_items.file_types, clipboard_items.size, \
      clipboard_items.width, clipboard_items.height, clipboard_items.use_count, \
      clipboard_items.is_favorite, clipboard_items.is_pinned, \
@@ -74,7 +74,7 @@ pub fn content_hash(kind: ClipboardKind, content: &str) -> String {
 
 fn kind_tag(kind: ClipboardKind) -> &'static str {
     match kind {
-        ClipboardKind::Text => "text",
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => "text",
         ClipboardKind::Image => "image",
         ClipboardKind::Files => "files",
     }
@@ -426,15 +426,16 @@ pub async fn update_item_text_content(pool: &SqlitePool, item: &ClipboardItem) -
     let result = sqlx::query(
         "UPDATE clipboard_items SET original_content = COALESCE(original_content, \
          json_object('content', content, 'content_hash', content_hash, 'search_text', search_text, \
-                     'summary', summary, 'size', size, 'sub_kind', sub_kind, \
+                     'summary', summary, 'size', size, 'sub_kind', sub_kind, 'kind', kind, \
                      'file_types', file_types, 'width', width, 'height', height)), \
-         content = ?, content_hash = ?, search_text = ?, \
+         content = ?, content_hash = ?, search_text = ?, kind = ?, \
          summary = ?, size = ?, sub_kind = ?, file_types = ?, width = ?, height = ? \
-         WHERE id = ? AND kind = 'text'",
+         WHERE id = ? AND kind IN ('text', 'html', 'rtf')",
     )
     .bind(&item.content)
     .bind(&item.content_hash)
     .bind(&item.search_text)
+    .bind(item.kind)
     .bind(&item.summary)
     .bind(item.size)
     .bind(item.sub_kind)
@@ -463,6 +464,7 @@ pub async fn restore_item_original_content(pool: &SqlitePool, id: &str) -> Resul
          summary = json_extract(original_content, '$.summary'), \
          size = json_extract(original_content, '$.size'), \
          sub_kind = json_extract(original_content, '$.sub_kind'), \
+         kind = COALESCE(json_extract(original_content, '$.kind'), kind), \
          file_types = json_extract(original_content, '$.file_types'), \
          width = json_extract(original_content, '$.width'), \
          height = json_extract(original_content, '$.height'), original_content = NULL \
@@ -888,24 +890,35 @@ fn push_filter_clauses(
     }
     // group（UI Tab）覆盖显式 kind；为 None 时回退到显式 kind（单测使用）。
     // 收藏可与分类叠加，所以显式 favorite 在各 Tab 下都生效。
-    let (effective_kind, effective_favorite) = match q.group {
-        Some(ClipboardGroupFilter::All) => (None, q.favorite),
-        Some(ClipboardGroupFilter::Text) => (Some(ClipboardKind::Text), q.favorite),
+    let effective_kind: Option<&str> = match q.group {
+        Some(ClipboardGroupFilter::All) => None,
+        Some(ClipboardGroupFilter::Text) => Some("clipboard_items.kind NOT IN ('image', 'files')"),
         Some(ClipboardGroupFilter::Image) => {
             push_image_group_clause(qb);
-            (None, q.favorite)
+            None
         }
-        Some(ClipboardGroupFilter::Files) => (Some(ClipboardKind::Files), q.favorite),
+        Some(ClipboardGroupFilter::Files) => Some("clipboard_items.kind = 'files'"),
         Some(ClipboardGroupFilter::Link) => {
             qb.push(" AND clipboard_items.sub_kind = ")
                 .push_bind(ClipboardSubKind::Url);
-            (Some(ClipboardKind::Text), q.favorite)
+            Some("clipboard_items.kind NOT IN ('image', 'files')")
         }
-        Some(ClipboardGroupFilter::Favorite) => (None, Some(true)),
-        None => (q.kind, q.favorite),
+        Some(ClipboardGroupFilter::Favorite) => None,
+        None => match q.kind {
+            Some(ClipboardKind::Image) => Some("clipboard_items.kind = 'image'"),
+            Some(ClipboardKind::Files) => Some("clipboard_items.kind = 'files'"),
+            Some(ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf) => {
+                Some("clipboard_items.kind NOT IN ('image', 'files')")
+            }
+            None => None,
+        },
+    };
+    let effective_favorite = match q.group {
+        Some(ClipboardGroupFilter::Favorite) => Some(true),
+        _ => q.favorite,
     };
     if let Some(kind) = effective_kind {
-        qb.push(" AND clipboard_items.kind = ").push_bind(kind);
+        qb.push(" AND ").push(kind);
     }
     if let Some(group_id) = &q.group_id {
         qb.push(" AND clipboard_items.group_id = ")
@@ -927,11 +940,28 @@ fn push_filter_clauses(
         }
         qb.push(")");
     }
-    if !q.sub_kinds.is_empty() {
-        qb.push(" AND clipboard_items.sub_kind IN (");
-        let mut kinds = qb.separated(", ");
-        for kind in &q.sub_kinds {
-            kinds.push_bind(*kind);
+    if !q.sub_kinds.is_empty() || !q.kinds.is_empty() {
+        qb.push(" AND (");
+        let mut first = true;
+        if !q.sub_kinds.is_empty() {
+            qb.push("clipboard_items.sub_kind IN (");
+            let mut kinds = qb.separated(", ");
+            for kind in &q.sub_kinds {
+                kinds.push_bind(*kind);
+            }
+            qb.push(")");
+            first = false;
+        }
+        if !q.kinds.is_empty() {
+            if !first {
+                qb.push(" OR ");
+            }
+            qb.push("clipboard_items.kind IN (");
+            let mut kinds = qb.separated(", ");
+            for kind in &q.kinds {
+                kinds.push_bind(*kind);
+            }
+            qb.push(")");
         }
         qb.push(")");
     }
@@ -2563,11 +2593,18 @@ mod tests {
                 },
                 "idx_clipboard_items_pinned_created_manual",
             ),
-            // 图片分组还收单个图片文件，跨两种 kind，排序必须走临时 B 树；用文本分组检查 kind 索引。
             (
                 "text tab",
                 ClipboardItemQuery {
                     group: Some(ClipboardGroupFilter::Text),
+                    ..ClipboardItemQuery::default()
+                },
+                "idx_clipboard_items_pinned_updated_manual",
+            ),
+            (
+                "files tab",
+                ClipboardItemQuery {
+                    group: Some(ClipboardGroupFilter::Files),
                     ..ClipboardItemQuery::default()
                 },
                 "idx_clipboard_items_kind_pinned_updated_manual",

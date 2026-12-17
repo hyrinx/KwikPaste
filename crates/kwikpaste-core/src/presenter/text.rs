@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use crate::clipboard::fragment_source;
-use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
+use crate::db::models::{ClipboardItem, ClipboardSubKind};
 
 /// 与 1.x 前端 `PREVIEW_TEXT_SOFT_WRAP_CHARS` 保持一致：超长单行按这个字符数软切。
 const PREVIEW_TEXT_SOFT_WRAP_CHARS: usize = 32;
@@ -125,7 +125,7 @@ pub(crate) fn preview_sub_kind(
     item: &ClipboardItem,
     redact_sensitive: bool,
 ) -> Option<ClipboardSubKind> {
-    if redact_sensitive && item.is_sensitive && item.kind == ClipboardKind::Text {
+    if redact_sensitive && item.is_sensitive && item.kind.is_text() {
         return None;
     }
 
@@ -226,6 +226,7 @@ pub(crate) fn count_preview_text_rows(source: &str, masked: bool) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::models::ClipboardKind;
     use crate::presenter::tests::text_item;
 
     // 行数统计要和前端的软切规则一致，并且在面板撑满后停手。
@@ -376,28 +377,31 @@ mod tests {
 
     #[test]
     fn preview_sub_kind_drops_sensitive_text_subtype_when_redacted() {
-        let item = text_item(Some(ClipboardSubKind::Html), true);
+        let mut item = text_item(ClipboardKind::Text, true);
+        item.sub_kind = Some(ClipboardSubKind::Url);
 
         assert_eq!(preview_sub_kind(&item, true), None);
     }
 
     #[test]
     fn preview_sub_kind_keeps_sensitive_text_subtype_when_not_redacted() {
-        let item = text_item(Some(ClipboardSubKind::Html), true);
+        let mut item = text_item(ClipboardKind::Text, true);
+        item.sub_kind = Some(ClipboardSubKind::Url);
 
-        assert_eq!(preview_sub_kind(&item, false), Some(ClipboardSubKind::Html));
+        assert_eq!(preview_sub_kind(&item, false), Some(ClipboardSubKind::Url));
     }
 
     #[test]
     fn preview_sub_kind_keeps_regular_text_subtype() {
-        let item = text_item(Some(ClipboardSubKind::Html), false);
+        let mut item = text_item(ClipboardKind::Text, false);
+        item.sub_kind = Some(ClipboardSubKind::Url);
 
-        assert_eq!(preview_sub_kind(&item, true), Some(ClipboardSubKind::Html));
+        assert_eq!(preview_sub_kind(&item, true), Some(ClipboardSubKind::Url));
     }
 
     #[test]
     fn preview_text_keeps_plain_text_content() {
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         item.content = "plain text".to_owned();
 
         assert_eq!(preview_text(&item, false), "plain text");
@@ -405,7 +409,7 @@ mod tests {
 
     #[test]
     fn preview_text_uses_search_text_for_html() {
-        let mut item = text_item(Some(ClipboardSubKind::Html), false);
+        let mut item = text_item(ClipboardKind::Html, false);
         item.content = "<b>Hello</b> World".to_owned();
         item.search_text = Some("Hello World".to_owned());
 
@@ -414,7 +418,7 @@ mod tests {
 
     #[test]
     fn preview_text_uses_search_text_for_rtf() {
-        let mut item = text_item(Some(ClipboardSubKind::Rtf), false);
+        let mut item = text_item(ClipboardKind::Rtf, false);
         item.content = r"{\rtf1 Hello World}".to_owned();
         item.search_text = Some("Hello World".to_owned());
 
@@ -423,7 +427,7 @@ mod tests {
 
     #[test]
     fn preview_text_masks_sensitive_plain_source() {
-        let mut item = text_item(Some(ClipboardSubKind::Html), true);
+        let mut item = text_item(ClipboardKind::Html, true);
         item.content = "<b>sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890</b>".to_owned();
         item.search_text = Some("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890".to_owned());
 
@@ -433,7 +437,7 @@ mod tests {
     // 行数和渲染文本必须用同一套遮罩条件：脱敏开着但条目不敏感时，面板要按原文开窗。
     #[test]
     fn preview_text_rows_only_mask_sensitive_items() {
-        let mut item = text_item(Some(ClipboardSubKind::Html), false);
+        let mut item = text_item(ClipboardKind::Html, false);
         item.content = "<b>irrelevant</b>".to_owned();
         item.search_text = Some("x".repeat(70));
 
@@ -443,7 +447,7 @@ mod tests {
 
     #[test]
     fn preview_text_rows_follow_the_masked_text_for_sensitive_items() {
-        let mut item = text_item(None, true);
+        let mut item = text_item(ClipboardKind::Text, true);
         item.content = "x".repeat(70);
 
         // 遮罩后只剩 "xxxx********xxxx"，一行就放得下。

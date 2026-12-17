@@ -113,14 +113,20 @@ pub enum TextKind {
 impl TextKind {
     pub const ALL: [Self; 5] = [Self::Link, Self::Email, Self::Color, Self::Path, Self::Rich];
 
+    /// 语义子类型；富文本按格式筛选，不占这一维。
     pub fn sub_kinds(self) -> &'static [SubKind] {
         match self {
             Self::Link => &[SubKind::Url],
             Self::Email => &[SubKind::Email],
             Self::Color => &[SubKind::Color],
             Self::Path => &[SubKind::Path],
-            Self::Rich => &[SubKind::Rtf, SubKind::Html],
+            Self::Rich => &[],
         }
+    }
+
+    /// 富文本按格式维度筛选。
+    pub fn is_rich(self) -> bool {
+        self == Self::Rich
     }
 }
 
@@ -180,10 +186,11 @@ impl SearchFilters {
         }
 
         self.kinds.is_empty()
-            || item.sub_kind.is_some_and(|sub| {
-                self.kinds
-                    .iter()
-                    .any(|kind| kind.sub_kinds().contains(&sub))
+            || self.kinds.iter().any(|kind| {
+                kind.is_rich() && item.kind.is_rich()
+                    || item
+                        .sub_kind
+                        .is_some_and(|sub| kind.sub_kinds().contains(&sub))
             })
     }
 }

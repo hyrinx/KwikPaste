@@ -354,7 +354,7 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
             shown: u32::try_from(files.len()).unwrap_or(u32::MAX),
             total: u32::try_from(files.len()).unwrap_or(u32::MAX),
         },
-        ItemKind::Text => {
+        ItemKind::Text | ItemKind::Html | ItemKind::Rtf => {
             let text = text.as_deref().unwrap_or_default();
             if text_view == PreviewTextView::Words && !words.is_empty() {
                 PreviewContentMetrics::Words {
@@ -381,12 +381,12 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
             id: item.id.to_string(),
             kind: match item.kind {
                 ItemKind::Text => ClipboardKind::Text,
+                ItemKind::Html => ClipboardKind::Html,
+                ItemKind::Rtf => ClipboardKind::Rtf,
                 ItemKind::Image => ClipboardKind::Image,
                 ItemKind::Files => ClipboardKind::Files,
             },
             sub_kind: item.sub_kind.map(|sub_kind| match sub_kind {
-                SubKind::Rtf => ClipboardSubKind::Rtf,
-                SubKind::Html => ClipboardSubKind::Html,
                 SubKind::Url => ClipboardSubKind::Url,
                 SubKind::Email => ClipboardSubKind::Email,
                 SubKind::Color => ClipboardSubKind::Color,

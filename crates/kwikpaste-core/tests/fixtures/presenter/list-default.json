@@ -28,8 +28,14 @@
       "note": null,
       "platform": "windows",
       "quickSnippets": [
-        { "kind": "number", "text": "20260924" },
-        { "kind": "phone", "text": "138 1234 5678" }
+        {
+          "kind": "number",
+          "text": "20260924"
+        },
+        {
+          "kind": "phone",
+          "text": "138 1234 5678"
+        }
       ],
       "searchText": null,
       "size": 48,
@@ -66,13 +72,13 @@
       "isFavorite": true,
       "isPinned": false,
       "isSensitive": false,
-      "kind": "text",
+      "kind": "html",
       "note": "问候语",
       "platform": "windows",
       "searchText": null,
       "size": 18,
       "sourceAppId": null,
-      "subKind": "html",
+      "subKind": null,
       "summary": "Hello World",
       "updatedAt": "2026-10-02T06:00:00Z",
       "useCount": 1,
@@ -101,14 +107,19 @@
       "isFavorite": false,
       "isPinned": false,
       "isSensitive": false,
-      "kind": "text",
+      "kind": "rtf",
       "note": null,
       "platform": "windows",
-      "quickSnippets": [{ "kind": "number", "text": "v1.3.0" }],
+      "quickSnippets": [
+        {
+          "kind": "number",
+          "text": "v1.3.0"
+        }
+      ],
       "searchText": null,
       "size": 24,
       "sourceAppId": null,
-      "subKind": "rtf",
+      "subKind": null,
       "summary": "Plain RTF v1.3.0",
       "updatedAt": "2026-10-01T01:30:00Z",
       "useCount": 1,
@@ -494,8 +505,8 @@
           "path": "<root>/photos/cat.png"
         }
       ],
-      "filesPreviewKind": "imagePreview",
       "fileTypes": "f",
+      "filesPreviewKind": "imagePreview",
       "groupId": null,
       "height": null,
       "id": "files-image",
@@ -554,8 +565,8 @@
           "path": "C:/Missing/photo.PNG"
         }
       ],
-      "filesPreviewKind": "list",
       "fileTypes": "d,f,f",
+      "filesPreviewKind": "list",
       "groupId": null,
       "height": null,
       "id": "files-missing",

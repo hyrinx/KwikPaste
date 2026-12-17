@@ -56,7 +56,7 @@ fn current_platform() -> Platform {
 }
 
 fn row(id: &str, kind: ClipboardKind, content: &str, created_at: DateTime<Utc>) -> ClipboardItem {
-    let mut item = super::tests::text_item(None, false);
+    let mut item = super::tests::text_item(ClipboardKind::Text, false);
     item.id = id.to_owned();
     item.kind = kind;
     item.content = content.to_owned();
@@ -135,7 +135,7 @@ async fn scene() -> Scene {
         "<b>Hello</b> World",
         at(2026, 10, 2, 14, 0),
     );
-    html.sub_kind = Some(ClipboardSubKind::Html);
+    html.kind = ClipboardKind::Html;
     html.search_text = Some("Hello World".to_owned());
     html.summary = Some("Hello World".to_owned());
     html.is_favorite = true;
@@ -148,7 +148,7 @@ async fn scene() -> Scene {
         r"{\rtf1 Plain RTF v1.3.0}",
         at(2026, 10, 1, 9, 30),
     );
-    rtf.sub_kind = Some(ClipboardSubKind::Rtf);
+    rtf.kind = ClipboardKind::Rtf;
     rtf.search_text = Some("Plain RTF v1.3.0".to_owned());
     rtf.summary = Some("Plain RTF v1.3.0".to_owned());
     items.push(rtf);

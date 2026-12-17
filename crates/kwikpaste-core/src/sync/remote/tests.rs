@@ -15,7 +15,7 @@ use crate::db::remote::{self as state, RemoteStateRow};
 use crate::root::Core;
 use crate::settings::{TextSizeLevel, Theme};
 use crate::sync::engine::{EchoFilter, ReceiveOptions};
-use crate::sync::protocol::WireItem;
+use crate::sync::protocol::{WireItem, WireKind};
 use crate::testing::{block_on, Fixture};
 
 fn keys() -> GroupKeys {
@@ -143,7 +143,7 @@ fn incoming_settings_apply_without_echo() {
 fn item_plain(item_key: &str, text: &str) -> Vec<u8> {
     let entry = ItemEntry {
         item: WireItem {
-            kind: ClipboardKind::Text,
+            kind: WireKind::Text,
             sub_kind: None,
             content: text.to_owned(),
             search_text: None,
@@ -385,7 +385,7 @@ fn lan_catch_up_skips_records_received_remotely() {
         );
         receive(&core, &keys, &key, 10).await?;
         let wire = WireItem {
-            kind: ClipboardKind::Text,
+            kind: WireKind::Text,
             sub_kind: None,
             content: original.into(),
             search_text: None,

@@ -110,12 +110,68 @@ pub enum RejectReason {
     Unknown,
 }
 
+/// 线上协议的主类型，形状固定为 v2 的三值：旧版本按 `text` 解析富文本。
+/// 数据库里格式已拆到 [`ClipboardKind`] 的 html/rtf，收发边界用 [`Self::from_db`] 降级。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WireKind {
+    Text,
+    Image,
+    Files,
+}
+
+impl WireKind {
+    /// 富文本按协议的 `text` 发送，格式由 [`WireSubKind`] 携带。
+    pub fn from_db(kind: ClipboardKind) -> Self {
+        match kind {
+            ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => Self::Text,
+            ClipboardKind::Image => Self::Image,
+            ClipboardKind::Files => Self::Files,
+        }
+    }
+}
+
+/// 线上协议的子类型，保持 v2 的六值：既表示格式（html/rtf）也表示语义（url/email/color/path）。
+/// 数据库的语义在 [`ClipboardSubKind`]，富文本格式在 [`ClipboardKind`]，收发边界互转。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WireSubKind {
+    Rtf,
+    Html,
+    Url,
+    Email,
+    Color,
+    Path,
+}
+
+impl WireSubKind {
+    /// 把数据库的格式 + 语义降级为协议单列：富文本优先带格式，语义由接收端从纯文本重新识别。
+    pub fn from_db(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> Option<Self> {
+        match kind {
+            ClipboardKind::Html => Some(Self::Html),
+            ClipboardKind::Rtf => Some(Self::Rtf),
+            ClipboardKind::Text => sub_kind.map(|sub| match sub {
+                ClipboardSubKind::Url => Self::Url,
+                ClipboardSubKind::Email => Self::Email,
+                ClipboardSubKind::Color => Self::Color,
+                ClipboardSubKind::Path => Self::Path,
+            }),
+            ClipboardKind::Image | ClipboardKind::Files => None,
+        }
+    }
+
+    /// 协议里的富文本格式，接收端据此还原 html/rtf 表示。
+    pub fn is_rich(self) -> bool {
+        matches!(self, Self::Html | Self::Rtf)
+    }
+}
+
 /// 同步的一条剪贴板记录。只描述内容本身，不带本机的记录 id：两边按内容指纹去重。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WireItem {
-    pub kind: ClipboardKind,
-    pub sub_kind: Option<ClipboardSubKind>,
+    pub kind: WireKind,
+    pub sub_kind: Option<WireSubKind>,
     /// 文本的源表示（纯文本 / HTML / RTF）；图片为空，内容在附件里。
     pub content: String,
     pub search_text: Option<String>,

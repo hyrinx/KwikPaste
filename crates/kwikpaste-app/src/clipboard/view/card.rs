@@ -571,7 +571,7 @@ pub fn accessibility_name(item: &ListItem, now: &DateTime<Local>) -> SharedStrin
         .or_else(|| match item.kind {
             ItemKind::Image => Some(&*item.content),
             ItemKind::Files => item.file_rows().first().map(|row| &*row.name),
-            ItemKind::Text => None,
+            ItemKind::Text | ItemKind::Html | ItemKind::Rtf => None,
         })
         .and_then(|value| value.lines().next())
         .map(str::trim)
@@ -657,7 +657,7 @@ fn content(
     }
 
     match item.kind {
-        ItemKind::Text => {
+        ItemKind::Text | ItemKind::Html | ItemKind::Rtf => {
             let body = text_body(env, item, on_link);
             match translation_block(env, item) {
                 Some(block) => div()

@@ -1303,11 +1303,8 @@ fn rich_text_edit_drops_formats_and_unchanged_save_is_a_noop() {
         let id = copy_in(&core, state).unwrap();
         let before = block_on(core.find_item(&id)).unwrap().unwrap();
         assert!(matches!(
-            before.sub_kind,
-            Some(
-                crate::db::models::ClipboardSubKind::Html
-                    | crate::db::models::ClipboardSubKind::Rtf
-            )
+            before.kind,
+            crate::db::models::ClipboardKind::Html | crate::db::models::ClipboardKind::Rtf
         ));
         block_on(core.update_text_content(&id, before.search_text.clone().unwrap())).unwrap();
         assert!(!block_on(core.find_item(&id)).unwrap().unwrap().has_original);

@@ -48,29 +48,32 @@ impl ContentCategory {
     ];
 
     fn from_kind(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> Self {
-        match (kind, sub_kind) {
-            (ClipboardKind::Image, _) => Self::Image,
-            (ClipboardKind::Files, _) => Self::Files,
-            (ClipboardKind::Text, None) => Self::Text,
-            (ClipboardKind::Text, Some(ClipboardSubKind::Html)) => Self::Html,
-            (ClipboardKind::Text, Some(ClipboardSubKind::Rtf)) => Self::Rtf,
-            (ClipboardKind::Text, Some(ClipboardSubKind::Url)) => Self::Url,
-            (ClipboardKind::Text, Some(ClipboardSubKind::Email)) => Self::Email,
-            (ClipboardKind::Text, Some(ClipboardSubKind::Color)) => Self::Color,
-            (ClipboardKind::Text, Some(ClipboardSubKind::Path)) => Self::Path,
+        match sub_kind {
+            Some(ClipboardSubKind::Url) => Self::Url,
+            Some(ClipboardSubKind::Email) => Self::Email,
+            Some(ClipboardSubKind::Color) => Self::Color,
+            Some(ClipboardSubKind::Path) => Self::Path,
+            None => match kind {
+                ClipboardKind::Text => Self::Text,
+                ClipboardKind::Html => Self::Html,
+                ClipboardKind::Rtf => Self::Rtf,
+                ClipboardKind::Image => Self::Image,
+                ClipboardKind::Files => Self::Files,
+            },
         }
     }
 
     /// 匹配该类别的 SQL 条件，与 [`Self::from_kind`] 的归类一一对应。
+    /// 语义类别不限 kind，这样 HTML/RTF 里的链接与纯文本链接合并统计。
     pub(crate) fn sql_condition(self) -> &'static str {
         match self {
             Self::Text => "kind = 'text' AND sub_kind IS NULL",
-            Self::Html => "kind = 'text' AND sub_kind = 'html'",
-            Self::Rtf => "kind = 'text' AND sub_kind = 'rtf'",
-            Self::Url => "kind = 'text' AND sub_kind = 'url'",
-            Self::Email => "kind = 'text' AND sub_kind = 'email'",
-            Self::Color => "kind = 'text' AND sub_kind = 'color'",
-            Self::Path => "kind = 'text' AND sub_kind = 'path'",
+            Self::Html => "kind = 'html' AND sub_kind IS NULL",
+            Self::Rtf => "kind = 'rtf' AND sub_kind IS NULL",
+            Self::Url => "sub_kind = 'url'",
+            Self::Email => "sub_kind = 'email'",
+            Self::Color => "sub_kind = 'color'",
+            Self::Path => "sub_kind = 'path'",
             Self::Image => "kind = 'image'",
             Self::Files => "kind = 'files'",
         }

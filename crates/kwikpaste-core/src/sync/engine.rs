@@ -9,12 +9,12 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Context};
 use chrono::{DateTime, Utc};
 
-use super::protocol::{Message, WireItem, MAX_HEADER_BYTES};
+use super::protocol::{Message, WireItem, WireKind, WireSubKind, MAX_HEADER_BYTES};
 use crate::clipboard::{
     build_item_with_settings, png_dimensions, write_to_clipboard, ClipboardPayload, ImagePayload,
     TextPayload,
 };
-use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind, Platform};
+use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
 use crate::root::CoreInner;
 use crate::settings::LanSync;
 
@@ -85,7 +85,7 @@ pub(crate) fn is_syncable_types(item: &ClipboardItem, text: bool, image: bool) -
     }
 
     match item.kind {
-        ClipboardKind::Text => text,
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => text,
         ClipboardKind::Image => image,
         ClipboardKind::Files => false,
     }
@@ -99,16 +99,13 @@ pub async fn wire_from_item(
     attachment_limit: u64,
 ) -> anyhow::Result<Option<(WireItem, Vec<u8>)>> {
     match item.kind {
-        ClipboardKind::Text => {
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
             // 接收方（含已发布的各版本）纯文本只用 content、摘要自己重算：
             // 只有富文本带纯文本表示，摘要不发，可同步的文本不再被重复字段压掉一半。
-            let rich = matches!(
-                item.sub_kind,
-                Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
-            );
+            let rich = item.kind.is_rich();
             let wire = WireItem {
-                kind: item.kind,
-                sub_kind: item.sub_kind,
+                kind: WireKind::from_db(item.kind),
+                sub_kind: WireSubKind::from_db(item.kind, item.sub_kind),
                 content: item.content.clone(),
                 search_text: if rich { item.search_text.clone() } else { None },
                 summary: None,
@@ -154,7 +151,7 @@ pub async fn wire_from_item(
 
             Ok(Some((
                 WireItem {
-                    kind: item.kind,
+                    kind: WireKind::Image,
                     sub_kind: None,
                     content: String::new(),
                     search_text: None,
@@ -290,14 +287,14 @@ pub(crate) async fn receive_with_options(
 ) -> anyhow::Result<Option<String>> {
     let settings = core.settings.snapshot();
     let payload = match wire.kind {
-        ClipboardKind::Text if options.text => match text_payload(&wire) {
+        WireKind::Text if options.text => match text_payload(&wire) {
             Ok(payload) => payload,
             Err(err) => {
                 log::warn!("lan sync skips invalid text: {err:#}");
                 return Ok(None);
             }
         },
-        ClipboardKind::Image if options.image => {
+        WireKind::Image if options.image => {
             if attachment.len() as u64 > options.max_image_bytes {
                 log::info!("lan sync drops image over the size limit");
                 return Ok(None);
@@ -434,10 +431,7 @@ fn received_image(
 
 /// 文本记录还原成剪贴板文本载荷：富文本带上 OS 同时提供的纯文本表示。
 fn text_payload(wire: &WireItem) -> anyhow::Result<ClipboardPayload> {
-    let rich = matches!(
-        wire.sub_kind,
-        Some(ClipboardSubKind::Html) | Some(ClipboardSubKind::Rtf)
-    );
+    let rich = wire.sub_kind.is_some_and(WireSubKind::is_rich);
     let text = if rich {
         wire.search_text.clone().unwrap_or_default()
     } else {
@@ -449,8 +443,8 @@ fn text_payload(wire: &WireItem) -> anyhow::Result<ClipboardPayload> {
 
     Ok(ClipboardPayload::Text(TextPayload {
         text,
-        html: (wire.sub_kind == Some(ClipboardSubKind::Html)).then(|| wire.content.clone()),
-        rtf: (wire.sub_kind == Some(ClipboardSubKind::Rtf)).then(|| wire.content.clone()),
+        html: (wire.sub_kind == Some(WireSubKind::Html)).then(|| wire.content.clone()),
+        rtf: (wire.sub_kind == Some(WireSubKind::Rtf)).then(|| wire.content.clone()),
     }))
 }
 
@@ -490,7 +484,7 @@ mod tests {
             let core = core.clone();
             async move {
                 let mut image = wire(None, "", None);
-                image.kind = ClipboardKind::Image;
+                image.kind = WireKind::Image;
                 receive(
                     &core.0,
                     &std::sync::Mutex::new(EchoFilter::default()),
@@ -564,14 +558,11 @@ mod tests {
             let core = core.clone();
             async move {
                 let mut image = wire(None, "", None);
-                image.kind = ClipboardKind::Image;
+                image.kind = WireKind::Image;
                 let echo = std::sync::Mutex::new(EchoFilter::default());
                 for (item, attachment) in [
                     (wire(None, "", None), Vec::new()),
-                    (
-                        wire(Some(ClipboardSubKind::Html), "<b>hi</b>", None),
-                        Vec::new(),
-                    ),
+                    (wire(Some(WireSubKind::Html), "<b>hi</b>", None), Vec::new()),
                     (image, vec![0; 4]),
                 ] {
                     receive_with_options(
@@ -674,7 +665,7 @@ mod tests {
             let core = core.clone();
             async move {
                 let mut image = wire(None, "", None);
-                image.kind = ClipboardKind::Image;
+                image.kind = WireKind::Image;
                 let id = receive_with_options(
                     &core.0,
                     &std::sync::Mutex::new(EchoFilter::default()),
@@ -708,9 +699,9 @@ mod tests {
         block_on(core.shutdown()).unwrap();
     }
 
-    fn wire(sub_kind: Option<ClipboardSubKind>, content: &str, search: Option<&str>) -> WireItem {
+    fn wire(sub_kind: Option<WireSubKind>, content: &str, search: Option<&str>) -> WireItem {
         WireItem {
-            kind: ClipboardKind::Text,
+            kind: WireKind::Text,
             sub_kind,
             content: content.to_owned(),
             search_text: search.map(str::to_owned),
@@ -723,7 +714,7 @@ mod tests {
     #[test]
     fn html_keeps_source_and_plain_text() {
         let payload =
-            text_payload(&wire(Some(ClipboardSubKind::Html), "<b>hi</b>", Some("hi"))).unwrap();
+            text_payload(&wire(Some(WireSubKind::Html), "<b>hi</b>", Some("hi"))).unwrap();
 
         let ClipboardPayload::Text(text) = payload else {
             panic!("expected text payload");
@@ -735,8 +726,7 @@ mod tests {
 
     #[test]
     fn plain_text_uses_content() {
-        let payload =
-            text_payload(&wire(Some(ClipboardSubKind::Url), "https://a.b", None)).unwrap();
+        let payload = text_payload(&wire(Some(WireSubKind::Url), "https://a.b", None)).unwrap();
 
         let ClipboardPayload::Text(text) = payload else {
             panic!("expected text payload");

@@ -13,21 +13,33 @@ use serde::Deserialize;
 
 use super::layout::ImageBox;
 
-/// 记录的主类型（core `ClipboardKind`）。
+/// 记录的主类型（core `ClipboardKind`）：格式维度。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ItemKind {
     Text,
+    Html,
+    Rtf,
     Image,
     Files,
 }
 
-/// 文本记录的子类型（core `ClipboardSubKind`）。
+impl ItemKind {
+    /// 文本类记录（纯文本 / HTML / RTF）。
+    pub fn is_text(self) -> bool {
+        matches!(self, Self::Text | Self::Html | Self::Rtf)
+    }
+
+    /// 富文本记录。
+    pub fn is_rich(self) -> bool {
+        matches!(self, Self::Html | Self::Rtf)
+    }
+}
+
+/// 文本记录的语义子类型（core `ClipboardSubKind`）；格式由 [`ItemKind`] 表示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SubKind {
-    Rtf,
-    Html,
     Url,
     Email,
     Color,
@@ -191,33 +203,24 @@ fn default_true() -> bool {
 }
 
 impl ListItem {
-    /// 链接交互用的子类型：富文本仅采用 core 从完整纯文本摘要判定的可用动作。
+    /// 链接交互用的语义子类型：入库时已从完整纯文本识别并落库，直接读即可。
     pub fn link_sub_kind(&self) -> Option<SubKind> {
         match self.sub_kind {
-            Some(SubKind::Html | SubKind::Rtf) => {
-                if self.available_actions.contains(&ItemAction::OpenLink) {
-                    Some(SubKind::Url)
-                } else if self.available_actions.contains(&ItemAction::SendEmail) {
-                    Some(SubKind::Email)
-                } else {
-                    None
-                }
-            }
             Some(SubKind::Url | SubKind::Email) => self.sub_kind,
             _ => None,
         }
     }
 
-    /// 头部类型标签用的类型：有子类型时取子类型（1.x `types.{subKind ?? kind}`）。
+    /// 头部类型标签用的类型：语义子类型优先，否则按格式（1.x `types.{subKind ?? kind}`）。
     pub fn type_key(&self) -> TypeKey {
-        match (self.link_sub_kind().or(self.sub_kind), self.kind) {
-            (Some(SubKind::Rtf), _) => TypeKey::Rtf,
-            (Some(SubKind::Html), _) => TypeKey::Html,
+        match (self.sub_kind, self.kind) {
             (Some(SubKind::Url), _) => TypeKey::Url,
             (Some(SubKind::Email), _) => TypeKey::Email,
             (Some(SubKind::Color), _) => TypeKey::Color,
             (Some(SubKind::Path), _) => TypeKey::Path,
             (None, ItemKind::Text) => TypeKey::Text,
+            (None, ItemKind::Html) => TypeKey::Html,
+            (None, ItemKind::Rtf) => TypeKey::Rtf,
             (None, ItemKind::Image) => TypeKey::Image,
             (None, ItemKind::Files) => TypeKey::Files,
         }
@@ -225,7 +228,7 @@ impl ListItem {
 
     /// 是否显示敏感标记：只对文本类记录（1.x `isSensitive && kind === "text"`）。
     pub fn shows_sensitive_mark(&self) -> bool {
-        self.is_sensitive && self.kind == ItemKind::Text
+        self.is_sensitive && self.kind.is_text()
     }
 
     pub fn file_rows(&self) -> &[FileRow] {
@@ -237,7 +240,7 @@ impl ListItem {
         match self.kind {
             ItemKind::Image => true,
             ItemKind::Files => self.files_preview_kind == Some(FilesPreview::ImagePreview),
-            ItemKind::Text => false,
+            ItemKind::Text | ItemKind::Html | ItemKind::Rtf => false,
         }
     }
 }
@@ -322,28 +325,29 @@ mod tests {
     }
 
     #[test]
-    fn rich_text_link_labels_preserve_the_stored_sub_kind() {
+    fn rich_text_labels_use_the_stored_semantic_or_format() {
         let mut item: ListItem = serde_json::from_str(
-            r#"{"id":"x","kind":"text","subKind":"html","isFavorite":false,"isPinned":false,
+            r#"{"id":"x","kind":"html","isFavorite":false,"isPinned":false,
                 "isSensitive":false,"platform":"windows","createdAt":"2026-01-01T00:00:00Z"}"#,
         )
         .expect("parses");
-        for (sub_kind, original_label) in
-            [(SubKind::Html, TypeKey::Html), (SubKind::Rtf, TypeKey::Rtf)]
-        {
-            item.sub_kind = Some(sub_kind);
-            for (action, link_kind, label) in [
-                (ItemAction::OpenLink, SubKind::Url, TypeKey::Url),
-                (ItemAction::SendEmail, SubKind::Email, TypeKey::Email),
-            ] {
-                item.available_actions = vec![action];
-                assert_eq!(item.type_key(), label);
-                assert_eq!(item.link_sub_kind(), Some(link_kind));
-                assert_eq!(item.sub_kind, Some(sub_kind));
-            }
-            item.available_actions.clear();
-            assert_eq!(item.type_key(), original_label);
+
+        for (kind, format_label) in [
+            (ItemKind::Html, TypeKey::Html),
+            (ItemKind::Rtf, TypeKey::Rtf),
+        ] {
+            item.kind = kind;
+            item.sub_kind = None;
+            assert_eq!(item.type_key(), format_label);
             assert_eq!(item.link_sub_kind(), None);
+
+            item.sub_kind = Some(SubKind::Url);
+            assert_eq!(item.type_key(), TypeKey::Url);
+            assert_eq!(item.link_sub_kind(), Some(SubKind::Url));
+
+            item.sub_kind = Some(SubKind::Email);
+            assert_eq!(item.type_key(), TypeKey::Email);
+            assert_eq!(item.link_sub_kind(), Some(SubKind::Email));
         }
     }
 }

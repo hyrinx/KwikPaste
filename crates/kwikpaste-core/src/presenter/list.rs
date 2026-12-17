@@ -9,8 +9,8 @@ use super::files::{is_image_path, resolve_file_icon_path};
 use super::image_display_size;
 use super::view::{ClipboardAction, ClipboardItemView, FileEntry, FilesPreviewKind};
 use crate::clipboard::{
-    detect_text_sub_kind, image_file_dimensions, quick_snippets, sanitize_css_color,
-    validate_image_file_name, AppIconStore, FileIconStore, ImageStore, SUMMARY_MAX_CHARS,
+    image_file_dimensions, quick_snippets, sanitize_css_color, validate_image_file_name,
+    AppIconStore, FileIconStore, ImageStore, SUMMARY_MAX_CHARS,
 };
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
@@ -95,7 +95,7 @@ where
         &ctx.rules,
     );
     let mut span_masked = false;
-    if ctx.redact_sensitive && view.item.is_sensitive && view.item.kind == ClipboardKind::Text {
+    if ctx.redact_sensitive && view.item.is_sensitive && view.item.kind.is_text() {
         // 列表查询没有完整正文；按正文定位遮罩区间，避免截断的摘要把凭据前缀漏出来。
         if let Some(summary) = masked_summary(ctx, &view.item).await? {
             view.item.summary = Some(summary);
@@ -122,11 +122,10 @@ async fn masked_summary<Tz: TimeZone>(
     ctx: &ListContext<'_, Tz>,
     item: &ClipboardItem,
 ) -> Result<Option<String>> {
-    let query = match item.sub_kind {
-        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf) => {
-            "SELECT substr(COALESCE(search_text, content), 1, ?) FROM clipboard_items WHERE id = ?"
-        }
-        _ => "SELECT substr(content, 1, ?) FROM clipboard_items WHERE id = ?",
+    let query = if item.kind.is_rich() {
+        "SELECT substr(COALESCE(search_text, content), 1, ?) FROM clipboard_items WHERE id = ?"
+    } else {
+        "SELECT substr(content, 1, ?) FROM clipboard_items WHERE id = ?"
     };
     let Some(prefix) = sqlx::query_scalar::<_, String>(query)
         .bind(MASK_PREFIX_CHARS as i64)
@@ -228,7 +227,7 @@ fn attach_quick_snippets(
 /// 按当前设置对敏感文本列表项返回脱敏摘要，避免列表暴露完整凭据。
 fn redact_sensitive_list_item(view: &mut ClipboardItemView, redact_sensitive: bool) {
     let item = &mut view.item;
-    if !redact_sensitive || !item.is_sensitive || item.kind != ClipboardKind::Text {
+    if !redact_sensitive || !item.is_sensitive || !item.kind.is_text() {
         return;
     }
 
@@ -328,7 +327,9 @@ pub(crate) fn compute_available_actions(
     actions.push(ClipboardAction::Paste);
 
     match item.kind {
-        ClipboardKind::Text => actions.push(ClipboardAction::PasteAsPlainText),
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => {
+            actions.push(ClipboardAction::PasteAsPlainText)
+        }
         ClipboardKind::Files => actions.push(ClipboardAction::PasteAsPath),
         ClipboardKind::Image => {}
     }
@@ -337,27 +338,11 @@ pub(crate) fn compute_available_actions(
     if item.kind == ClipboardKind::Image {
         actions.push(ClipboardAction::SaveImage);
     }
-    if item.kind == ClipboardKind::Text && !(redact_sensitive && item.is_sensitive) {
+    if item.kind.is_text() && !(redact_sensitive && item.is_sensitive) {
         actions.push(ClipboardAction::SplitWords);
     }
 
-    let sub_kind = if item.kind == ClipboardKind::Text
-        && matches!(
-            item.sub_kind,
-            Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
-        ) {
-        // 截断摘要可能只是段落开头的链接；脱敏摘要也不代表原始纯文本。
-        item.summary
-            .as_deref()
-            .filter(|summary| {
-                !(redact_sensitive && item.is_sensitive)
-                    && summary.chars().count() < SUMMARY_MAX_CHARS
-            })
-            .and_then(detect_text_sub_kind)
-    } else {
-        item.sub_kind
-    };
-    match sub_kind {
+    match item.sub_kind {
         Some(ClipboardSubKind::Url) => actions.push(ClipboardAction::OpenLink),
         Some(ClipboardSubKind::Email) => actions.push(ClipboardAction::SendEmail),
         _ => {}
@@ -376,7 +361,7 @@ pub(crate) fn compute_available_actions(
     actions.push(ClipboardAction::ToggleFavorite);
     actions.push(ClipboardAction::TogglePinned);
     actions.push(ClipboardAction::EditNote);
-    if item.kind == ClipboardKind::Text && item.has_original {
+    if item.kind.is_text() && item.has_original {
         actions.push(ClipboardAction::RestoreOriginal);
     }
     actions.push(ClipboardAction::Select);
@@ -465,7 +450,7 @@ mod tests {
         std::fs::write(&text, "text").unwrap();
         let pool = crate::db::test_support::memory_pool().await;
         let icons = FileIconStore::for_test(temp.path().join("icons"));
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         item.kind = ClipboardKind::Files;
         for (content, expected) in [
             (
@@ -515,7 +500,7 @@ mod tests {
         ];
 
         for (index, content) in contents.into_iter().enumerate() {
-            let mut item = text_item(None, true);
+            let mut item = text_item(ClipboardKind::Text, true);
             item.id = format!("secret-{index}");
             item.content_hash = crate::db::items::content_hash(ClipboardKind::Text, &content);
             item.content = content;
@@ -543,14 +528,14 @@ mod tests {
 
     #[test]
     fn text_actions_do_not_include_save_image() {
-        let actions = compute_available_actions(&text_item(None, false), false);
+        let actions = compute_available_actions(&text_item(ClipboardKind::Text, false), false);
 
         assert!(!actions.contains(&ClipboardAction::SaveImage));
     }
 
     #[test]
     fn restore_original_requires_a_text_snapshot() {
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         assert!(
             !compute_available_actions(&item, false).contains(&ClipboardAction::RestoreOriginal)
         );
@@ -568,34 +553,27 @@ mod tests {
     }
 
     #[test]
-    fn rich_text_link_actions_use_only_complete_plain_summaries() {
-        for sub_kind in [ClipboardSubKind::Html, ClipboardSubKind::Rtf] {
-            let mut item = text_item(Some(sub_kind), false);
-            for (plain, action) in [
-                ("  https://example.com  ", ClipboardAction::OpenLink),
-                ("user@example.com", ClipboardAction::SendEmail),
+    fn rich_text_link_actions_use_the_stored_semantic_kind() {
+        for kind in [ClipboardKind::Html, ClipboardKind::Rtf] {
+            let mut item = text_item(kind, false);
+            for (sub_kind, action) in [
+                (ClipboardSubKind::Url, ClipboardAction::OpenLink),
+                (ClipboardSubKind::Email, ClipboardAction::SendEmail),
             ] {
-                item.summary = Some(plain.to_owned());
+                item.sub_kind = Some(sub_kind);
                 assert!(compute_available_actions(&item, false).contains(&action));
-                assert_eq!(item.sub_kind, Some(sub_kind));
             }
-            for plain in [
-                "ordinary paragraph".to_owned(),
-                "https://example.com and more text".to_owned(),
-                "#fff".to_owned(),
-                std::env::temp_dir().to_string_lossy().into_owned(),
-                format!("https://example.com/{}", "a".repeat(SUMMARY_MAX_CHARS)),
-            ] {
-                item.summary = Some(plain);
+
+            for sub_kind in [ClipboardSubKind::Color, ClipboardSubKind::Path] {
+                item.sub_kind = Some(sub_kind);
                 let actions = compute_available_actions(&item, false);
                 assert!(!actions.contains(&ClipboardAction::OpenLink));
                 assert!(!actions.contains(&ClipboardAction::SendEmail));
-                assert!(!actions.contains(&ClipboardAction::RevealInExplorer));
-                assert!(!actions.contains(&ClipboardAction::RevealInFinder));
             }
-            item.summary = Some("https://example.com".to_owned());
-            item.is_sensitive = true;
-            assert!(!compute_available_actions(&item, true).contains(&ClipboardAction::OpenLink));
+            item.sub_kind = None;
+            let actions = compute_available_actions(&item, false);
+            assert!(!actions.contains(&ClipboardAction::OpenLink));
+            assert!(!actions.contains(&ClipboardAction::SendEmail));
         }
     }
 
@@ -606,16 +584,16 @@ mod tests {
             compute_available_actions(item, redact).contains(&ClipboardAction::SplitWords)
         };
 
-        assert!(has_split(&text_item(None, false), true));
-        assert!(has_split(&text_item(None, true), false));
-        assert!(!has_split(&text_item(None, true), true));
+        assert!(has_split(&text_item(ClipboardKind::Text, false), true));
+        assert!(has_split(&text_item(ClipboardKind::Text, true), false));
+        assert!(!has_split(&text_item(ClipboardKind::Text, true), true));
         assert!(!has_split(&image_item(), false));
     }
 
     // 快捷信息同样受脱敏约束，并且可以整体关闭。
     #[test]
     fn quick_snippets_respect_setting_and_redaction() {
-        let mut item = text_item(None, true);
+        let mut item = text_item(ClipboardKind::Text, true);
         item.summary = Some("订单 20260924 已发货".to_owned());
         let mut item = view(item);
 
@@ -651,7 +629,7 @@ mod tests {
 
     #[test]
     fn redact_sensitive_list_item_masks_summary_when_enabled() {
-        let mut item = text_item(None, true);
+        let mut item = text_item(ClipboardKind::Text, true);
         item.summary = Some("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890".to_owned());
         let mut item = view(item);
 
@@ -662,7 +640,7 @@ mod tests {
 
     #[test]
     fn redact_sensitive_list_item_keeps_summary_when_disabled() {
-        let mut item = text_item(None, true);
+        let mut item = text_item(ClipboardKind::Text, true);
         item.summary = Some("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890".to_owned());
         let mut item = view(item);
 

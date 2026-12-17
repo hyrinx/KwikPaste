@@ -72,6 +72,8 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
     ClipboardItemQuery {
         kind: category.map(|category| match category.kind() {
             ItemKind::Text => ClipboardKind::Text,
+            ItemKind::Html => ClipboardKind::Html,
+            ItemKind::Rtf => ClipboardKind::Rtf,
             ItemKind::Image => ClipboardKind::Image,
             ItemKind::Files => ClipboardKind::Files,
         }),
@@ -99,6 +101,12 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             .iter()
             .flat_map(|kind| kind.sub_kinds().iter().map(|sub| core_sub_kind(*sub)))
             .collect(),
+        kinds: search
+            .kinds
+            .iter()
+            .filter(|kind| kind.is_rich())
+            .flat_map(|_| [ClipboardKind::Html, ClipboardKind::Rtf])
+            .collect(),
         created_since: search.since.map(|since| since.start(chrono::Local::now())),
         sort: query.sort,
         limit: i64::try_from(query.limit).unwrap_or(i64::MAX),
@@ -109,8 +117,6 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
 
 fn core_sub_kind(sub: SubKind) -> ClipboardSubKind {
     match sub {
-        SubKind::Rtf => ClipboardSubKind::Rtf,
-        SubKind::Html => ClipboardSubKind::Html,
         SubKind::Url => ClipboardSubKind::Url,
         SubKind::Email => ClipboardSubKind::Email,
         SubKind::Color => ClipboardSubKind::Color,
@@ -278,20 +284,12 @@ impl ClipboardSource for CoreSource {
                 .find_item(&id)
                 .await?
                 .ok_or_else(|| anyhow::anyhow!("Text record no longer exists"))?;
-            anyhow::ensure!(
-                item.kind == ClipboardKind::Text,
-                "Only text records can be edited"
-            );
-            Ok(
-                if matches!(
-                    item.sub_kind,
-                    Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
-                ) {
-                    item.search_text.unwrap_or(item.content)
-                } else {
-                    item.content
-                },
-            )
+            anyhow::ensure!(item.kind.is_text(), "Only text records can be edited");
+            Ok(if item.kind.is_rich() {
+                item.search_text.unwrap_or(item.content)
+            } else {
+                item.content
+            })
         }
         .boxed()
     }
@@ -555,13 +553,15 @@ async fn seed(core: &Core, assets: &AssetSet) -> anyhow::Result<()> {
             },
         );
         let payload = match item.kind {
-            ItemKind::Text => item.summary.as_ref().map(|summary| {
-                ClipboardPayload::Text(TextPayload {
-                    text: summary.to_string(),
-                    html: None,
-                    rtf: None,
+            ItemKind::Text | ItemKind::Html | ItemKind::Rtf => {
+                item.summary.as_ref().map(|summary| {
+                    ClipboardPayload::Text(TextPayload {
+                        text: summary.to_string(),
+                        html: None,
+                        rtf: None,
+                    })
                 })
-            }),
+            }
             ItemKind::Image => match item.image_thumbnail_path.as_deref() {
                 Some(path) => {
                     let bytes = std::fs::read(path)?;
@@ -608,6 +608,8 @@ fn dimension(value: Option<i64>) -> Option<u32> {
 pub fn item_kind(kind: ClipboardKind) -> ItemKind {
     match kind {
         ClipboardKind::Text => ItemKind::Text,
+        ClipboardKind::Html => ItemKind::Html,
+        ClipboardKind::Rtf => ItemKind::Rtf,
         ClipboardKind::Image => ItemKind::Image,
         ClipboardKind::Files => ItemKind::Files,
     }
@@ -621,8 +623,6 @@ impl From<ClipboardItemView> for ListItem {
             id: shared(item.id),
             kind: item_kind(item.kind),
             sub_kind: item.sub_kind.map(|sub_kind| match sub_kind {
-                ClipboardSubKind::Rtf => SubKind::Rtf,
-                ClipboardSubKind::Html => SubKind::Html,
                 ClipboardSubKind::Url => SubKind::Url,
                 ClipboardSubKind::Email => SubKind::Email,
                 ClipboardSubKind::Color => SubKind::Color,

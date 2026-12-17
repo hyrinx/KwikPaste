@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::ingest::SUMMARY_MAX_CHARS;
-use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
+use crate::db::models::{ClipboardItem, ClipboardSubKind};
 
 /// 列表卡片最多给出的快捷信息数量。
 const MAX_QUICK_SNIPPETS: usize = 8;
@@ -143,11 +143,10 @@ pub struct WordSpan(pub u32, pub u32);
 
 /// 文本记录的纯文本：HTML / RTF 取 OS 同时提供的纯文本，其余就是 `content`。
 pub fn fragment_source(item: &ClipboardItem) -> &str {
-    match item.sub_kind {
-        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf) => {
-            item.search_text.as_deref().unwrap_or(&item.content)
-        }
-        _ => &item.content,
+    if item.kind.is_rich() {
+        item.search_text.as_deref().unwrap_or(&item.content)
+    } else {
+        &item.content
     }
 }
 
@@ -156,7 +155,7 @@ pub fn quick_snippets(
     item: &ClipboardItem,
     rules: &super::rules::CompiledRules,
 ) -> Vec<QuickSnippet> {
-    if item.kind != ClipboardKind::Text {
+    if !item.kind.is_text() {
         return Vec::new();
     }
 
@@ -180,7 +179,7 @@ pub fn preview_quick_snippets(
     item: &ClipboardItem,
     rules: &super::rules::CompiledRules,
 ) -> Vec<PreviewSnippet> {
-    if item.kind != ClipboardKind::Text {
+    if !item.kind.is_text() {
         return Vec::new();
     }
     let (text, truncated) = take_chars(fragment_source(item), MAX_SPLIT_CHARS);
@@ -192,7 +191,7 @@ pub fn preview_quick_snippets(
 
 /// 独立链接、邮箱、颜色和路径卡片不再重复拆出快捷信息。
 fn can_extract_snippets(item: &ClipboardItem) -> bool {
-    if item.kind != ClipboardKind::Text {
+    if !item.kind.is_text() {
         return false;
     }
 
@@ -572,6 +571,7 @@ fn take_chars(text: &str, max: usize) -> (&str, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::models::ClipboardKind;
     use crate::presenter::tests::text_item;
 
     #[test]
@@ -579,7 +579,7 @@ mod tests {
         use super::super::rules::{tests::rule, CompiledRules, RuleAction};
         let rules = CompiledRules::new(&[rule("ABC-[0-9]+|[0-9]{11}", RuleAction::Snippet)]);
         let text = "工单ABC-12345，电话13800138000，时间14:00。";
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         item.content = text.into();
         item.summary = Some(text.into());
         let snippets = preview_quick_snippets(&item, &rules);
@@ -604,7 +604,7 @@ mod tests {
     #[test]
     fn issue_snippets_keep_their_kinds_and_source_byte_ranges() {
         let text = "王工，快递单号 SF1234567890123 明天到，收货电话 138 0013 8000；发票抬头发到你邮箱 wang@example.com 了。周四 14:00 前确认一下，新版在 https://paste.fastthree.com 。";
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         item.content = text.to_owned();
         item.summary = Some(text.to_owned());
         let snippets =
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     fn preview_uses_full_plain_text_with_a_separate_snippet_cap() {
-        let mut item = text_item(Some(ClipboardSubKind::Html), false);
+        let mut item = text_item(ClipboardKind::Html, false);
         item.content = "<b>not the rendered text</b>".to_owned();
         item.summary = Some("摘要里没有编号".to_owned());
         let plain = (10..50)
@@ -716,7 +716,7 @@ mod tests {
 
     #[test]
     fn preview_caps_chars_and_drops_a_cut_snippet() {
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
         let prefix = format!("编号 12345 {}", "字".repeat(MAX_SPLIT_CHARS - 12));
         item.content = format!("{prefix} 6789012345 末尾 99999");
         let snippets =

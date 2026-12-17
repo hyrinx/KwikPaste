@@ -71,7 +71,7 @@ fn local_capture_gates_and_limits_are_independent_of_lan() -> anyhow::Result<()>
     assert!(receiver.try_recv().is_err());
     item.content = "<b>plain</b>".into();
     item.content_hash = "html".into();
-    item.sub_kind = Some(ClipboardSubKind::Html);
+    item.kind = ClipboardKind::Html;
     item.search_text = Some("plain".into());
     on_local_capture(&core.0, &item, Some(6));
     assert_eq!(

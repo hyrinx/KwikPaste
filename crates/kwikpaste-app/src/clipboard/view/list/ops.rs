@@ -447,7 +447,9 @@ impl ClipboardList {
     pub fn view_item(&mut self, item: &ListItem, window: &mut Window, cx: &mut Context<Self>) {
         match item.kind {
             _ if item.views_as_image() => self.view_image(item.id.clone(), cx),
-            ItemKind::Text => self.edit_content(item.id.clone(), window, cx),
+            ItemKind::Text | ItemKind::Html | ItemKind::Rtf => {
+                self.edit_content(item.id.clone(), window, cx)
+            }
             ItemKind::Image | ItemKind::Files => {}
         }
     }
@@ -483,7 +485,7 @@ impl ClipboardList {
     pub fn pin_to_screen(&mut self, item: &ListItem, cx: &mut Context<Self>) {
         let open = match item.kind {
             ItemKind::Image => screen_pin::open_image,
-            ItemKind::Text => screen_pin::open_text,
+            ItemKind::Text | ItemKind::Html | ItemKind::Rtf => screen_pin::open_text,
             ItemKind::Files => return,
         };
         self.close_preview(cx);
@@ -786,11 +788,11 @@ impl ClipboardList {
         let Some(item) = self.model.find(&id).cloned() else {
             return;
         };
-        if item.kind != ItemKind::Text {
+        if !item.kind.is_text() {
             return;
         }
         self.close_preview_of(&id, cx);
-        let rich = matches!(item.sub_kind, Some(SubKind::Html | SubKind::Rtf));
+        let rich = item.kind.is_rich();
         let future = self.source.text_content(id.clone());
         cx.spawn_in(window, async move |list, cx| {
             let result = future.await;

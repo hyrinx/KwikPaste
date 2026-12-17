@@ -67,7 +67,7 @@ fn only_plain_non_sensitive_text_within_the_limit_is_translatable() {
         rtf: None,
     });
     let link = core.build_item(&link).unwrap().unwrap();
-    assert_eq!(link.sub_kind, Some(ClipboardSubKind::Html));
+    assert_eq!(link.kind, ClipboardKind::Html);
     assert!(!translatable(&link));
     let mut sensitive = text_item(&core, "plain words");
     sensitive.is_sensitive = true;

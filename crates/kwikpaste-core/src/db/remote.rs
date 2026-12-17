@@ -158,7 +158,7 @@ pub async fn find_item_by_sync_key(
 pub fn key_of(item: &ClipboardItem) -> String {
     item.sync_key.clone().unwrap_or_else(|| {
         let kind = match item.kind {
-            ClipboardKind::Text => "text",
+            ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => "text",
             ClipboardKind::Image => "image",
             ClipboardKind::Files => "files",
         };

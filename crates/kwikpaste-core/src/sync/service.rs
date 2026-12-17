@@ -2212,7 +2212,7 @@ mod tests {
             assert!(!overtook_image);
 
             assert!(matches!(messages.recv().await.unwrap().0,
-                Message::Push { item, live: true } if item.kind == ClipboardKind::Image));
+                Message::Push { item, live: true } if item.kind == super::super::protocol::WireKind::Image));
             assert_eq!(checkpoint(Some(messages.recv().await.unwrap().0)), Some(1));
             assert_eq!(checkpoint(Some(messages.recv().await.unwrap().0)), Some(2));
             assert!(matches!(messages.recv().await.unwrap().0,
@@ -2245,7 +2245,7 @@ mod tests {
                 let (mut sender, mut receiver) = secure_pair().await;
                 let push = Message::Push {
                     item: super::super::protocol::WireItem {
-                        kind: crate::db::models::ClipboardKind::Text,
+                        kind: super::super::protocol::WireKind::Text,
                         sub_kind: None,
                         content: "received while storage is unavailable".to_owned(),
                         search_text: None,

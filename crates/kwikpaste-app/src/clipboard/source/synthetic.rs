@@ -311,8 +311,8 @@ pub fn item(assets: &AssetSet, index: usize, options: GenerateOptions) -> ListIt
         62..=63 => (ItemKind::Text, Some(SubKind::Email)),
         64..=67 => (ItemKind::Text, Some(SubKind::Color)),
         68..=69 => (ItemKind::Text, Some(SubKind::Path)),
-        70..=72 => (ItemKind::Text, Some(SubKind::Html)),
-        73..=74 => (ItemKind::Text, Some(SubKind::Rtf)),
+        70..=72 => (ItemKind::Html, None),
+        73..=74 => (ItemKind::Rtf, None),
         75..=87 => (ItemKind::Image, None),
         _ => (ItemKind::Files, None),
     };
@@ -333,7 +333,7 @@ pub fn item(assets: &AssetSet, index: usize, options: GenerateOptions) -> ListIt
             "C:/Users/demo/Documents/{}",
             pick(FILE_NAMES, r2).unwrap_or_default()
         )),
-        (ItemKind::Text, Some(SubKind::Html | SubKind::Rtf)) => Some(paragraph(r2 >> 3, index)),
+        (kind, None) if kind.is_rich() => Some(paragraph(r2 >> 3, index)),
         _ => None,
     };
 
@@ -488,7 +488,9 @@ fn files(assets: &AssetSet, r2: u64, r3: u64) -> (Option<Vec<FileRow>>, Option<F
 fn actions(kind: ItemKind, sub_kind: Option<SubKind>, is_sensitive: bool) -> Vec<ItemAction> {
     let mut actions = vec![ItemAction::Paste];
     match kind {
-        ItemKind::Text => actions.push(ItemAction::PasteAsPlainText),
+        ItemKind::Text | ItemKind::Html | ItemKind::Rtf => {
+            actions.push(ItemAction::PasteAsPlainText)
+        }
         ItemKind::Files => actions.push(ItemAction::PasteAsPath),
         ItemKind::Image => {}
     }

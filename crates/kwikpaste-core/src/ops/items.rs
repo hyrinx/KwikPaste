@@ -21,9 +21,7 @@ use crate::db::items::{
     restore_item_original_content, toggle_item_favorite, toggle_item_pinned, touch_item_last_used,
     update_item_group, update_item_note, update_item_text_content, ReorderAnchor, ReorderSection,
 };
-use crate::db::models::{
-    ClipboardItem, ClipboardItemQuery, ClipboardItemRef, ClipboardKind, ClipboardSubKind,
-};
+use crate::db::models::{ClipboardItem, ClipboardItemQuery, ClipboardItemRef, ClipboardKind};
 use crate::db::overview::{clear_scope, ClearScope};
 use crate::error::{AppError, Result};
 use crate::events::CoreEvent;
@@ -129,7 +127,7 @@ pub(crate) fn should_write_plain_for_copy(
     kind: ClipboardKind,
     copy_plain: bool,
 ) -> bool {
-    force_plain || kind == ClipboardKind::Text && copy_plain
+    force_plain || kind.is_text() && copy_plain
 }
 
 /// 计算粘贴写回是否强制走纯文本；文本去格式与文件路径粘贴分别由各自设置控制。
@@ -141,7 +139,7 @@ pub(crate) fn should_write_plain_for_paste(
     paste_files_as_path: bool,
 ) -> bool {
     force_plain
-        || kind == ClipboardKind::Text && paste_plain
+        || kind.is_text() && paste_plain
         || kind == ClipboardKind::Files && paste_files_as_path
 }
 
@@ -168,10 +166,7 @@ pub fn plain_paste_decision(payload: &ClipboardPayload) -> Option<String> {
 /// 打开链接的目标：富文本用原始纯文本，`mailto` 时补 `mailto:`，`www.` 开头补 `https://`。
 /// 目标为空返回 `None`，绝不把 HTML/RTF 源交给系统打开。
 fn link_target(item: &ClipboardItem, mailto: bool) -> Option<String> {
-    let value = if matches!(
-        item.sub_kind,
-        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
-    ) {
+    let value = if item.kind.is_rich() {
         item.search_text.as_deref().unwrap_or("")
     } else {
         &item.content
@@ -278,10 +273,7 @@ async fn merge_selection(
         return Ok(None);
     }
 
-    let texts = items
-        .iter()
-        .filter(|item| item.kind == ClipboardKind::Text)
-        .count();
+    let texts = items.iter().filter(|item| item.kind.is_text()).count();
     let merged = if texts == items.len() {
         MergedSelection::Text(
             items
@@ -342,7 +334,7 @@ fn original_image_path(core: &CoreInner, item: &ClipboardItem) -> Result<PathBuf
         ClipboardKind::Image => image_origin_path(&core.images, &item.content),
         ClipboardKind::Files => crate::presenter::single_image_file(&item.content)
             .ok_or_else(|| AppError::Clipboard("selected item is not an image".to_owned())),
-        ClipboardKind::Text => Err(AppError::Clipboard(
+        ClipboardKind::Text | ClipboardKind::Html | ClipboardKind::Rtf => Err(AppError::Clipboard(
             "selected item is not an image".to_owned(),
         )),
     }
@@ -449,7 +441,7 @@ async fn load_fragment_text(
             Some(codes.join("\n"))
         }
         ClipboardFragment::Snippet { .. } | ClipboardFragment::Words { .. }
-            if item.kind == ClipboardKind::Text =>
+            if item.kind.is_text() =>
         {
             resolve_fragment(&item, fragment)
         }
@@ -612,7 +604,7 @@ impl Core {
             let item = find_required(&pool, &id).await?;
             let lang = core.0.language();
 
-            if item.kind != ClipboardKind::Text {
+            if !item.kind.is_text() {
                 return Err(AppError::Clipboard(
                     label(lang, Key::SplitTextOnly).to_owned(),
                 ));
@@ -883,7 +875,7 @@ impl Core {
         self.hop(async move {
             let pool = core.0.db.pool().await;
             let mut item = find_required(&pool, &id).await?;
-            if item.kind != ClipboardKind::Text {
+            if !item.kind.is_text() {
                 return Err(AppError::Clipboard(
                     "Only text records can be edited".to_owned(),
                 ));
@@ -891,13 +883,7 @@ impl Core {
             if content.trim().is_empty() {
                 return Err(AppError::Clipboard("Content cannot be empty".to_owned()));
             }
-            let current = if matches!(
-                item.sub_kind,
-                Some(
-                    crate::db::models::ClipboardSubKind::Html
-                        | crate::db::models::ClipboardSubKind::Rtf
-                )
-            ) {
+            let current = if item.kind.is_rich() {
                 item.search_text.as_deref().unwrap_or(&item.content)
             } else {
                 &item.content
@@ -1243,7 +1229,7 @@ mod tests {
 
     #[test]
     fn link_targets_are_normalized() {
-        let mut item = text_item(None, false);
+        let mut item = text_item(ClipboardKind::Text, false);
 
         item.content = "  www.example.com ".to_owned();
         assert_eq!(
@@ -1263,8 +1249,8 @@ mod tests {
 
     #[test]
     fn rich_text_link_targets_never_use_the_source() {
-        for sub_kind in [ClipboardSubKind::Html, ClipboardSubKind::Rtf] {
-            let mut item = text_item(Some(sub_kind), false);
+        for kind in [ClipboardKind::Html, ClipboardKind::Rtf] {
+            let mut item = text_item(kind, false);
             item.search_text = Some("  https://example.com  ".to_owned());
             assert_eq!(
                 link_target(&item, false).as_deref(),
@@ -1292,7 +1278,7 @@ mod tests {
         files.content = "\nC:/a.txt\nC:/b.txt".to_owned();
         assert_eq!(reveal_target(&files).as_deref(), Some("C:/a.txt"));
 
-        let mut path = text_item(None, false);
+        let mut path = text_item(ClipboardKind::Text, false);
         path.content = " C:/Users/demo ".to_owned();
         assert_eq!(reveal_target(&path).as_deref(), Some("C:/Users/demo"));
 
