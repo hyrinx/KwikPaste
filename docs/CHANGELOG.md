@@ -2,6 +2,12 @@
 
 All notable changes to KwikPaste are documented here.
 
+## 2.2.0 - 2026-12-17
+
+- Split layout format from semantic sub-type: HTML / RTF move into the `kind` value domain and `sub_kind` only holds semantics (link / email / color / path), so links inside HTML also land in the Links category.
+- Image records and single-image file records now store `sub_kind='image'`, and the Images category queries the `sub_kind` index.
+- Text-category keyword search picks the equality-set condition based on whether a keyword is present, fixing the query-plan regression on keyword searches.
+
 ## 2.0.13 - 2026-11-29
 
 - New Smooth Scrolling option (Preferences → Window): choose how the list glides when you turn the mouse wheel (off, fast, default, slow). The default is smoother than before.
