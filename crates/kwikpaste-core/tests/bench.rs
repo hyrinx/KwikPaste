@@ -12,7 +12,7 @@ use kwikpaste_core::clipboard::rules::CompiledRules;
 use kwikpaste_core::clipboard::{
     build_item_with_settings, ClipboardPayload, ImageStore, TextPayload,
 };
-use kwikpaste_core::db::items::query_items_page;
+use kwikpaste_core::db::items::{delete_items, query_items_page, upsert_item};
 use kwikpaste_core::db::models::{
     ClipboardGroupFilter, ClipboardItemQuery, ClipboardItemSort, ClipboardKind, ClipboardSubKind,
 };
@@ -174,6 +174,440 @@ async fn run_query_cases(pool: &SqlitePool, label: &str) {
         ..base.clone()
     };
     bench_page(pool, label, "fts 'https'", &q).await;
+
+    // 4b. 稀有词 / 极短词（走 LIKE）/ 多词（trigram 为 AND）/ 长词
+    for kw in ["xq9z", "a", "ab", "https example", "a b", "clip", "http"] {
+        let q = ClipboardItemQuery {
+            keyword: Some(kw.to_owned()),
+            ..base.clone()
+        };
+        bench_page(pool, label, &format!("fts '{kw}'"), &q).await;
+    }
+
+    // 5. 跨 kind 集合 + keyword；分组/关键字 × 深分页
+    let text_kinds = vec![
+        ClipboardKind::Text,
+        ClipboardKind::Html,
+        ClipboardKind::Rtf,
+    ];
+    for (name, q) in [
+        (
+            "kinds=[text,html,rtf]",
+            ClipboardItemQuery {
+                kinds: text_kinds.clone(),
+                ..base.clone()
+            },
+        ),
+        (
+            "kinds=[text,html,rtf]+kw",
+            ClipboardItemQuery {
+                kinds: text_kinds.clone(),
+                keyword: Some("https".to_owned()),
+                ..base.clone()
+            },
+        ),
+        (
+            "text+deep offset 2000",
+            ClipboardItemQuery {
+                group: Some(ClipboardGroupFilter::Text),
+                offset: 2000,
+                ..base.clone()
+            },
+        ),
+        (
+            "text+kw+deep offset 2000",
+            ClipboardItemQuery {
+                group: Some(ClipboardGroupFilter::Text),
+                keyword: Some("https".to_owned()),
+                offset: 2000,
+                ..base.clone()
+            },
+        ),
+        (
+            "image+deep offset 2000",
+            ClipboardItemQuery {
+                group: Some(ClipboardGroupFilter::Image),
+                offset: 2000,
+                ..base.clone()
+            },
+        ),
+        (
+            "link+deep offset 2000",
+            ClipboardItemQuery {
+                group: Some(ClipboardGroupFilter::Link),
+                offset: 2000,
+                ..base.clone()
+            },
+        ),
+        (
+            "files+deep offset 2000",
+            ClipboardItemQuery {
+                group: Some(ClipboardGroupFilter::Files),
+                offset: 2000,
+                ..base.clone()
+            },
+        ),
+    ] {
+        bench_page(pool, label, name, &q).await;
+    }
+}
+
+/// 清理/去重/大文本：每个 case 都在库副本上执行，绝不改传入的 `DB_OLD` 文件。
+/// 单独运行：`DB_OLD=<库副本> cargo test -p kwikpaste-core --test bench --release bench_cleanup -- --nocapture`
+#[tokio::test]
+async fn bench_cleanup() {
+    let Ok(db) = std::env::var("DB_OLD") else {
+        eprintln!("DB_OLD not set; skipping");
+        return;
+    };
+    let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "new".into());
+    bench_cleanup_run(db, label).await;
+}
+
+/// 输出报告的调色板一致，写在这里避免重复。
+fn bench_report(label: &str, name: &str, extra: &str) {
+    println!("[{label}] {name} {extra}");
+}
+
+async fn bench_cleanup_run(db: String, label: String) {
+    // 1. 自动清理 + 清空：在独立线程里起 core（tokio runtime 不能在 async context 里 drop），
+    //    走 `Core::run_cleanup_now` 完整流程（读设置、规则、条数、存储占用）。
+    {
+        let db = db.clone();
+        let label = label.clone();
+        std::thread::spawn(move || {
+            let core_tmp = std::env::temp_dir().join("kwikpaste-bench-cleanup-core");
+            let _ = std::fs::remove_dir_all(&core_tmp);
+            let db_dir = core_tmp.join("dev").join("db");
+            std::fs::create_dir_all(&db_dir).expect("db dir");
+            std::fs::copy(&db, db_dir.join("clipboard.db")).expect("copy db");
+            for suffix in ["-wal", "-shm"] {
+                let mut src_side = std::path::PathBuf::from(&db);
+                src_side.set_file_name(format!("clipboard.db{suffix}"));
+                let mut dst_side = db_dir.join("clipboard.db");
+                dst_side.set_file_name(format!("clipboard.db{suffix}"));
+                if src_side.exists() {
+                    let _ = std::fs::copy(&src_side, &dst_side);
+                }
+            }
+            let paths = CorePaths::new(AppEnv::Dev, core_tmp.clone(), core_tmp.join("logs"), None);
+            let rt = CoreRuntime::new().expect("runtime");
+            let info = AppInfo {
+                name: "KwikPaste",
+                identifier: "bench-cleanup",
+                version: semver::Version::new(2, 0, 0),
+                env: AppEnv::Dev,
+            };
+            let sink: Arc<dyn EventSink> = Arc::new(NoopSink);
+            let handle = rt.handle();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("bench runtime");
+            let core = runtime
+                .block_on(Core::start(
+                    info,
+                    paths,
+                    CoreOptions::default(),
+                    sink,
+                    handle,
+                ))
+                .expect("start core");
+            let before = runtime.block_on(core.diagnostic_item_count()).unwrap_or(-1);
+            let t = Instant::now();
+            let report = runtime.block_on(core.run_cleanup_now()).expect("cleanup");
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            let after = runtime.block_on(core.diagnostic_item_count()).unwrap_or(-1);
+            println!(
+                "[{label}] run_cleanup_now (settings) before={before} after={after} removed={} expired={} over_count={} over_storage={} ms={ms:.3}ms",
+                report.removed, report.expired, report.over_count, report.over_storage
+            );
+
+            // 清空（保留收藏与置顶），走同一个 core。
+            let t = Instant::now();
+            let removed = runtime
+                .block_on(core.clear_items(false, false))
+                .expect("clear");
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            let after = runtime.block_on(core.diagnostic_item_count()).unwrap_or(-1);
+            println!("[{label}] clear keep fav/pin     removed={removed} rows_after={after} ms={ms:.3}ms");
+
+            drop(core);
+            drop(runtime);
+            drop(rt);
+            let _ = std::fs::remove_dir_all(&core_tmp);
+        })
+        .join()
+        .expect("cleanup thread");
+    }
+
+    // 2. 批量删除 100 / 1000 条（id 来自当前列表前 N 条）。
+    for n in [100_usize, 1000] {
+        let (tmp, pool) = copy_db(&db, "cleanup-batch").await;
+        let q = ClipboardItemQuery {
+            limit: n as i64,
+            ..ClipboardItemQuery::default()
+        };
+        let (items, _) = query_items_page(&pool, &q).await.expect("page");
+        let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+        let t = Instant::now();
+        let outcome = delete_items(&pool, &ids, true, true)
+            .await
+            .expect("delete items");
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        bench_report(
+            &label,
+            &format!("delete_items {n:<4} rows"),
+            &format!("removed={} ms={ms:.3}ms", outcome.removed),
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    // 3. SQL 层清空（脱离 core）：对照 `clear_items` 本身的开销并查看释放页。
+    let (tmp, pool) = copy_db(&db, "cleanup-clear").await;
+    let before = count_items(&pool).await;
+    let t = Instant::now();
+    let outcome = kwikpaste_core::db::items::clear_items(&pool, false, false)
+        .await
+        .expect("clear");
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    let after = count_items(&pool).await;
+    bench_report(
+        &label,
+        "clear_items sql",
+        &format!("before={before} after={after} removed={} ms={ms:.3}ms", outcome.removed),
+    );
+    let page = kwikpaste_core::db::items::reusable_page_bytes(&pool)
+        .await
+        .expect("freelist bytes");
+    bench_report(&label, "reusable pages after clear", &format!("{page} bytes"));
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// 复制库文件到独立临时目录（连同 WAL/SHM），返回目录与已打开的池。
+async fn copy_db(db_path: &str, tag: &str) -> (std::path::PathBuf, SqlitePool) {
+    let tmp = std::env::temp_dir().join(format!("kwikpaste-bench-{tag}"));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).expect("bench tmp dir");
+    let dst = tmp.join("clipboard.db");
+    std::fs::copy(db_path, &dst).expect("copy db");
+    for suffix in ["-wal", "-shm"] {
+        let mut src_side = std::path::PathBuf::from(db_path);
+        src_side.set_file_name(format!("clipboard.db{suffix}"));
+        let mut dst_side = dst.clone();
+        dst_side.set_file_name(format!("clipboard.db{suffix}"));
+        if src_side.exists() {
+            let _ = std::fs::copy(&src_side, &dst_side);
+        }
+    }
+    let pool = open(dst.to_str().expect("utf8 path")).await;
+    (tmp, pool)
+}
+
+async fn count_items(pool: &SqlitePool) -> i64 {
+    sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM clipboard_items")
+        .fetch_one(pool)
+        .await
+        .unwrap_or(-1)
+}
+
+/// 去重 / 插入热点：在独立临时库上比较「同一内容重复入库（hash 命中、use_count++）」
+/// 与「全新内容插入」两条路径。单独运行：
+/// `DB_OLD=<库副本> cargo test -p kwikpaste-core --test bench --release bench_upsert_dedup -- --nocapture`
+#[tokio::test]
+async fn bench_upsert_dedup() {
+    let Ok(db) = std::env::var("DB_OLD") else {
+        eprintln!("DB_OLD not set; skipping");
+        return;
+    };
+    let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "new".into());
+    bench_upsert_run(&db, &label).await;
+}
+
+async fn bench_upsert_run(db: &str, label: &str) {
+    let (tmp, pool) = copy_db(db, "upsert").await;
+    let q = ClipboardItemQuery {
+        limit: 200,
+        ..ClipboardItemQuery::default()
+    };
+    let (items, _) = query_items_page(&pool, &q).await.expect("page");
+    let items = &items[..items.len().min(200)];
+
+    let rounds = env_usize("BENCH_ROUNDS", 5);
+    let summarize = |ms: &mut Vec<f64>| -> (f64, f64, f64) {
+        ms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let len = ms.len();
+        (ms[len / 2], ms[0], ms[len - 1])
+    };
+
+    let mut dup_ms = Vec::with_capacity(rounds);
+    for _ in 0..rounds {
+        let t = Instant::now();
+        for item in items {
+            let r = upsert_item(&pool, item).await.expect("upsert dup");
+            assert!(r.deduplicated);
+        }
+        dup_ms.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let (med, min, max) = summarize(&mut dup_ms);
+    bench_report(
+        label,
+        "upsert 200 dup hits",
+        &format!("median={med:.3}ms min={min:.3}ms max={max:.3}ms (hash hit + use_count++)"),
+    );
+
+    let dup_item = items[0].clone();
+    let mut new_ms = Vec::with_capacity(rounds);
+    for round in 0..rounds {
+        let t = Instant::now();
+        for i in 0..200 {
+            let mut item = dup_item.clone();
+            let stamp = Utc::now().timestamp_nanos_opt().unwrap_or(0);
+            item.id = format!("bench-new-{round}-{i}-{stamp}");
+            item.content = format!("bench fresh content {round}-{i}-{stamp}");
+            item.content_hash =
+                kwikpaste_core::db::items::content_hash(ClipboardKind::Text, &item.content);
+            item.search_text = Some(item.content.clone());
+            let r = upsert_item(&pool, &item).await.expect("upsert new");
+            assert!(!r.deduplicated);
+        }
+        new_ms.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let (med, min, max) = summarize(&mut new_ms);
+    bench_report(
+        label,
+        "upsert 200 new rows",
+        &format!("median={med:.3}ms min={min:.3}ms max={max:.3}ms (insert path)"),
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// 大文本：10MB 纯文本与长 HTML/RTF 在 list_items（presenter）与 preview_payload 的耗时。
+#[test]
+fn bench_large_text() {
+    let Ok(db) = std::env::var("DB_OLD") else {
+        eprintln!("DB_OLD not set; skipping");
+        return;
+    };
+    let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "new".into());
+    bench_large_text_run(&db, &label);
+}
+
+fn bench_large_text_run(db: &str, label: &str) {
+    let db = db.to_owned();
+    let label = label.to_owned();
+    std::thread::spawn(move || {
+        let tmp = std::env::temp_dir().join("kwikpaste-bench-large");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let db_dir = tmp.join("dev").join("db");
+        std::fs::create_dir_all(&db_dir).expect("db dir");
+        std::fs::copy(&db, db_dir.join("clipboard.db")).expect("copy db");
+        let paths = CorePaths::new(AppEnv::Dev, tmp.clone(), tmp.join("logs"), None);
+        let store_paths = paths.clone();
+        let rt = CoreRuntime::new().expect("runtime");
+        let info = AppInfo {
+            name: "KwikPaste",
+            identifier: "bench-large",
+            version: semver::Version::new(2, 0, 0),
+            env: AppEnv::Dev,
+        };
+        let sink: Arc<dyn EventSink> = Arc::new(NoopSink);
+        let handle = rt.handle();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("bench runtime");
+        let core = runtime
+            .block_on(Core::start(
+                info,
+                paths,
+                CoreOptions::default(),
+                sink,
+                handle,
+            ))
+            .expect("start core");
+        let store = ImageStore::new(&store_paths).expect("image store");
+        let capture = Capture {
+            max_text_mb: 16,
+            ..Capture::default()
+        };
+        let sensitive = Sensitive::default();
+        let rules = CompiledRules::default();
+
+        let big_text = "lorem ipsum dolor sit amet ".repeat(10 * 1024 * 1024 / 27);
+        let big_html = format!(
+            "<html><body>{}</body></html>",
+            "<p style=\"color:red\">hello <b>world</b></p>".repeat(120_000)
+        );
+        let big_rtf = format!("{{\\rtf1 {}", "\\b hello \\i world\\i0 \\b0 ".repeat(90_000));
+        let payloads = [
+            (
+                "10MB text",
+                ClipboardPayload::Text(TextPayload {
+                    text: big_text,
+                    html: None,
+                    rtf: None,
+                }),
+            ),
+            (
+                "4MB html",
+                ClipboardPayload::Text(TextPayload {
+                    text: "plain html repr".to_owned(),
+                    html: Some(big_html),
+                    rtf: None,
+                }),
+            ),
+            (
+                "4MB rtf",
+                ClipboardPayload::Text(TextPayload {
+                    text: "plain rtf repr".to_owned(),
+                    html: None,
+                    rtf: Some(big_rtf),
+                }),
+            ),
+        ];
+        let mut ids = Vec::new();
+        for (name, payload) in &payloads {
+            let t = Instant::now();
+            let item =
+                build_item_with_settings(&store, payload, &capture, &sensitive, false, &rules)
+                    .expect("build")
+                    .expect("some item");
+            let build_ms = t.elapsed().as_secs_f64() * 1000.0;
+            let t = Instant::now();
+            let r = runtime.block_on(core.store_item(item, None)).expect("store");
+            let store_ms = t.elapsed().as_secs_f64() * 1000.0;
+            bench_report(
+                &label,
+                name,
+                &format!("build={build_ms:.3}ms store={store_ms:.3}ms id={}", r.id),
+            );
+            ids.push(r.id);
+        }
+        for ((name, _), id) in payloads.iter().zip(ids.iter()) {
+            let q = ClipboardItemQuery {
+                limit: 30,
+                ..ClipboardItemQuery::default()
+            };
+            let t = Instant::now();
+            let _ = runtime.block_on(core.list_items(q)).expect("list");
+            let list_ms = t.elapsed().as_secs_f64() * 1000.0;
+            let t = Instant::now();
+            let _ = runtime.block_on(core.preview_payload(id)).expect("preview");
+            let prev_ms = t.elapsed().as_secs_f64() * 1000.0;
+            bench_report(
+                &label,
+                name,
+                &format!("list={list_ms:.3}ms preview={prev_ms:.3}ms"),
+            );
+        }
+        drop(core);
+        drop(runtime);
+        drop(rt);
+        let _ = std::fs::remove_dir_all(&tmp);
+    })
+    .join()
+    .expect("large text thread");
 }
 
 async fn bench_overview_and_remote(pool: &SqlitePool, label: &str) {
@@ -336,6 +770,8 @@ async fn bench_all() {
     bench_overview_and_remote(&pool, &label).await;
     bench_ingest(&label);
     bench_presenter(&db, &label);
+    // 清理/去重/大文本各自还有单独的测试入口（bench_cleanup / bench_upsert_dedup /
+    // bench_large_text），它们自带 DB_OLD 与临时副本，可以直接单独跑。
 }
 
 /// 把转换好的新库跑一遍 `db::init`（应用 0013 索引迁移），供基准使用。

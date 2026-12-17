@@ -82,6 +82,13 @@ enum Step {
     WheelToTop,
     InsertAtTop,
     TopReport,
+    /// 逐字输入一个搜索词（走与用户输入相同的路径：写 header 输入框 → 200ms 防抖 →
+    /// 列表重拉第一页 → 结果落到列表），量「提交 → 新结果渲染到列表」的耗时。
+    SearchType {
+        keyword: &'static str,
+    },
+    /// 清空搜索框，等列表恢复。
+    SearchClear,
     Finish,
 }
 
@@ -140,12 +147,25 @@ pub struct Bench {
     drags: Vec<(f32, f64)>,
     reveal_started: Option<(Instant, usize)>,
     reveal_ms: Vec<f64>,
+    /// 冷启动进程起点（`main` 进入时），首帧可交互时算 elapsed。
+    process_start: Option<Instant>,
+    /// 首帧可交互时刻（进程启动 → 面板显示后第一次提交）。
+    first_interactive_ms: Option<f64>,
+    /// 冷启动探针：进程启动到列表第一次可见并出帧的耗时（含窗口创建、首屏查询与首帧渲染）。
+    first_shown_ms: Option<f64>,
+    /// 关键事件驱动的搜索输入延迟：已提交但结果还没上屏的检索。
+    /// 字段：（关键词，提交时刻，刷新前 total）。
+    search_pending: Option<(String, Instant, usize)>,
+    /// 搜索输入延迟结果：每个关键词从提交到列表显示新结果（`rows` 首次非空）的毫秒数。
+    search_ms: Vec<(String, f64, usize, usize)>,
     widen_before: Option<f32>,
     width_result: Option<(f32, f32)>,
     jump_target: Option<usize>,
     reuse_top: Option<usize>,
     deferred_ids: Vec<Arc<str>>,
     top_checks: Vec<(String, bool)>,
+    /// 额外的测量行（图片解码等），在 finish 里原样输出。
+    extra: Vec<String>,
 }
 
 impl Bench {
@@ -182,6 +202,14 @@ impl Bench {
         _cx: &mut Context<ClipboardList>,
     ) {
         let mut bench = bench.borrow_mut();
+        if bench.first_shown_ms.is_none()
+            && list.visible()
+            && let Some(start) = bench.process_start
+        {
+            let total = start.elapsed().as_secs_f64() * 1000.0;
+            bench.first_shown_ms = Some(total);
+            bench.note(format!("cold start process→first list frame: {total:.2} ms"));
+        }
         // 有检查或方向键计时在等结果时持续出帧，免得静止时一直等到下一个步骤。
         if !bench.checks.is_empty() || bench.reveal_started.is_some() {
             window.request_animation_frame();
@@ -198,6 +226,25 @@ impl Bench {
             return;
         }
         bench.seen_seq = snapshot.seq;
+
+        // 搜索输入延迟：结果落到列表并出帧（帧序号前进）时结算。
+        // 搜索：列表第一次显示非空结果（`rows` > 0）时结算。`reload_from_scratch` 会先把
+        // 帧号归零，不能用帧号前进判断；`total` 已更新但 `rows` 仍为空的那一两帧是空态/骨架，
+        // 有卡片上屏的那一帧才算「用户看到结果」。
+        if let Some((keyword, sent, before_total)) = bench.search_pending.clone()
+            && !snapshot.rows.is_empty()
+        {
+            let ms = (now - sent).as_secs_f64() * 1000.0;
+            let after_total = list.total();
+            bench.search_ms.push((keyword.clone(), ms, before_total, after_total));
+            bench.search_pending = None;
+            bench.note(format!(
+                "search '{keyword}': {ms:.2} ms (total {before_total} -> {after_total})"
+            ));
+            if bench.phase == "search" {
+                bench.phase = "search-done";
+            }
+        }
 
         let positions: Vec<(Arc<str>, f32)> = snapshot
             .rows
@@ -321,6 +368,13 @@ impl Bench {
             let ms = requested.elapsed().as_secs_f64() * 1000.;
             self.show_latencies.push(ms);
             self.note(format!("first frame after show request: {ms:.2} ms"));
+            if self.first_interactive_ms.is_none()
+                && let Some(start) = self.process_start
+            {
+                let total = start.elapsed().as_secs_f64() * 1000.0;
+                self.first_interactive_ms = Some(total);
+                self.note(format!("cold start process→first frame: {total:.2} ms"));
+            }
         }
     }
 
@@ -340,6 +394,42 @@ impl Bench {
         });
         self.discontinuity = true;
     }
+}
+
+/// 进程起点：`main` 进入时记下的时刻（冷启动指标的分母起点）。
+fn cold_start_ref() -> Instant {
+    crate::selftest::process_start().unwrap_or_else(Instant::now)
+}
+
+/// 图片密集场景探针：一批合成缩略图在列表同一解码入口（`KpImageCache::decode`）上的耗时。
+struct ImageProbe {
+    label: &'static str,
+    decode_ms: Vec<f64>,
+    /// 其中每个 `w x h` 的物理尺寸（2x 显示上限 600x400 → 1200x800）。
+    width: u32,
+    height: u32,
+}
+
+/// 量一批缩略图解码耗时：直接走列表缩略图同一入口 `decode(path, w, h)`。
+fn run_image_probe(label: &'static str, assets: &AssetSet, count: usize) -> ImageProbe {
+    use super::image_cache::decode;
+    let mut probe = ImageProbe {
+        label,
+        decode_ms: Vec::new(),
+        width: 1200,
+        height: 800,
+    };
+    for image in assets.images.iter().take(count.min(assets.images.len())) {
+        let path = std::path::Path::new(image.thumbnail.as_ref());
+        let t = Instant::now();
+        match decode(path, probe.width, probe.height) {
+            Ok(_) => probe.decode_ms.push(t.elapsed().as_secs_f64() * 1000.0),
+            Err(err) => {
+                log::warn!("image probe decode failed for {}: {err:#}", path.display());
+            }
+        }
+    }
+    probe
 }
 
 /// 跑分的输出目录：`--selftest-out <目录>`，默认 `<临时目录>/kwikpaste-list-bench`。
@@ -471,7 +561,18 @@ fn schedule() -> Vec<(f32, Step)> {
         (49.0, Step::TopReport),
         (49.5, Step::InsertAtTop),
         (50.0, Step::TopReport),
-        (50.5, Step::Finish),
+        // 搜索输入延迟：逐字输入 "https"、"xq9z"（稀有词）、"a"（极短词走 LIKE），
+        // 每个词量「按键 → 结果刷新」端到端（含 200ms 防抖、查询、渲染）。
+        (51.0, Step::SearchType { keyword: "h" }),
+        (51.8, Step::SearchType { keyword: "ht" }),
+        (52.6, Step::SearchType { keyword: "htt" }),
+        (53.4, Step::SearchType { keyword: "http" }),
+        (54.2, Step::SearchType { keyword: "https" }),
+        (55.4, Step::SearchType { keyword: "xq9z" }),
+        (56.6, Step::SearchType { keyword: "a" }),
+        (57.8, Step::SearchType { keyword: "https example" }),
+        (59.0, Step::SearchClear),
+        (60.0, Step::Finish),
     ]);
     steps
 }
@@ -514,12 +615,18 @@ pub fn start(
         drags: Vec::new(),
         reveal_started: None,
         reveal_ms: Vec::new(),
+        process_start: Some(cold_start_ref()),
+        first_interactive_ms: None,
+        first_shown_ms: None,
+        search_pending: None,
+        search_ms: Vec::new(),
         widen_before: None,
         width_result: None,
         jump_target: None,
         reuse_top: None,
         deferred_ids: Vec::new(),
         top_checks: Vec::new(),
+        extra: Vec::new(),
     }));
     list.update(cx, |list, _| list.enable_bench(bench.clone()));
 
@@ -884,7 +991,54 @@ fn run_step(
             bench.note(&label);
             bench.top_checks.push((label, ok));
         }
+        Step::SearchType { keyword } => {
+            // 用户输入路径：输入框 200 ms 防抖后，主窗口调 `list.set_filter`（带新关键词）——
+            // 这里直接走同一入口，量「关键词提交 → 第一页结果落到列表并出帧」的耗时；
+            // 防抖 200 ms 是固定值，不计入该耗时（用户体感 = 200 ms + 本值）。
+            let sent = Instant::now();
+            let before = list.total();
+            let mut filter = list.filter().clone();
+            filter.keyword = (*keyword).into();
+            list.set_filter(filter, cx);
+            let mut bench = bench.borrow_mut();
+            bench.phase = "search";
+            bench.search_pending = Some(((*keyword).to_owned(), sent, before));
+        }
+        Step::SearchClear => {
+            let sent = Instant::now();
+            let before = list.total();
+            let mut filter = list.filter().clone();
+            filter.keyword = "".into();
+            list.set_filter(filter, cx);
+            let mut bench = bench.borrow_mut();
+            bench.phase = "search";
+            bench.search_pending = Some((String::new(), sent, before));
+        }
         Step::Finish => {
+            {
+                let assets = bench.borrow().assets.clone();
+                let probe = run_image_probe("image thumbs decode", &assets, 16);
+                let mut spans = probe.decode_ms.clone();
+                spans.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let line = if spans.is_empty() {
+                    format!("{}: no images decoded", probe.label)
+                } else {
+                    format!(
+                        "{}: n={} w={}x{} min={:.2} ms median={:.2} ms p95={:.2} ms max={:.2} ms total={:.2} ms",
+                        probe.label,
+                        spans.len(),
+                        probe.width,
+                        probe.height,
+                        spans[0],
+                        spans[spans.len() / 2],
+                        percentile(&spans, 95.),
+                        spans[spans.len() - 1],
+                        spans.iter().sum::<f64>()
+                    )
+                };
+                log::info!("list bench: {line}");
+                bench.borrow_mut().extra.push(line);
+            }
             let code = bench.borrow_mut().finish(list, cx);
             if code == 0 {
                 cx.quit();
@@ -1039,6 +1193,36 @@ impl Bench {
             ),
         );
 
+        if let Some(total) = self.first_interactive_ms {
+            summary.push(format!(
+                "cold start (process→first interactive frame): {total:.2} ms (show→frame {:.2} ms)",
+                self.show_latencies.first().copied().unwrap_or(f64::NAN)
+            ));
+        }
+        if let Some(total) = self.first_shown_ms {
+            summary.push(format!(
+                "cold start (process→first list frame): {total:.2} ms"
+            ));
+        }
+        if !self.search_ms.is_empty() {
+            let values: Vec<f64> = self.search_ms.iter().map(|(_, ms, _, _)| *ms).collect();
+            summary.push(format!(
+                "search input latency (keyword submit→new results on screen; DB+presenter+apply+render, header 200 ms debounce NOT included): {}",
+                self.search_ms
+                    .iter()
+                    .map(|(kw, ms, before, after)| format!("'{kw}' {ms:.2} ms ({before}->{after})"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ));
+            summary.push(format!(
+                "search input latency summary: n={} min={:.2} ms median={:.2} ms max={:.2} ms",
+                values.len(),
+                values.iter().cloned().fold(f64::INFINITY, f64::min),
+                percentile(&values, 50.),
+                percentile(&values, 100.),
+            ));
+        }
+
         let half = self
             .drags
             .iter()
@@ -1089,6 +1273,7 @@ impl Bench {
                 .collect::<Vec<_>>()
         ));
 
+        summary.extend(self.extra.iter().cloned());
         for line in &summary {
             log::info!("list bench: {line}");
         }

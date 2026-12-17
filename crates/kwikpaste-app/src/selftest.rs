@@ -24,6 +24,19 @@ use crate::{
 };
 
 const ENV: &str = "KWIKPASTE_SELFTEST";
+
+/// 进程起点：`main` 一进入就记下，冷启动指标（启动 → 首帧可交互）从它开始算。
+static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// 记下进程起点（`main` 开头调用；重复调用保留第一次）。
+pub fn mark_process_start() {
+    let _ = PROCESS_START.set(std::time::Instant::now());
+}
+
+/// 进程起点；未调用 [`mark_process_start`] 时为 `None`。
+pub fn process_start() -> Option<std::time::Instant> {
+    PROCESS_START.get().copied()
+}
 const PREFIX: &str = "--selftest-";
 
 /// 冒烟：显示面板，几秒后检查确实出过帧并正常退出。CI 看退出码。
