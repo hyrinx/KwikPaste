@@ -308,8 +308,8 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
 
     use crate::clipboard::model::item::{ItemKind, SubKind};
 
-    let text = (item.kind == ItemKind::Text)
-        .then(|| item.summary.as_deref().unwrap_or_default().to_owned());
+    let text =
+        (item.kind.is_text()).then(|| item.summary.as_deref().unwrap_or_default().to_owned());
     let (words, words_truncated) = match &text {
         Some(text) if !item.is_sensitive => word_spans(text),
         _ => (Vec::new(), false),

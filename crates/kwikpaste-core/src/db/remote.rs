@@ -127,7 +127,8 @@ pub async fn find_by_item_key(
     let (kind, hash) = item_key.split_once(':').unwrap_or_default();
     Ok(sqlx::query_as(
         "SELECT id, updated_at FROM clipboard_items \
-         WHERE sync_key = ? OR (sync_key IS NULL AND content_hash = ? AND kind = ?)",
+         WHERE sync_key = ? OR (sync_key IS NULL AND content_hash = ? \
+         AND (CASE WHEN kind IN ('text','html','rtf') THEN 'text' ELSE kind END) = ?)",
     )
     .bind(item_key)
     .bind(hash)
@@ -169,7 +170,9 @@ pub fn key_of(item: &ClipboardItem) -> String {
 /// 一条本机记录的 itemKey。
 pub async fn item_key(pool: &SqlitePool, id: &str) -> Result<Option<String>> {
     Ok(sqlx::query_scalar(
-        "SELECT COALESCE(sync_key, kind || ':' || content_hash) FROM clipboard_items WHERE id = ?",
+        "SELECT COALESCE(sync_key, \
+         CASE WHEN kind IN ('text','html','rtf') THEN 'text' ELSE kind END || ':' || content_hash) \
+         FROM clipboard_items WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(pool)
@@ -181,7 +184,8 @@ pub async fn item_key(pool: &SqlitePool, id: &str) -> Result<Option<String>> {
 pub async fn set_sync_key(pool: &SqlitePool, id: &str, item_key: &str) -> Result<()> {
     sqlx::query(
         "UPDATE clipboard_items SET sync_key = ? \
-         WHERE id = ? AND sync_key IS NULL AND kind || ':' || content_hash <> ?",
+         WHERE id = ? AND sync_key IS NULL \
+         AND (CASE WHEN kind IN ('text','html','rtf') THEN 'text' ELSE kind END) || ':' || content_hash <> ?",
     )
     .bind(item_key)
     .bind(id)
@@ -202,8 +206,9 @@ pub async fn history_item_ids(
 ) -> Result<Vec<String>> {
     Ok(sqlx::query_scalar(
         "WITH c AS (SELECT id, updated_at, is_favorite, is_pinned, note, \
-             COALESCE(sync_key, kind || ':' || content_hash) AS item_key FROM clipboard_items \
-             WHERE ((kind = 'text' AND ?) OR (kind = 'image' AND ?)) AND is_sensitive = 0) \
+             COALESCE(sync_key, (CASE WHEN kind IN ('text','html','rtf') THEN 'text' ELSE kind END) \
+                 || ':' || content_hash) AS item_key FROM clipboard_items \
+             WHERE ((kind IN ('text','html','rtf') AND ?) OR (kind = 'image' AND ?)) AND is_sensitive = 0) \
          SELECT id FROM c \
          WHERE NOT EXISTS (SELECT 1 FROM remote_sync_state AS s \
              WHERE s.kind = 'item' AND s.item_key = c.item_key) \

@@ -262,7 +262,7 @@ impl PreviewPanel {
 
     fn can_pick_words(&self) -> bool {
         self.preview.as_ref().is_some_and(|preview| {
-            preview.payload.kind == ClipboardKind::Text && !preview.payload.words.is_empty()
+            preview.payload.kind.is_text() && !preview.payload.words.is_empty()
         })
     }
 

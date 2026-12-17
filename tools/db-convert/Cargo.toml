@@ -1,0 +1,22 @@
+[package]
+name = "kwikpaste-db-convert"
+description = "在旧版与新版剪贴板库结构之间双向转换数据库文件。"
+version.workspace = true
+edition = "2021"
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "db-convert"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+kwikpaste-core = { path = "../../crates/kwikpaste-core" }
+rusqlite = { version = "0.40", features = ["bundled"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"

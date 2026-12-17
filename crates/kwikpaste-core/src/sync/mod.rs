@@ -159,7 +159,7 @@ pub(crate) fn on_local_capture(core: &CoreInner, item: &ClipboardItem, seq: Opti
         };
         let skip = match &lan_shared {
             Some(shared) if lan_wants && attachment <= lan.max_image_bytes() => {
-                shared.connected_ids(item.kind == ClipboardKind::Text, attachment)
+                shared.connected_ids(item.kind.is_text(), attachment)
             }
             _ => Vec::new(),
         };
