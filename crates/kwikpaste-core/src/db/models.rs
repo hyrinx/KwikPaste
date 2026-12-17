@@ -39,6 +39,19 @@ pub enum ClipboardSubKind {
     Image,
 }
 
+impl ClipboardSubKind {
+    /// 数据库 `sub_kind` 列的线格式（小写），用于迁移旧数据时写回。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Url => "url",
+            Self::Email => "email",
+            Self::Color => "color",
+            Self::Path => "path",
+            Self::Image => "image",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]

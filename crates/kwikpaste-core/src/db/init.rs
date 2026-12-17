@@ -7,6 +7,7 @@ use sqlx::ConnectOptions;
 use sqlx::SqlitePool;
 
 use crate::db::db_path;
+use crate::db::models::ClipboardSubKind;
 use crate::error::Result;
 use crate::paths::CorePaths;
 
@@ -157,8 +158,54 @@ pub async fn init(paths: &CorePaths, max_connections: u32) -> Result<SqlitePool>
         .await
         .context("failed to run sqlite migrations")?;
 
+    let converted = convert_legacy_sub_kind(&pool).await?;
+    if converted > 0 {
+        log::info!("converted {converted} legacy sub_kind row(s) to the current format");
+    }
+
     log::info!("sqlite pool ready at {path:?}");
     Ok(pool)
+}
+
+/// 旧格式（1.x / 2.0.13）的 `kind='text'` + `sub_kind IN ('html','rtf')` 行：
+/// 把格式提到 `kind`，再从完整纯文本重新检测语义写入 `sub_kind`。
+///
+/// sqlx 迁移只做结构（建索引、回填 image），值转换需要在 Rust 里重新检测语义
+/// （`detect_text_sub_kind`），所以放在迁移之后由主程序自动完成。返回转换的行数。
+async fn convert_legacy_sub_kind(pool: &SqlitePool) -> Result<usize> {
+    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, sub_kind, content, search_text FROM clipboard_items \
+         WHERE kind = 'text' AND sub_kind IN ('html', 'rtf')",
+    )
+    .fetch_all(pool)
+    .await
+    .context("failed to select legacy sub_kind rows")?;
+
+    let mut converted = 0;
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to begin legacy sub_kind migration")?;
+    for (id, sub_kind, content, search_text) in &rows {
+        if sub_kind != "html" && sub_kind != "rtf" {
+            log::warn!("skipping unexpected legacy sub_kind {sub_kind:?} on item {id}");
+            continue;
+        }
+        let plain = search_text.as_deref().unwrap_or(content);
+        let semantic = crate::clipboard::detect_text_sub_kind(plain).map(ClipboardSubKind::as_str);
+        sqlx::query("UPDATE clipboard_items SET kind = ?1, sub_kind = ?2 WHERE id = ?3")
+            .bind(sub_kind)
+            .bind(semantic)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .context("failed to update legacy sub_kind row")?;
+        converted += 1;
+    }
+    tx.commit()
+        .await
+        .context("failed to commit legacy sub_kind migration")?;
+    Ok(converted)
 }
 
 #[cfg(test)]
@@ -306,6 +353,62 @@ mod tests {
         assert_eq!(applied, MIGRATOR.iter().count() as i64);
 
         fs::remove_dir_all(&root).ok();
+    }
+
+    /// 旧格式库（2.0.13：kind='text' 且 sub_kind=html/rtf）启动时自动把值转成新格式。
+    #[tokio::test]
+    async fn init_converts_legacy_sub_kind_rows() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let old = Migrator {
+            migrations: std::borrow::Cow::Owned(
+                MIGRATOR
+                    .iter()
+                    .filter(|migration| migration.version <= 12)
+                    .cloned()
+                    .collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        old.run(&pool).await.unwrap();
+        for (id, kind, sub_kind, content, search_text) in [
+            ("html-url", "text", "html", "<a href=\"https://x.com\">x</a>", "https://x.com"),
+            ("rtf-plain", "text", "rtf", "{\\rtf1 hello}", "hello world"),
+            ("text-url", "text", "url", "https://y.com", "https://y.com"),
+            ("img", "image", "image", "a.png", "a.png"),
+        ] {
+            sqlx::query(
+                "INSERT INTO clipboard_items (id, kind, sub_kind, content, content_hash, search_text, platform, created_at, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, 'hash', ?5, 'windows', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            )
+            .bind(id).bind(kind).bind(sub_kind).bind(content).bind(search_text)
+            .execute(&pool).await.unwrap();
+        }
+
+        MIGRATOR.run(&pool).await.unwrap();
+        assert_eq!(convert_legacy_sub_kind(&pool).await.unwrap(), 2);
+
+        let row = |id: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (String, Option<String>)>(
+                    "SELECT kind, sub_kind FROM clipboard_items WHERE id = ?1",
+                )
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        assert_eq!(row("html-url").await, ("html".to_owned(), Some("url".to_owned())));
+        assert_eq!(row("rtf-plain").await, ("rtf".to_owned(), None));
+        assert_eq!(row("text-url").await, ("text".to_owned(), Some("url".to_owned())));
+        assert_eq!(row("img").await, ("image".to_owned(), Some("image".to_owned())));
+        // 幂等：再跑一次没有旧值可转。
+        assert_eq!(convert_legacy_sub_kind(&pool).await.unwrap(), 0);
     }
 
     /// 库里记的是另一种换行的已发布校验和（本地构建写的）时，启动照常完成。
