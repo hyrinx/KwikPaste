@@ -2757,7 +2757,12 @@ impl Preferences {
                 self.choice_handler(path, matches!(options, schema::Options::Numbers(_)), cx),
                 cx,
             ),
-            Control::Tiles(kind) if kind != schema::TilesKind::WindowPosition => {
+            Control::Tiles(kind)
+                if !matches!(
+                    kind,
+                    schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke
+                ) =>
+            {
                 choices::segmented(
                     setting.id,
                     title.clone(),
