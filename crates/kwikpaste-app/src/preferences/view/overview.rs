@@ -3,8 +3,7 @@
 use chrono::{Local, NaiveDate};
 use gpui::{
     AnyElement, Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
-    relative, rems,
+    SharedString, Styled as _, div, prelude::FluentBuilder as _, relative, rems,
 };
 use kwikpaste_core::{
     db::overview::{
@@ -19,7 +18,7 @@ use kwikpaste_ui::{
     theme::{self, SemanticTokens, TextSize, space},
 };
 
-use super::{Preferences, SECTION_INSET, category_label};
+use super::{Preferences, category_label};
 use crate::{
     i18n,
     preferences::{icons::PrefIcon, text::format_bytes},
@@ -64,42 +63,6 @@ impl Preferences {
                     .on_click(cx.listener(|this, _, _, cx| this.refresh_storage_overview(cx))),
                 )
             })
-            .into_any_element()
-    }
-
-    /// 整个用量区都能进入统计详情，读屏也能获取当前占用与上限。
-    pub(super) fn render_storage_summary(&self, cx: &mut Context<Self>) -> AnyElement {
-        let tokens = theme::semantic(cx);
-        let Some(overview) = &self.storage_overview else {
-            return self.storage_placeholder(cx);
-        };
-        let limit = self.settings.clipboard.history.storage_limit_bytes();
-        let title = i18n::t("preferences:overview.space.title");
-        let used = format_bytes(overview.usage.total_bytes);
-        let cap = i18n::t_args(
-            "preferences:overview.space.cap",
-            &[("limit", &format_bytes(limit))],
-        );
-
-        div()
-            .id("storage-summary")
-            .role(gpui::Role::Button)
-            .aria_label(format!(
-                "{title} {used} {cap} {}",
-                i18n::t("preferences:navigation.details")
-            ))
-            .tab_index(0)
-            .cursor_pointer()
-            .mx(-SECTION_INSET)
-            .px(SECTION_INSET)
-            .py(space(3.))
-            .rounded(space(2.5))
-            .hover(|style| style.bg(tokens.fill.faint))
-            .focus_visible(|style| style.bg(tokens.accent.subtle))
-            .child(storage_meter(overview, limit, true, tokens))
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.open_settings_detail("overview.dashboard", window, cx);
-            }))
             .into_any_element()
     }
 

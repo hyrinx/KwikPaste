@@ -1272,15 +1272,13 @@ fn data_sections() -> Vec<Section> {
                     .keywords(&["delete", "confirm"]),
                 Setting::new("actions.deleteFavoriteItems", Control::Switch)
                     .path("clipboard.content.deleteFavoriteItems")
-                    .keywords(&["delete", "favorite", "allow"])
-                    .advanced(),
+                    .keywords(&["delete", "favorite", "allow"]),
                 Setting::new("actions.deleteFavoriteConfirm", Control::Switch)
                     .path("clipboard.content.deleteFavoriteConfirm")
                     .keywords(&["delete", "favorite", "confirm"])
                     .child_of("actions.deleteFavoriteItems", |settings| {
                         !settings.clipboard.content.delete_favorite_items
-                    })
-                    .advanced(),
+                    }),
                 Setting::new(
                     "actions.deleteFavoriteItemsOnlyInFavoriteGroup",
                     Control::Switch,
@@ -1289,19 +1287,16 @@ fn data_sections() -> Vec<Section> {
                 .keywords(&["delete", "favorite", "group"])
                 .child_of("actions.deleteFavoriteItems", |settings| {
                     !settings.clipboard.content.delete_favorite_items
-                })
-                .advanced(),
+                }),
                 Setting::new("actions.deletePinnedItems", Control::Switch)
                     .path("clipboard.content.deletePinnedItems")
-                    .keywords(&["delete", "pinned", "pin", "allow"])
-                    .advanced(),
+                    .keywords(&["delete", "pinned", "pin", "allow"]),
                 Setting::new("actions.deletePinnedConfirm", Control::Switch)
                     .path("clipboard.content.deletePinnedConfirm")
                     .keywords(&["delete", "pinned", "pin", "confirm"])
                     .child_of("actions.deletePinnedItems", |settings| {
                         !settings.clipboard.content.delete_pinned_items
-                    })
-                    .advanced(),
+                    }),
             ],
         },
         Section {

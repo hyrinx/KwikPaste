@@ -102,10 +102,11 @@ impl Preferences {
                     ))
                     .into_any_element(),
                 );
-            } else if matches!(self.tab, TabId::Appearance | TabId::Shortcuts) {
+            } else if matches!(self.tab, TabId::Appearance | TabId::Shortcuts | TabId::Data) {
                 let current = match self.tab {
                     TabId::Appearance => self.appearance_section,
-                    _ => self.shortcut_section,
+                    TabId::Shortcuts => self.shortcut_section,
+                    _ => self.data_section,
                 };
                 let mut group = div()
                     .flex()
@@ -314,6 +315,9 @@ impl Preferences {
                             TabId::Shortcuts => {
                                 this.shortcut_section = index;
                             }
+                            TabId::Data => {
+                                this.data_section = index;
+                            }
                             TabId::Sync => this.set_sync_view(
                                 if index == 0 {
                                     remote_sync::SyncView::Lan
@@ -370,6 +374,9 @@ impl Preferences {
                 Control::LanSync => return Some(self.render_sync_page(cx)),
                 Control::Extensions => return Some(self.render_extensions(cx)),
                 Control::PanelShortcuts => return Some(self.render_panel_shortcuts(cx)),
+                Control::StorageOverview => {
+                    return Some(self.render_storage_overview(window, cx));
+                }
                 _ => {}
             }
         }
@@ -421,7 +428,7 @@ impl Preferences {
                 {
                     self.density_hint(setting, cx)
                 }
-                Control::StorageOverview => self.render_storage_summary(cx),
+                Control::StorageOverview => self.render_storage_overview(window, cx),
                 Control::CaptureOrder
                 | Control::CustomRules
                 | Control::AutoGroupRules

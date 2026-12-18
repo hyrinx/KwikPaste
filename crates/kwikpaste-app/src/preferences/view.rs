@@ -284,6 +284,7 @@ struct Preferences {
     advanced_expanded: std::collections::HashSet<&'static str>,
     appearance_section: usize,
     shortcut_section: usize,
+    data_section: usize,
     row_focus: RefCell<std::collections::HashMap<&'static str, Rc<RowFocus>>>,
     /// 各详情复用独立滚动区，返回时主列表的浏览位置不变。
     settings_detail: Option<&'static str>,
@@ -772,6 +773,7 @@ impl Preferences {
             advanced_expanded: Default::default(),
             appearance_section: 0,
             shortcut_section: 0,
+            data_section: 0,
             row_focus: RefCell::new(row_focus),
             settings_detail: None,
             detail_scroll: ScrollHandle::new(),
@@ -2566,6 +2568,7 @@ impl Preferences {
                 match tab {
                     TabId::Appearance => self.appearance_section = index,
                     TabId::Shortcuts => self.shortcut_section = index,
+                    TabId::Data => self.data_section = index,
                     _ => {}
                 }
                 if setting.advanced {
