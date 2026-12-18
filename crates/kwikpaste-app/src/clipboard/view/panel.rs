@@ -1060,12 +1060,17 @@ impl ClipboardPanel {
             .update(cx, |header, cx| header.set_pinned(pinned, cx));
     }
 
-    /// 左上角布局按钮：翻转单栏 / 双栏并持久化。UI 的右栏增删由设置更新后的
-    /// `apply_settings` → `sync_layout` 在渲染时对齐，这里不直接改 `side`。
+    /// 左上角布局按钮：翻转单栏 / 双栏并持久化。和固定窗口一样立即更新 header（图标即时反馈），
+    /// 右栏的增删由设置更新后的 `apply_settings` → `sync_layout` 在渲染时对齐。
     fn toggle_layout(&mut self, cx: &mut Context<Self>) {
         let split = self.split(cx);
-        let value = if split { "single" } else { "split" };
-        let patch = serde_json::json!({ LAYOUT: value });
+        let next = !split;
+        log::info!("panel layout split: {next}");
+        self.header
+            .update(cx, |header, cx| header.set_split(next, cx));
+
+        let value = if next { "split" } else { "single" };
+        let patch = crate::preferences::values::patch(LAYOUT, serde_json::json!(value));
         let Some(core) = crate::core_host::core(cx).cloned() else {
             return;
         };
