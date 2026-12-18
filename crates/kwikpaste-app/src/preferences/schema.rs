@@ -164,8 +164,6 @@ pub enum Control {
     /// 图片文字识别的进度、结果和系统能力（开关下面的一行，按状态换标题和按钮）。
     ImageTextStatus,
     ShortcutRecorder,
-    /// 一个全局功能的全部触发方式：行内列出，点进二级页增删。
-    ShortcutEntry,
     /// 剪贴板窗口内的按键表，点按键重新录制。
     PanelShortcuts,
 }
@@ -549,83 +547,131 @@ const SCREENSHOT_KEYWORDS: &[&str] = &[
     "翻译",
 ];
 
-/// 快捷键页：每个全局功能一行（点进去管理触发方式）、停用规则、剪贴板窗口内的按键。
-/// 双击按键、鼠标按键、Win+V 的设置都在「打开剪贴板窗口」的二级页里，关键词挂在这一行上。
+/// 快捷键页：全局快捷键、双击/Win+V/鼠标触发、快速粘贴、剪贴板窗口按键和停用规则。
+/// 各项直接在当前页上录制，不再进入二级页面。
 fn shortcut_sections() -> Vec<Section> {
     vec![
         Section {
-            id: "globalShortcuts",
-            settings: vec![
-                Setting::new("shortcuts.openClipboard", Control::ShortcutEntry)
-                    .path("shortcuts.openClipboard")
-                    .keywords(&[
-                        "shortcut",
-                        "hotkey",
-                        "快捷键",
-                        "open",
-                        "double tap",
-                        "双击",
-                        "mouse",
-                        "middle click",
-                        "side button",
-                        "鼠标",
-                        "win",
-                        "winv",
-                        "clipboard history",
-                    ]),
-                Setting::new("shortcuts.pastePlain", Control::ShortcutEntry)
-                    .path("shortcuts.pastePlain")
-                    .keywords(&[
-                        "shortcut",
-                        "hotkey",
-                        "快捷键",
-                        "plain",
-                        "text",
-                        "paste",
-                        "纯文本",
-                    ]),
-Setting::new("shortcuts.quickPaste", Control::ShortcutEntry)
-                    .path("shortcuts.quickPaste")
-                    .keywords(&[
-                        "quick paste",
-                        "快捷键",
-                        "number",
-                        "digit",
-                        "paste",
-                        "modifier",
-                    ]),
-                Setting::new("shortcuts.openPreference", Control::ShortcutEntry)
-                    .path("shortcuts.openPreference")
-                    .keywords(&["shortcut", "hotkey", "快捷键", "preference"]),
-                Setting::new("shortcuts.screenshotOcr", Control::ShortcutEntry)
-                    .path("shortcuts.screenshotOcr")
-                    .keywords(SCREENSHOT_KEYWORDS),
-                Setting::new("shortcuts.screenshotTranslate", Control::ShortcutEntry)
-                    .path("shortcuts.screenshotTranslate")
-                    .keywords(SCREENSHOT_KEYWORDS),
-            ],
-        },
-        Section {
-            id: "panelShortcuts",
-            settings: vec![
-                Setting::new("shortcuts.panel", Control::PanelShortcuts).keywords(&[
-                    "shortcut", "hotkey", "key", "window", "favorite", "pin", "copy", "delete",
-                    "收藏", "置顶", "复制", "删除", "按键",
+        id: "globalShortcuts",
+        settings: vec![
+            Setting::new("shortcuts.openClipboard", Control::ShortcutRecorder)
+                .path("shortcuts.openClipboard")
+                .keywords(&[
+                    "shortcut",
+                    "hotkey",
+                    "快捷键",
+                    "open",
+                    "double tap",
+                    "双击",
+                    "mouse",
+                    "middle click",
+                    "side button",
+                    "鼠标",
+                    "win",
+                    "winv",
+                    "clipboard history",
                 ]),
-            ],
+            Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
+                .path("shortcuts.pastePlain")
+                .keywords(&[
+                    "shortcut",
+                    "hotkey",
+                    "快捷键",
+                    "plain",
+                    "text",
+                    "paste",
+                    "纯文本",
+                ]),
+            Setting::new("shortcuts.screenshotOcr", Control::ShortcutRecorder)
+                .path("shortcuts.screenshotOcr")
+                .keywords(SCREENSHOT_KEYWORDS),
+            Setting::new("shortcuts.screenshotTranslate", Control::ShortcutRecorder)
+                .path("shortcuts.screenshotTranslate")
+                .keywords(SCREENSHOT_KEYWORDS),
+            #[cfg(target_os = "windows")]
+            Setting::new("shortcuts.winV", Control::Switch)
+                .path("shortcuts.winV")
+                .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
+            Setting::new(
+                "shortcuts.doubleTap",
+                Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
+            )
+            .path("shortcuts.doubleTap.key")
+            .keywords(DOUBLE_TAP_KEYWORDS),
+            Setting::new(
+                "shortcuts.doubleTapSide",
+                Control::Segmented(Options::Values(KEY_SIDES)),
+            )
+            .path("shortcuts.doubleTap.side")
+            .keywords(DOUBLE_TAP_KEYWORDS)
+            .child_of("shortcuts.doubleTap", |settings| {
+                settings
+                    .shortcuts
+                    .double_tap
+                    .key
+                    == kwikpaste_core::settings::DoubleTapKey::Disabled
+            }),
+            Setting::new("shortcuts.quickPaste", Control::Switch)
+                .path("shortcuts.quickPaste.enabled")
+                .keywords(&[
+                    "quick paste",
+                    "快捷键",
+                    "number",
+                    "digit",
+                    "paste",
+                    "modifier",
+                ]),
+            Setting::new(
+                "shortcuts.quickPasteModifiers",
+                Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
+            )
+            .path("shortcuts.quickPaste.modifiers")
+            .keywords(&["quick paste", "modifier", "ctrl", "alt", "shift"])
+            .child_of("shortcuts.quickPaste", |settings| {
+                !settings.shortcuts.quick_paste.enabled
+            }),
+            Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
+                .path("shortcuts.openPreference")
+                .keywords(&["shortcut", "hotkey", "快捷键", "preference"]),
+            #[cfg(target_os = "windows")]
+            Setting::new(
+                "shortcuts.mouseTrigger",
+                Control::Select(Options::Values(MOUSE_TRIGGERS)),
+            )
+            .path("shortcuts.mouseTrigger")
+            .keywords(&[
+                "mouse",
+                "middle click",
+                "middle button",
+                "side button",
+                "back",
+                "forward",
+                "xbutton",
+                "wheel",
+            ]),
+        ],
         },
         Section {
-            id: "shortcutPause",
-            settings: vec![
-                // TODO: macOS 还没有全屏判断（见 `kwikpaste_os::mac::trigger_pause`），先只在 Windows 显示。
-                #[cfg(target_os = "windows")]
-                Setting::new("shortcuts.pauseInFullscreen", Control::Switch)
-                    .path("shortcuts.pauseInFullscreen")
-                    .keywords(PAUSE_KEYWORDS),
-                Setting::new("shortcuts.pauseApps", Control::AppExclusion)
-                    .path("shortcuts.pauseAppIds")
-                    .keywords(PAUSE_KEYWORDS),
-            ],
+        id: "panelShortcuts",
+        settings: vec![
+            Setting::new("shortcuts.panel", Control::PanelShortcuts).keywords(&[
+                "shortcut", "hotkey", "key", "window", "favorite", "pin", "copy", "delete",
+                "收藏", "置顶", "复制", "删除", "按键",
+            ]),
+        ],
+        },
+        Section {
+        id: "shortcutPause",
+        settings: vec![
+            // TODO: macOS 还没有全屏判断（见 `kwikpaste_os::mac::trigger_pause`），先只在 Windows 显示。
+            #[cfg(target_os = "windows")]
+            Setting::new("shortcuts.pauseInFullscreen", Control::Switch)
+                .path("shortcuts.pauseInFullscreen")
+                .keywords(PAUSE_KEYWORDS),
+            Setting::new("shortcuts.pauseApps", Control::AppExclusion)
+                .path("shortcuts.pauseAppIds")
+                .keywords(PAUSE_KEYWORDS),
+        ],
         },
     ]
 }
@@ -1382,7 +1428,10 @@ mod tests {
                 .flat_map(|section| &section.settings)
                 .map(|setting| setting.id)
                 .collect::<Vec<_>>();
-            assert!(ids.ends_with(&expected), "{section_id}: {ids:?}");
+            assert!(
+                ids.windows(expected.len()).any(|window| window == expected),
+                "{section_id}: {ids:?}"
+            );
         }
     }
 
@@ -1437,8 +1486,8 @@ mod tests {
             ]
         );
         assert!(tabs[..3].iter().all(|tab| tab.group == Group::App));
-        assert!(tabs[3..7].iter().all(|tab| tab.group == Group::Clipboard));
-        assert!(tabs[7..].iter().all(|tab| tab.group == Group::Data));
+        assert!(tabs[3..8].iter().all(|tab| tab.group == Group::Clipboard));
+        assert!(tabs[8..].iter().all(|tab| tab.group == Group::Data));
         let find = |id| {
             tabs.iter()
                 .find_map(|tab| {
@@ -1526,12 +1575,12 @@ mod tests {
     }
 
     #[test]
-    fn appearance_and_shortcuts_have_three_sections_without_advanced_rows() {
+    fn appearance_and_shortcuts_sections_have_tabs_without_advanced_rows() {
         for (sections, names) in [
-            (appearance_sections(), ["appearance", "layout", "cards"]),
+            (appearance_sections(), &["appearance", "layout", "cards"][..]),
             (
                 shortcut_sections(),
-                ["globalShortcuts", "panelShortcuts", "shortcutPause"],
+                &["globalShortcuts", "panelShortcuts", "shortcutPause"][..],
             ),
         ] {
             assert_eq!(

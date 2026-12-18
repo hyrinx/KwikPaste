@@ -8,7 +8,6 @@ use kwikpaste_core::settings::ListStyle;
 enum Route {
     Setting,
     Detail,
-    Shortcut,
     Panel,
     Sync(remote_sync::SyncView),
     Extension(String),
@@ -139,9 +138,12 @@ fn search_results(
                     },
                     || text::setting_description(setting),
                 );
-                let by_key = matches!(setting.control, Control::ShortcutEntry)
+                let by_key = matches!(setting.control, Control::ShortcutRecorder)
                     && (matches_key(query, shortcut)
                         || matches_key(query, &text::format_shortcut(shortcut)));
+                let by_key = by_key
+                    || (setting.id == "shortcuts.winV"
+                        && (matches_key(query, "Win+V") || matches_key(query, "WinV")));
                 let Some(priority) = (if by_key { Some(0) } else { priority }) else {
                     if path_only.is_none() && search_matches(query, &path, &[]) {
                         path_only = Some(setting);
@@ -153,7 +155,6 @@ fn search_results(
                     Route::Setting
                 } else {
                     match setting.control {
-                        Control::ShortcutEntry => Route::Shortcut,
                         Control::AutoGroupRules
                         | Control::CustomRules
                         | Control::CaptureOrder
@@ -228,51 +229,6 @@ fn search_results(
                 path: path.into(),
                 hint: None,
                 route: Route::Panel,
-            },
-        ));
-    }
-    for setting in schema::shortcut_settings().into_iter().filter(|setting| {
-        matches!(
-            setting.id,
-            "shortcuts.winV"
-                | "shortcuts.doubleTap"
-                | "shortcuts.doubleTapSide"
-                | "shortcuts.mouseTrigger"
-                | "shortcuts.quickPasteModifiers"
-        )
-    }) {
-        let title = text::setting_title(&setting);
-        let win_v = setting.id == "shortcuts.winV"
-            && (matches_key(query, "Win+V") || matches_key(query, "WinV"));
-        let Some(priority) = (if win_v {
-            Some(0)
-        } else {
-            rank(
-                query,
-                &title,
-                setting.keywords,
-                || false,
-                || text::setting_description(&setting),
-            )
-        }) else {
-            continue;
-        };
-        let target = if setting.id == "shortcuts.quickPasteModifiers" {
-            "shortcuts.quickPaste"
-        } else {
-            "shortcuts.openClipboard"
-        };
-        let parent = i18n::t(&format!("preferences:schema.settings.{target}.title"));
-        results.push((
-            priority,
-            SearchResult {
-                tab: TabId::Shortcuts,
-                id: setting.id,
-                target,
-                title,
-                path: format!("{shortcuts} · {parent}").into(),
-                hint: None,
-                route: Route::Shortcut,
             },
         ));
     }
@@ -773,11 +729,6 @@ impl Preferences {
             Route::Detail => {
                 self.navigate_to(result.tab, Some(target), window, cx);
                 self.open_settings_detail(target, window, cx);
-            }
-            Route::Shortcut => {
-                self.navigate_to(result.tab, Some(target), window, cx);
-                self.open_shortcut_detail(target, cx);
-                self.reveal_shortcut_trigger(result.id, window, cx);
             }
             Route::Sync(view) => {
                 self.navigate_to(result.tab, None, window, cx);

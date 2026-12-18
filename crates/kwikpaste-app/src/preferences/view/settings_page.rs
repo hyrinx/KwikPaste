@@ -103,10 +103,9 @@ impl Preferences {
                     .into_any_element(),
                 );
             } else if matches!(self.tab, TabId::Appearance | TabId::Shortcuts) {
-                let current = if self.tab == TabId::Appearance {
-                    self.appearance_section
-                } else {
-                    self.shortcut_section
+                let current = match self.tab {
+                    TabId::Appearance => self.appearance_section,
+                    _ => self.shortcut_section,
                 };
                 let mut group = div()
                     .flex()
@@ -312,7 +311,9 @@ impl Preferences {
                             TabId::Appearance => {
                                 this.appearance_section = index;
                             }
-                            TabId::Shortcuts => this.shortcut_section = index,
+                            TabId::Shortcuts => {
+                                this.shortcut_section = index;
+                            }
                             TabId::Sync => this.set_sync_view(
                                 if index == 0 {
                                     remote_sync::SyncView::Lan

@@ -689,44 +689,6 @@ impl Preferences {
             .into_any_element()
     }
 
-    /// 已添加的触发方式定位到自己的行，未添加时只定位“添加触发方式”入口。
-    pub(super) fn reveal_shortcut_trigger(
-        &mut self,
-        id: &'static str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(detail) = self.shortcut_detail else {
-            return;
-        };
-        let target = match id {
-            "shortcuts.quickPasteModifiers" if self.settings.shortcuts.quick_paste.enabled => {
-                "shortcut.trigger.modifiers"
-            }
-            "shortcuts.quickPaste" | "shortcuts.quickPasteModifiers" => {
-                "shortcut.trigger.quickPaste"
-            }
-            _ => {
-                let trigger = match id {
-                    "shortcuts.doubleTap" | "shortcuts.doubleTapSide" => Trigger::DoubleTap,
-                    "shortcuts.mouseTrigger" => Trigger::Mouse,
-                    "shortcuts.winV" => Trigger::WinV,
-                    _ => Trigger::Combo,
-                };
-                if self.trigger_present(detail, trigger) {
-                    trigger.key()
-                } else {
-                    "shortcut.trigger.add"
-                }
-            }
-        };
-        self.setting_anchors.insert(
-            target,
-            ScrollAnchor::for_handle(self.shortcut_scroll.clone()),
-        );
-        self.reveal_target(target, window, cx);
-    }
-
     fn render_trigger_list(&self, id: &'static str, cx: &mut Context<Self>) -> gpui::AnyElement {
         let tokens = theme::semantic(cx);
         let allowed = allowed_triggers(id);

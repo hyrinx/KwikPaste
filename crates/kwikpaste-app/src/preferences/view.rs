@@ -2575,7 +2575,6 @@ impl Preferences {
                     setting.control,
                     Control::LanSync
                         | Control::PanelShortcuts
-                        | Control::ShortcutEntry
                         | Control::AutoGroupRules
                         | Control::CustomRules
                         | Control::CaptureOrder
@@ -2638,9 +2637,6 @@ impl Preferences {
     ) -> gpui::AnyElement {
         if setting.id == "ocr.status" {
             return self.render_image_text_status(first, cx);
-        }
-        if matches!(setting.control, Control::ShortcutEntry) {
-            return self.render_shortcut_entry(setting, first, cx);
         }
         let title = text::setting_title(setting);
         if setting.id == "localData.dataDirectory" {
