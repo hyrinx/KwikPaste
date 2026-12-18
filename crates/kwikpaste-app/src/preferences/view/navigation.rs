@@ -380,45 +380,6 @@ impl Preferences {
             })
             .when(!show_labels, |line| line.justify_center())
             .child(toggle);
-        let search = if collapsed || narrow {
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .h(space(8.))
-                .child(
-                    kwikpaste_ui::icon_button(
-                        cx,
-                        "preferences-sidebar-search",
-                        kwikpaste_ui::Glyph::Path(PrefIcon::Search.path()),
-                        i18n::t("preferences:search.placeholder"),
-                        None,
-                        kwikpaste_ui::IconButtonLook::Text,
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx))),
-                )
-                .into_any_element()
-        } else {
-            Input::sidebar_search(&self.search)
-                .when(
-                    self.search.value(cx).is_empty()
-                        && !self.search.is_focused(window, cx)
-                        && i18n::language() == i18n::Language::ZhCn,
-                    |input| {
-                        input.suffix(
-                            div()
-                                .kp_text(TextSize::Xs)
-                                .text_color(tokens.text.muted)
-                                .child(if cfg!(target_os = "macos") {
-                                    "⌘ K"
-                                } else {
-                                    "Ctrl K"
-                                }),
-                        )
-                    },
-                )
-                .into_any_element()
-        };
         let about = nav_item(
             "about".into(),
             text::tab_title(TabId::About),
@@ -462,7 +423,6 @@ impl Preferences {
                 crate::platform::material::chrome_surface(cx)
             })
             .child(brand)
-            .child(div().flex_none().h(space(8.)).child(search))
             .child(nav)
             .child(about)
     }

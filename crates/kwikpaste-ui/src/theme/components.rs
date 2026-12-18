@@ -243,38 +243,6 @@ pub fn input(tokens: &super::semantic::SemanticTokens) -> InputTokens {
     }
 }
 
-/// 外观页实时示例的桌面、控件及不同材质下的面板。
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AppearancePreviewTokens {
-    pub sky: [Hsla; 2],
-    pub wave: [Hsla; 2],
-    pub crest: [Hsla; 2],
-    pub caption: Hsla,
-    pub zoom: Hsla,
-    pub panel: Hsla,
-    pub mica: Hsla,
-    pub frosted: Hsla,
-    pub border: Hsla,
-}
-
-/// 跟随实际生效的窗口明暗，系统主题变化时一并更新模拟桌面。
-fn appearance_preview(light: bool) -> AppearancePreviewTokens {
-    use super::palette::{Color, DARK_PREVIEW, LIGHT_PREVIEW};
-    let p = if light { LIGHT_PREVIEW } else { DARK_PREVIEW };
-    let panel = p.panel.hsla();
-    AppearancePreviewTokens {
-        sky: p.sky.map(Color::hsla),
-        wave: p.wave.map(Color::hsla),
-        crest: p.crest.map(Color::hsla),
-        caption: p.caption.hsla(),
-        zoom: p.zoom.hsla(),
-        panel,
-        mica: panel.opacity(0.82),
-        frosted: panel.opacity(0.59),
-        border: p.border.hsla(),
-    }
-}
-
 /// 反复出现的组件状态集合，由语义层一次构建并驻留。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComponentTokens {
@@ -284,7 +252,6 @@ pub struct ComponentTokens {
     pub reorder: ReorderTokens,
     pub onboarding: OnboardingTokens,
     pub preferences: PreferencesTokens,
-    pub appearance_preview: AppearancePreviewTokens,
     pub input: InputTokens,
     pub group_chip: GroupChipTokens,
     pub card_row: CardRowTokens,
@@ -314,7 +281,6 @@ impl ComponentTokens {
         .alpha(1.);
 
         Self {
-            appearance_preview: appearance_preview(light),
             icon_button: icon_button(s),
             quick_action: QuickActionTokens {
                 disabled_opacity: 0.4,

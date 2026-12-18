@@ -55,7 +55,6 @@ use crate::{
     platform::{core_events, hotkey},
 };
 
-mod appearance_preview;
 mod auto_group;
 pub(super) mod choices;
 mod cleanup;
@@ -286,8 +285,6 @@ struct Preferences {
     advanced_expanded: std::collections::HashSet<&'static str>,
     appearance_section: usize,
     shortcut_section: usize,
-    preview_expanded: bool,
-    card_sample: appearance_preview::CardSample,
     row_focus: RefCell<std::collections::HashMap<&'static str, Rc<RowFocus>>>,
     /// 各详情复用独立滚动区，返回时主列表的浏览位置不变。
     settings_detail: Option<&'static str>,
@@ -501,14 +498,6 @@ impl Preferences {
         let mut sliders = std::collections::HashMap::new();
         let mut setting_subscriptions = Vec::new();
         let mut row_focus = std::collections::HashMap::new();
-        for (id, sample) in appearance_preview::SAMPLE_CONTROLS {
-            let row = RowFocus::new(cx);
-            setting_subscriptions.push(cx.on_focus_in(&row.handle, window, move |this, _, cx| {
-                this.card_sample = sample;
-                cx.notify();
-            }));
-            row_focus.insert(id, row);
-        }
         let settings_json = values::to_json(&settings);
         for tab in schema::tabs(portable) {
             for section in &tab.sections {
@@ -591,19 +580,6 @@ impl Preferences {
                                     window,
                                     cx,
                                 );
-                            }
-                            if setting.id == "appearance.imageMaxHeight" {
-                                setting_subscriptions.push(state.on_edit_in(
-                                    window,
-                                    cx,
-                                    |this, focused, _, cx| {
-                                        if focused {
-                                            this.card_sample =
-                                                appearance_preview::CardSample::Image;
-                                        }
-                                        cx.notify();
-                                    },
-                                ));
                             }
                             let path = setting.path;
                             let subscription =
@@ -798,8 +774,6 @@ impl Preferences {
             advanced_expanded: Default::default(),
             appearance_section: 0,
             shortcut_section: 0,
-            preview_expanded: false,
-            card_sample: Default::default(),
             row_focus: RefCell::new(row_focus),
             settings_detail: None,
             detail_scroll: ScrollHandle::new(),
@@ -1028,10 +1002,6 @@ impl Preferences {
     }
 
     fn update(&mut self, path: &'static str, value: serde_json::Value, cx: &mut Context<Self>) {
-        if let Some(sample) = appearance_preview::sample_for_path(path) {
-            self.card_sample = sample;
-            cx.notify();
-        }
         let mut patch = values::patch(path, value.clone());
         if path == "clipboard.display.density"
             && value == "custom"
@@ -1664,7 +1634,6 @@ impl Preferences {
                         this.open_source_apps_for("capture.mergeLinesApps", window, cx)
                     }
                     "actions.visible" => {
-                        this.card_sample = appearance_preview::CardSample::Actions;
                         this.open_action_visibility(window, cx);
                         cx.notify();
                     }
@@ -1702,10 +1671,6 @@ impl Preferences {
                     && let Ok(tone) = serde_json::from_value(json!(value))
                 {
                     this.preview_copy_sound(tone, cx);
-                }
-                if let Some(sample) = appearance_preview::sample_for_path(path) {
-                    this.card_sample = sample;
-                    cx.notify();
                 }
                 if numeric {
                     this.apply_patch(values::choice_patch(path, value, true), cx);

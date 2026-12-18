@@ -511,7 +511,7 @@ impl Render for GroupBar {
                     "group-emoji-tabs",
                     buttons,
                     self.tabs_slide,
-                    space(GAP / 4.),
+                    space(1.),
                     kwikpaste_emoji::tab_slide_duration(self.smooth_scroll),
                     cx,
                 ));

@@ -53,7 +53,6 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         let mut blocks = Vec::new();
         let mut pinned_header = None;
-        let mut strip = false;
         let mut title = text::tab_title(self.tab);
         let mut back = false;
         let mut result_count = None;
@@ -104,29 +103,6 @@ impl Preferences {
                     .into_any_element(),
                 );
             } else if matches!(self.tab, TabId::Appearance | TabId::Shortcuts) {
-                let cards = self.tab == TabId::Appearance && self.appearance_section == 2;
-                let region = appearance_preview::card_region(window, self.preview_expanded);
-                let pin_tabs = cards && region.pin_tabs();
-                strip = cards && region == appearance_preview::CardRegion::Strip;
-                if cards && region.pin_sample() {
-                    // 短窗口只保留一份缩略示例，页签随设置滚动，让控件和名称能同时显示。
-                    pinned_header = Some(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_none()
-                            .px(inset)
-                            .pt(space(1.))
-                            .gap(space(3.5))
-                            .pb(space(2.))
-                            .child(self.appearance_preview(window, cx))
-                            .when(pin_tabs, |area| {
-                                area.child(self.section_tabs(tab, self.appearance_section, cx))
-                            }),
-                    );
-                } else if self.tab == TabId::Appearance {
-                    blocks.push(self.appearance_preview(window, cx));
-                }
                 let current = if self.tab == TabId::Appearance {
                     self.appearance_section
                 } else {
@@ -136,9 +112,7 @@ impl Preferences {
                     .flex()
                     .flex_col()
                     .gap(space(3.))
-                    .when(!pin_tabs, |group| {
-                        group.child(self.section_tabs(tab, current, cx))
-                    });
+                    .child(self.section_tabs(tab, current, cx));
                 if let Some(section) = tab.sections.get(current) {
                     group = group.children(self.render_section(section, false, window, cx));
                 }
@@ -167,7 +141,7 @@ impl Preferences {
             .flex_col()
             .px(inset)
             .pt(space(1.))
-            .pb(space(if strip { 2. } else { 6. }))
+            .pb(space(6.))
             .gap(if searching {
                 space(0.)
             } else if self.tab == TabId::Appearance {
@@ -180,9 +154,7 @@ impl Preferences {
             .flex()
             .flex_none()
             .items_center()
-            .h(rems(if strip && !inline_search {
-                2.25
-            } else if kwikpaste_ui::DRAWS_TITLE_BAR {
+            .h(rems(if kwikpaste_ui::DRAWS_TITLE_BAR {
                 3.25
             } else {
                 4.5
@@ -194,7 +166,7 @@ impl Preferences {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(Input::sidebar_search(&self.search)),
+                        .child(Input::search(&self.search)),
                 )
             })
             .when(back && !inline_search, |header| {
@@ -238,7 +210,6 @@ impl Preferences {
                 |header| {
                     header.child(
                         div()
-                            .ml_auto()
                             .min_w_0()
                             .kp_text(TextSize::Xs)
                             .text_color(tokens.text.secondary)
@@ -249,13 +220,20 @@ impl Preferences {
             .when_some(result_count.filter(|_| !inline_search), |header, count| {
                 header.child(
                     div()
-                        .ml_auto()
                         .kp_text(TextSize::Xs)
                         .text_color(tokens.text.secondary)
                         .child(i18n::t_args(
                             "preferences:search.count",
                             &[("count", &count.to_string())],
                         )),
+                )
+            })
+            .when(!inline_search, |header| {
+                header.child(
+                    div()
+                        .ml_auto()
+                        .min_w_0()
+                        .child(Input::search(&self.search).width(rems(16.))),
                 )
             });
         div()
@@ -333,7 +311,6 @@ impl Preferences {
                         match this.tab {
                             TabId::Appearance => {
                                 this.appearance_section = index;
-                                this.card_sample = Default::default();
                             }
                             TabId::Shortcuts => this.shortcut_section = index,
                             TabId::Sync => this.set_sync_view(
