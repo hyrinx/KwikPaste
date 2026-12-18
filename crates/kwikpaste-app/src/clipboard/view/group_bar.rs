@@ -191,7 +191,7 @@ impl GroupBar {
         let (id, (icon, label)) = match range {
             Range::All => (
                 "group-range-all",
-                (IconName::GroupAll, t("clipboard:groups.all")),
+                (IconName::ClipboardList, t("clipboard:groups.all")),
             ),
             Range::Favorite => ("group-range-favorite", entry_glyph(GroupBarEntry::Favorite)),
         };

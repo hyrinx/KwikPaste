@@ -14,7 +14,7 @@ use kwikpaste_core::{
     CoreEvent,
     settings::{
         ListLayout, Settings, WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL,
-        WindowOpenCategorySelection, WindowOpenRangeSelection,
+        WindowOpenCategorySelection, WindowOpenRangeSelection, paths::LAYOUT,
     },
 };
 use kwikpaste_emoji::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView, data::EmojiCategoryId};
@@ -256,9 +256,12 @@ impl ClipboardPanel {
                 .update(cx, |bar, cx| bar.set_entries(entries, cx));
             self.update_filter(|_| {}, cx);
         }
-        if (settings.clipboard.display.layout == ListLayout::Split) != self.side.is_some() {
+        let split = settings.clipboard.display.layout == ListLayout::Split;
+        if split != self.side.is_some() {
             cx.notify();
         }
+        self.header
+            .update(cx, |header, cx| header.set_split(split, cx));
         let speed = settings.clipboard.window.smooth_scroll;
         // 表情页签的切换动效与列表平滑滚动是同一个档位。
         self.groups
@@ -984,6 +987,7 @@ impl ClipboardPanel {
                 editing::begin(EditTarget::Search, *trigger, cx);
             }
             HeaderEvent::TogglePin => self.toggle_pin(cx),
+            HeaderEvent::ToggleLayout => self.toggle_layout(cx),
             HeaderEvent::Filters(search) => {
                 let side_search = search.clone();
                 let search = search.clone();
@@ -1054,6 +1058,23 @@ impl ClipboardPanel {
         pin::set_pinned(pinned, cx);
         self.header
             .update(cx, |header, cx| header.set_pinned(pinned, cx));
+    }
+
+    /// 左上角布局按钮：翻转单栏 / 双栏并持久化。UI 的右栏增删由设置更新后的
+    /// `apply_settings` → `sync_layout` 在渲染时对齐，这里不直接改 `side`。
+    fn toggle_layout(&mut self, cx: &mut Context<Self>) {
+        let split = self.split(cx);
+        let value = if split { "single" } else { "split" };
+        let patch = serde_json::json!({ LAYOUT: value });
+        let Some(core) = crate::core_host::core(cx).cloned() else {
+            return;
+        };
+        cx.spawn(async move |_, _| {
+            if let Err(err) = core.update_settings(patch).await {
+                log::error!("panel layout update failed: {err}");
+            }
+        })
+        .detach();
     }
 
     /// 面板事件：显示时按设置重置筛选与搜索框，编辑态的进出交给对应的输入框。
@@ -1127,6 +1148,8 @@ impl ClipboardPanel {
         let window_settings = settings.window;
         let clear = settings.search.clear_on_hide;
         let split = self.side.is_some();
+        self.header
+            .update(cx, |header, cx| header.set_split(split, cx));
 
         if clear {
             self.header

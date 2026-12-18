@@ -94,6 +94,8 @@
     "useCustomIcon": "使用自定义 SVG"
   },
   "header": {
+    "layoutSingle": "切换到单栏",
+    "layoutSplit": "切换到双栏",
     "pin": "固定窗口",
     "searchPlaceholder": "搜索剪贴板…",
     "unpin": "取消固定",

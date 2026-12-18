@@ -94,6 +94,8 @@
     "useCustomIcon": "Use custom SVG"
   },
   "header": {
+    "layoutSingle": "Switch to single column",
+    "layoutSplit": "Switch to two columns",
     "pin": "Pin window",
     "searchPlaceholder": "Search clipboard…",
     "unpin": "Unpin window",

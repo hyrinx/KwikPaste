@@ -11,10 +11,10 @@
 use std::{f32::consts::FRAC_PI_4, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, ImageSource,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Task, WeakEntity, Window, div, img, prelude::FluentBuilder as _,
+    Styled as _, Subscription, Task, WeakEntity, Window, div, prelude::FluentBuilder as _,
     radians,
 };
 use kwikpaste_core::settings::PanelAction;
@@ -26,7 +26,6 @@ use kwikpaste_ui::{
 
 use super::{
     SEARCH_CONTEXT,
-    card::logo,
     image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
 };
 use crate::{
@@ -51,6 +50,8 @@ pub enum HeaderEvent {
     /// 在输入框上按下了鼠标，要进入编辑态。
     RequestEditing(EditTrigger),
     TogglePin,
+    /// 点击左上角布局按钮：在单栏 / 双栏之间切换。
+    ToggleLayout,
     /// 筛选条件变了。
     Filters(SearchFilters),
 }
@@ -245,6 +246,8 @@ pub struct Header {
     hints: bool,
     /// 窗口已固定（1.x 固定按钮的本地状态）。
     pinned: bool,
+    /// 当前是否双栏布局（决定左上角布局按钮的图标）。
+    split: bool,
     /// 搜索框处于编辑态。
     editing: bool,
     /// 表情页面：搜索框用于筛选表情，占位文案切换、筛选菜单不适用。
@@ -284,6 +287,7 @@ impl Header {
             icons: cx.new(|_| KpImageCache::with_capacity(32)),
             hints: false,
             pinned: false,
+            split: false,
             editing: false,
             emoji: false,
             language: i18n::language(),
@@ -333,6 +337,14 @@ impl Header {
     pub fn set_pinned(&mut self, pinned: bool, cx: &mut Context<Self>) {
         self.pinned = pinned;
         cx.notify();
+    }
+
+    /// 同步双栏状态，决定左上角布局按钮用 close 还是 open 图标。
+    pub fn set_split(&mut self, split: bool, cx: &mut Context<Self>) {
+        if self.split != split {
+            self.split = split;
+            cx.notify();
+        }
     }
 
     pub fn editing(&self) -> bool {
@@ -624,10 +636,23 @@ impl Render for Header {
             .pt(space((12.) / 4.))
             .pb(space((8.) / 4.))
             .child(
-                div()
-                    .flex_none()
-                    .window_drag_area()
-                    .child(img(ImageSource::Image(logo())).size(space(5.))),
+                icon_button(
+                    cx,
+                    "clipboard-header-layout",
+                    Glyph::Icon(if self.split {
+                        IconName::PanelLeftOpen
+                    } else {
+                        IconName::PanelLeftClose
+                    }),
+                    t(if self.split {
+                        "clipboard:header.layoutSingle"
+                    } else {
+                        "clipboard:header.layoutSplit"
+                    }),
+                    None,
+                    Look::Text,
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(HeaderEvent::ToggleLayout))),
             )
             .when_some(pending_version, |element, version| {
                 let label = t_args("clipboard:header.updateAvailable", &[("version", &version)]);

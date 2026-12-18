@@ -30,6 +30,8 @@ pub enum IconName {
     ChevronRight,
     /// 1.x `i-lucide:circle-check`：复制成功。
     CircleCheck,
+    /// `lucide:clipboard-list`：分组栏「全部」页签（全部剪贴板记录）。
+    ClipboardList,
     /// 1.x `i-lucide:clipboard-paste`：粘贴。
     ClipboardPaste,
     /// 1.x `i-lucide:clipboard-type`：纯文本粘贴。
@@ -60,8 +62,6 @@ pub enum IconName {
     Globe,
     /// 1.x 管理分组里可拖动行的把手（antd Tree `draggable` 的 holder）。
     GripVertical,
-    /// 1.x `i-lets-icons:widget`：分组栏“全部”。
-    GroupAll,
     /// 1.x `i-lets-icons:star`：分组栏“收藏”。
     GroupFavorite,
     /// 1.x `i-lets-icons:folder-file-alt`：分组栏“文件”。
@@ -128,6 +128,10 @@ pub enum IconName {
     Settings2,
     /// 1.x `i-lets-icons:setting-line`：偏好设置。
     SettingLine,
+    /// `lucide:panel-left-close`：左上角布局按钮，单栏（点击展开双栏）。
+    PanelLeftClose,
+    /// `lucide:panel-left-open`：左上角布局按钮，双栏（点击收起单栏）。
+    PanelLeftOpen,
     /// `lucide:shapes`：搜索框筛选的类型。
     Shapes,
     /// `lucide:shrink`：大图预览适应窗口。
@@ -182,6 +186,7 @@ impl IconName {
             Self::Shapes => "lucide-shapes.svg",
             Self::Type => "lucide-type.svg",
             Self::CircleCheck => "lucide-circle-check.svg",
+            Self::ClipboardList => "lucide-clipboard-list.svg",
             Self::ClipboardPaste => "lucide-clipboard-paste.svg",
             Self::ClipboardType => "lucide-clipboard-type.svg",
             Self::CopyCheck => "lucide-copy-check.svg",
@@ -189,7 +194,6 @@ impl IconName {
             Self::FileSymlink => "lucide-file-symlink.svg",
             Self::FolderOpen => "lucide-folder-open.svg",
             Self::GripVertical => "lucide-grip-vertical.svg",
-            Self::GroupAll => "lets-icons-widget.svg",
             Self::GroupFavorite => "lets-icons-star.svg",
             Self::GroupFiles => "lets-icons-folder-file-alt.svg",
             Self::GroupImage => "lets-icons-img-box.svg",
@@ -215,6 +219,8 @@ impl IconName {
             Self::ScanText => "lucide-scan-text.svg",
             Self::Settings2 => "lucide-settings-2.svg",
             Self::SettingLine => "lets-icons-setting-line.svg",
+            Self::PanelLeftClose => "lucide-panel-left-close.svg",
+            Self::PanelLeftOpen => "lucide-panel-left-open.svg",
             Self::SquareArrowOutUpRight => "lucide-square-arrow-out-up-right.svg",
             Self::TextSelect => "lucide-text-select.svg",
             Self::TriangleAlert => "lucide-triangle-alert.svg",
@@ -325,6 +331,7 @@ mod tests {
         let all = [
             IconName::Check,
             IconName::CircleCheck,
+            IconName::ClipboardList,
             IconName::ClipboardPaste,
             IconName::ClipboardType,
             IconName::CopyCheck,
@@ -332,7 +339,6 @@ mod tests {
             IconName::FileSymlink,
             IconName::FolderOpen,
             IconName::GripVertical,
-            IconName::GroupAll,
             IconName::GroupFavorite,
             IconName::GroupFiles,
             IconName::GroupImage,
@@ -342,6 +348,8 @@ mod tests {
             IconName::ListChecks,
             IconName::Mail,
             IconName::Pencil,
+            IconName::PanelLeftClose,
+            IconName::PanelLeftOpen,
             IconName::PinWindow,
             IconName::PictureInPicture,
             IconName::Settings2,
