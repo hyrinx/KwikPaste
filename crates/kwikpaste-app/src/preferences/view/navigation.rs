@@ -423,6 +423,7 @@ impl Preferences {
                                 .child("KwikPaste"),
                         ),
                 )
+            })
             .justify_end()
             .child(toggle.mr(button_inset * (1. - openness)));
         let about = nav_item(

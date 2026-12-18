@@ -597,9 +597,6 @@ Setting::new("shortcuts.quickPaste", Control::ShortcutEntry)
                 Setting::new("shortcuts.openPreference", Control::ShortcutEntry)
                     .path("shortcuts.openPreference")
                     .keywords(&["shortcut", "hotkey", "快捷键", "preference"]),
-                Setting::new("shortcuts.screenshot", Control::ShortcutEntry)
-                    .path("shortcuts.screenshot")
-                    .keywords(SCREENSHOT_KEYWORDS),
                 Setting::new("shortcuts.screenshotOcr", Control::ShortcutEntry)
                     .path("shortcuts.screenshotOcr")
                     .keywords(SCREENSHOT_KEYWORDS),
@@ -1362,26 +1359,23 @@ mod tests {
 
     #[test]
     fn tab_subgroups_keep_related_rows_together() {
-        for (sections, section_id, expected) in [
+        let cases: [(&[Section], &str, &[&str]); 2] = [
             (
-                appearance_sections(),
+                &appearance_sections(),
                 "cards",
-                [
+                &[
                     "appearance.textMaxLines",
                     "appearance.imageMaxHeight",
                     "appearance.fileMaxCount",
                 ],
             ),
             (
-                shortcut_sections(),
+                &shortcut_sections(),
                 "globalShortcuts",
-                [
-                    "shortcuts.screenshot",
-                    "shortcuts.screenshotOcr",
-                    "shortcuts.screenshotTranslate",
-                ],
+                &["shortcuts.screenshotOcr", "shortcuts.screenshotTranslate"],
             ),
-        ] {
+        ];
+        for (sections, section_id, expected) in cases {
             let ids = sections
                 .iter()
                 .filter(|section| section.id == section_id)

@@ -166,7 +166,7 @@ impl Preferences {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(Input::search(&self.search)),
+                        .child(Input::sidebar_search(&self.search)),
                 )
             })
             .when(back && !inline_search, |header| {
@@ -233,7 +233,7 @@ impl Preferences {
                     div()
                         .ml_auto()
                         .min_w_0()
-                        .child(Input::search(&self.search).width(rems(16.))),
+                        .child(Input::sidebar_search(&self.search).width(rems(16.))),
                 )
             });
         div()
