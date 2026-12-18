@@ -2900,7 +2900,9 @@ impl Preferences {
         }
         let tokens = theme::semantic(cx);
         let full_width = match setting.control {
-            Control::Tiles(schema::TilesKind::WindowPosition) => true,
+            Control::Tiles(
+                schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke,
+            ) => true,
             Control::Tiles(_)
             | Control::Segmented(_)
             | Control::Slider { .. }
