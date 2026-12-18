@@ -32,6 +32,9 @@ fn search_target(
     if setting.id == "appearance.headerRow" {
         return (setting.id, None);
     }
+    if setting.id == "shortcuts.doubleTapSide" {
+        return (setting.parent.unwrap_or(setting.id), None);
+    }
     let Some(parent) = setting.parent.filter(|_| setting.is_collapsed(settings)) else {
         return (setting.id, None);
     };

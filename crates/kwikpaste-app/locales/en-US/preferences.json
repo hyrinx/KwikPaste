@@ -1523,7 +1523,6 @@
       },
       "shortcuts": {
         "doubleTap": {
-          "description": "Quickly tap the selected key twice to open or hide the clipboard window. Shift may also switch your input language.",
           "options": {
             "macos": {
               "alt": "⌥ Option",
@@ -1550,7 +1549,6 @@
           "title": "Key Side"
         },
         "mouseTrigger": {
-          "description": "Click the chosen button to open or hide the clipboard window. Its usual click action, like opening a new tab or going back, is turned off.",
           "options": {
             "back": "Side Button (Back)",
             "disabled": "Disabled",
@@ -1587,6 +1585,9 @@
         },
         "quickPaste": {
           "description": "Hold the modifier keys and press 1–9 or 0 to paste the first 10 items of the All list without opening the window.",
+          "options": {
+            "disabled": "Disabled"
+          },
           "title": "Quick Paste"
         },
         "quickPasteModifiers": {

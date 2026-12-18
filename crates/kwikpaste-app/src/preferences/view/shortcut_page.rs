@@ -513,13 +513,13 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         let shortcuts = &self.settings.shortcuts;
         if id == "shortcuts.quickPaste" {
-            let chip = if shortcuts.quick_paste.enabled {
+            let chip = if shortcuts.quick_paste.modifiers != QuickPasteModifiers::Disabled {
                 let mods = text::format_shortcut(&format!(
                     "{}+1",
                     shortcuts.quick_paste.modifiers.accelerator()
                 ));
                 let look = if shortcut_setting_problem(
-                    "shortcuts.quickPasteModifiers",
+                    "shortcuts.quickPaste",
                     &self.settings,
                     None,
                     cx,
@@ -596,11 +596,7 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         let id = setting.id;
         let title = text::setting_title(setting);
-        let problem_id = if id == "shortcuts.quickPaste" {
-            "shortcuts.quickPasteModifiers"
-        } else {
-            id
-        };
+        let problem_id = id;
         let problem = shortcut_setting_problem(problem_id, &self.settings, self.recording, cx);
         let row = row_frame(first, tokens)
             .flex_wrap()
@@ -840,13 +836,6 @@ impl Preferences {
             }
             Trigger::DoubleTap => {
                 controls.push(self.choice_dropdown(
-                    "shortcut-double-tap-key",
-                    "shortcuts.doubleTap.key",
-                    double_tap_key_value(shortcuts.double_tap.key),
-                    double_tap_key_options(),
-                    cx,
-                ));
-                controls.push(self.choice_dropdown(
                     "shortcut-double-tap-side",
                     "shortcuts.doubleTap.side",
                     key_side_value(shortcuts.double_tap.side),
@@ -861,6 +850,13 @@ impl Preferences {
                             )
                         })
                         .collect(),
+                    cx,
+                ));
+                controls.push(self.choice_dropdown(
+                    "shortcut-double-tap-key",
+                    "shortcuts.doubleTap.key",
+                    double_tap_key_value(shortcuts.double_tap.key),
+                    double_tap_key_options(),
                     cx,
                 ));
                 controls.push(remove.into_any_element());
@@ -1040,135 +1036,70 @@ impl Preferences {
     fn render_quick_paste_detail(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let tokens = theme::semantic(cx);
         let quick_paste = self.settings.shortcuts.quick_paste;
-        let entity = cx.entity().downgrade();
-        let enable = setting_row(
-            true,
-            words("quickPaste.enable"),
-            gpui::SharedString::default(),
-            Some(
-                Switch::new("shortcut-quick-paste-enabled")
-                    .accessibility_label(words("quickPaste.enable"))
-                    .checked(quick_paste.enabled)
-                    .on_change(move |checked, _, cx| {
-                        let _ = entity.update(cx, |this, cx| {
-                            this.update("shortcuts.quickPaste.enabled", json!(checked), cx);
-                        });
-                    })
-                    .into_any_element(),
-            ),
-            tokens,
-        );
-        let mut rows = vec![self.target_row("shortcut.trigger.quickPaste", enable, cx)];
-        if quick_paste.enabled {
-            let segments = schema::QUICK_PASTE_MODIFIERS
-                .iter()
-                .map(|(value, accelerator)| {
-                    let value = *value;
-                    let selected = modifiers_value(quick_paste.modifiers) == value;
-                    let label = SharedString::from(text::format_shortcut(accelerator));
-                    segment(
-                        match value {
-                            "controlShift" => "quick-paste-mod-control-shift",
-                            "controlAlt" => "quick-paste-mod-control-alt",
-                            "altShift" => "quick-paste-mod-alt-shift",
-                            "alt" => "quick-paste-mod-alt",
-                            _ => "quick-paste-mod-control",
-                        },
-                        label.clone(),
-                        selected,
-                        cx,
-                    )
-                    .child(label)
-                    .tab_index(0)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.update("shortcuts.quickPaste.modifiers", json!(value), cx);
-                    }))
-                });
-            let problem =
-                shortcut_setting_problem("shortcuts.quickPasteModifiers", &self.settings, None, cx);
-            rows.push(self.target_row("shortcut.trigger.modifiers",
-                row_frame(false, tokens)
-                    .flex_col()
-                    .items_start()
-                    .gap(space(3.))
-                    .child(row_label(
-                        i18n::t("preferences:schema.settings.shortcuts.quickPasteModifiers.title"),
-                        i18n::t(
-                            "preferences:schema.settings.shortcuts.quickPasteModifiers.description",
-                        ),
-                        tokens,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(space(0.5))
-                            .p(space(0.75))
-                            .rounded(theme::radius::MD)
-                            .bg(tokens.fill.default)
-                            .children(segments),
-                    )
-                    .when_some(problem, |row, problem| {
-                        row.child(
-                            div()
-                                .kp_text(TextSize::Xs)
-                                .text_color(tokens.status.danger.text)
-                                .child(problem),
-                        )
-                    })
-                    .into_any_element(),cx));
-            let mods = text::format_shortcut(quick_paste.modifiers.accelerator());
-            let caps = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
-                .into_iter()
-                .enumerate()
-                .map(|(index, digit)| {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w(rems(2.5))
-                        .items_center()
-                        .gap(space(1.))
-                        .child(
-                            chip(digit, ChipLook::Normal, tokens)
-                                .w_full()
-                                .justify_center()
-                                .h(rems(1.875))
-                                .font_weight(gpui::FontWeight::SEMIBOLD),
-                        )
-                        .child(
-                            div()
-                                .kp_text(TextSize::Xs)
-                                .text_color(tokens.text.muted)
-                                .whitespace_nowrap()
-                                .child(words_args(
-                                    "quickPaste.nth",
-                                    &[("n", &(index + 1).to_string())],
-                                )),
-                        )
-                });
-            rows.push(
-                row_frame(false, tokens)
-                    .flex_col()
-                    .items_start()
-                    .gap(space(3.))
-                    .child(
-                        div()
-                            .kp_text(TextSize::Sm)
-                            .text_color(tokens.text.secondary)
-                            .child(words_args("quickPaste.hold", &[("mods", &mods)])),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .w_full()
-                            .gap(space(1.5))
-                            .children(caps),
-                    )
-                    .into_any_element(),
+        if quick_paste.modifiers == QuickPasteModifiers::Disabled {
+            return section_block(
+                None,
+                None,
+                vec![note_row(
+                    true,
+                    words("chips.quickPasteOff"),
+                    tokens.text.muted,
+                    tokens,
+                )],
+                tokens,
             );
         }
+        let mods = text::format_shortcut(quick_paste.modifiers.accelerator());
+        let caps = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, digit)| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(rems(2.5))
+                    .items_center()
+                    .gap(space(1.))
+                    .child(
+                        chip(digit, ChipLook::Normal, tokens)
+                            .w_full()
+                            .justify_center()
+                            .h(rems(1.875))
+                            .font_weight(gpui::FontWeight::SEMIBOLD),
+                    )
+                    .child(
+                        div()
+                            .kp_text(TextSize::Xs)
+                            .text_color(tokens.text.muted)
+                            .whitespace_nowrap()
+                            .child(words_args(
+                                "quickPaste.nth",
+                                &[("n", &(index + 1).to_string())],
+                            )),
+                    )
+            });
+        let rows = vec![
+            row_frame(true, tokens)
+                .flex_col()
+                .items_start()
+                .gap(space(3.))
+                .child(
+                    div()
+                        .kp_text(TextSize::Sm)
+                        .text_color(tokens.text.secondary)
+                        .child(words_args("quickPaste.hold", &[("mods", &mods)])),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .w_full()
+                        .gap(space(1.5))
+                        .children(caps),
+                )
+                .into_any_element(),
+        ];
         section_block(None, None, rows, tokens)
     }
 
@@ -1603,16 +1534,6 @@ fn mouse_label(button: MouseTrigger) -> gpui::SharedString {
         "preferences:schema.settings.shortcuts.mouseTrigger.options.{}",
         mouse_value(button)
     ))
-}
-
-fn modifiers_value(modifiers: QuickPasteModifiers) -> &'static str {
-    match modifiers {
-        QuickPasteModifiers::ControlShift => "controlShift",
-        QuickPasteModifiers::ControlAlt => "controlAlt",
-        QuickPasteModifiers::AltShift => "altShift",
-        QuickPasteModifiers::Alt => "alt",
-        QuickPasteModifiers::Control => "control",
-    }
 }
 
 #[cfg(test)]

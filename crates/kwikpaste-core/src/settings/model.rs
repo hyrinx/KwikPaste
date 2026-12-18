@@ -286,15 +286,15 @@ pub enum KeySide {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct QuickPaste {
-    pub enabled: bool,
     pub modifiers: QuickPasteModifiers,
 }
 
-/// 快速粘贴可选的修饰键组合。`Control` 在 macOS 上是 ⌃，`Alt` 在 macOS 上是 ⌥。
+/// 快速粘贴可选的修饰键组合。`Disabled` 表示关闭快速粘贴；`Control` 在 macOS 上是 ⌃，`Alt` 在 macOS 上是 ⌥。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum QuickPasteModifiers {
     #[default]
+    Disabled,
     ControlShift,
     ControlAlt,
     AltShift,
@@ -306,6 +306,7 @@ impl QuickPasteModifiers {
     /// 全局快捷键里的修饰键前缀；顺序与前端快捷键录入器一致，便于按字面量比对冲突。
     pub fn accelerator(self) -> &'static str {
         match self {
+            Self::Disabled => "",
             Self::ControlShift => "Control+Shift",
             Self::ControlAlt => "Control+Alt",
             Self::AltShift => "Alt+Shift",

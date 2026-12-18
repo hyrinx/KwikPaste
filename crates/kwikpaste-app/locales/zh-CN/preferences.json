@@ -1505,7 +1505,6 @@
       },
       "shortcuts": {
         "doubleTap": {
-          "description": "快速连按两次所选按键，打开或隐藏剪贴板窗口。Shift 可能同时切换输入法中英文。",
           "options": {
             "macos": {
               "alt": "⌥ Option",
@@ -1532,7 +1531,6 @@
           "title": "按键位置"
         },
         "mouseTrigger": {
-          "description": "单击该按键打开或隐藏剪贴板窗口；它原来的单击功能（如中键开新标签页、侧键后退）会停用。",
           "options": {
             "back": "侧键（后退）",
             "disabled": "禁用",
@@ -1569,6 +1567,9 @@
         },
         "quickPaste": {
           "description": "不打开窗口，按住修饰键再按 1–9、0 直接粘贴「全部」列表的前 10 条。",
+          "options": {
+            "disabled": "禁用"
+          },
           "title": "快速粘贴"
         },
         "quickPasteModifiers": {

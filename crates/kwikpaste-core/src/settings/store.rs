@@ -961,10 +961,9 @@ mod tests {
 
         assert_eq!(shortcuts.open_clipboard, "Control+Shift+V");
         assert!(shortcuts.win_v);
-        assert!(!shortcuts.quick_paste.enabled);
         assert_eq!(
             shortcuts.quick_paste.modifiers,
-            crate::settings::QuickPasteModifiers::ControlShift
+            crate::settings::QuickPasteModifiers::Disabled
         );
     }
 

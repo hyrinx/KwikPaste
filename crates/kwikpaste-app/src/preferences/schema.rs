@@ -313,6 +313,7 @@ const DOUBLE_TAP_KEYWORDS: &[&str] = &[
 ];
 /// 快速粘贴的修饰键：显示顺序与 1.x 相同，快捷键字面量与 `QuickPasteModifiers::accelerator` 一致。
 pub const QUICK_PASTE_MODIFIERS: &[(&str, &str)] = &[
+    ("disabled", "Disabled"),
     ("controlShift", "Control+Shift"),
     ("controlAlt", "Control+Alt"),
     ("altShift", "Alt+Shift"),
@@ -548,7 +549,6 @@ const SCREENSHOT_KEYWORDS: &[&str] = &[
 ];
 
 /// 快捷键页：全局快捷键、双击/Win+V/鼠标触发、快速粘贴、剪贴板窗口按键和停用规则。
-/// 各项直接在当前页上录制，不再进入二级页面。
 fn shortcut_sections() -> Vec<Section> {
     vec![
         Section {
@@ -571,6 +571,41 @@ fn shortcut_sections() -> Vec<Section> {
                     "winv",
                     "clipboard history",
                 ]),
+            Setting::new(
+                "shortcuts.doubleTap",
+                Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
+            )
+            .path("shortcuts.doubleTap.key")
+            .keywords(DOUBLE_TAP_KEYWORDS)
+            .child_of("shortcuts.openClipboard", |_| false),
+            Setting::new(
+                "shortcuts.doubleTapSide",
+                Control::Select(Options::Values(KEY_SIDES)),
+            )
+            .path("shortcuts.doubleTap.side")
+            .keywords(DOUBLE_TAP_KEYWORDS)
+            .child_of("shortcuts.doubleTap", |_| false),
+            #[cfg(target_os = "windows")]
+            Setting::new(
+                "shortcuts.mouseTrigger",
+                Control::Select(Options::Values(MOUSE_TRIGGERS)),
+            )
+            .path("shortcuts.mouseTrigger")
+            .keywords(&[
+                "mouse",
+                "middle click",
+                "middle button",
+                "side button",
+                "back",
+                "forward",
+                "xbutton",
+                "wheel",
+            ])
+            .child_of("shortcuts.openClipboard", |_| false),
+            #[cfg(target_os = "windows")]
+            Setting::new("shortcuts.winV", Control::Switch)
+                .path("shortcuts.winV")
+                .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
             Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
                 .path("shortcuts.pastePlain")
                 .keywords(&[
@@ -588,67 +623,25 @@ fn shortcut_sections() -> Vec<Section> {
             Setting::new("shortcuts.screenshotTranslate", Control::ShortcutRecorder)
                 .path("shortcuts.screenshotTranslate")
                 .keywords(SCREENSHOT_KEYWORDS),
-            #[cfg(target_os = "windows")]
-            Setting::new("shortcuts.winV", Control::Switch)
-                .path("shortcuts.winV")
-                .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
             Setting::new(
-                "shortcuts.doubleTap",
-                Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
-            )
-            .path("shortcuts.doubleTap.key")
-            .keywords(DOUBLE_TAP_KEYWORDS),
-            Setting::new(
-                "shortcuts.doubleTapSide",
-                Control::Segmented(Options::Values(KEY_SIDES)),
-            )
-            .path("shortcuts.doubleTap.side")
-            .keywords(DOUBLE_TAP_KEYWORDS)
-            .child_of("shortcuts.doubleTap", |settings| {
-                settings
-                    .shortcuts
-                    .double_tap
-                    .key
-                    == kwikpaste_core::settings::DoubleTapKey::Disabled
-            }),
-            Setting::new("shortcuts.quickPaste", Control::Switch)
-                .path("shortcuts.quickPaste.enabled")
-                .keywords(&[
-                    "quick paste",
-                    "快捷键",
-                    "number",
-                    "digit",
-                    "paste",
-                    "modifier",
-                ]),
-            Setting::new(
-                "shortcuts.quickPasteModifiers",
+                "shortcuts.quickPaste",
                 Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
             )
             .path("shortcuts.quickPaste.modifiers")
-            .keywords(&["quick paste", "modifier", "ctrl", "alt", "shift"])
-            .child_of("shortcuts.quickPaste", |settings| {
-                !settings.shortcuts.quick_paste.enabled
-            }),
+            .keywords(&[
+                "quick paste",
+                "快捷键",
+                "number",
+                "digit",
+                "paste",
+                "modifier",
+                "ctrl",
+                "alt",
+                "shift",
+            ]),
             Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
                 .path("shortcuts.openPreference")
                 .keywords(&["shortcut", "hotkey", "快捷键", "preference"]),
-            #[cfg(target_os = "windows")]
-            Setting::new(
-                "shortcuts.mouseTrigger",
-                Control::Select(Options::Values(MOUSE_TRIGGERS)),
-            )
-            .path("shortcuts.mouseTrigger")
-            .keywords(&[
-                "mouse",
-                "middle click",
-                "middle button",
-                "side button",
-                "back",
-                "forward",
-                "xbutton",
-                "wheel",
-            ]),
         ],
         },
         Section {
@@ -682,52 +675,20 @@ pub(super) fn shortcut_settings() -> Vec<Setting> {
         Setting::new("shortcuts.openClipboard", Control::ShortcutRecorder)
             .path("shortcuts.openClipboard")
             .keywords(&["shortcut", "hotkey", "open"]),
-        Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
-            .path("shortcuts.pastePlain")
-            .keywords(&[
-                "shortcut",
-                "hotkey",
-                "plain",
-                "text",
-                "paste",
-                "format",
-                "纯文本",
-            ]),
-        #[cfg(target_os = "windows")]
-        Setting::new("shortcuts.winV", Control::Switch)
-            .path("shortcuts.winV")
-            .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
         Setting::new(
             "shortcuts.doubleTap",
             Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
         )
         .path("shortcuts.doubleTap.key")
-        .keywords(DOUBLE_TAP_KEYWORDS),
+        .keywords(DOUBLE_TAP_KEYWORDS)
+        .child_of("shortcuts.openClipboard", |_| false),
         Setting::new(
             "shortcuts.doubleTapSide",
-            Control::Segmented(Options::Values(KEY_SIDES)),
+            Control::Select(Options::Values(KEY_SIDES)),
         )
         .path("shortcuts.doubleTap.side")
         .keywords(DOUBLE_TAP_KEYWORDS)
-        .child_of("shortcuts.doubleTap", |settings| {
-            settings.shortcuts.double_tap.key == kwikpaste_core::settings::DoubleTapKey::Disabled
-        }),
-        Setting::new("shortcuts.quickPaste", Control::Switch)
-            .path("shortcuts.quickPaste.enabled")
-            .keywords(&["quick paste", "number", "digit", "paste", "hotkey"]),
-        Setting::new(
-            "shortcuts.quickPasteModifiers",
-            Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
-        )
-        .path("shortcuts.quickPaste.modifiers")
-        .keywords(&["quick paste", "modifier", "ctrl", "alt", "shift"])
-        .child_of("shortcuts.quickPaste", |settings| {
-            !settings.shortcuts.quick_paste.enabled
-        }),
-        Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
-            .path("shortcuts.openPreference")
-            .keywords(&["shortcut", "hotkey", "preference"])
-            .advanced(),
+        .child_of("shortcuts.doubleTap", |_| false),
         #[cfg(target_os = "windows")]
         Setting::new(
             "shortcuts.mouseTrigger",
@@ -744,7 +705,42 @@ pub(super) fn shortcut_settings() -> Vec<Setting> {
             "xbutton",
             "wheel",
         ])
-        .advanced(),
+        .child_of("shortcuts.openClipboard", |_| false),
+        #[cfg(target_os = "windows")]
+        Setting::new("shortcuts.winV", Control::Switch)
+            .path("shortcuts.winV")
+            .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
+        Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
+            .path("shortcuts.pastePlain")
+            .keywords(&[
+                "shortcut",
+                "hotkey",
+                "plain",
+                "text",
+                "paste",
+                "format",
+                "纯文本",
+            ]),
+        Setting::new(
+            "shortcuts.quickPaste",
+            Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
+        )
+        .path("shortcuts.quickPaste.modifiers")
+        .keywords(&[
+            "quick paste",
+            "number",
+            "digit",
+            "paste",
+            "hotkey",
+            "modifier",
+            "ctrl",
+            "alt",
+            "shift",
+        ]),
+        Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
+            .path("shortcuts.openPreference")
+            .keywords(&["shortcut", "hotkey", "preference"])
+            .advanced(),
         // TODO: macOS 还没有全屏判断（见 `kwikpaste_os::mac::trigger_pause`），先只在 Windows 显示。
         #[cfg(target_os = "windows")]
         Setting::new("shortcuts.pauseInFullscreen", Control::Switch)
@@ -1431,7 +1427,7 @@ mod tests {
     }
 
     #[test]
-    fn double_tap_rows_are_primary_and_side_collapses_only_when_disabled() {
+    fn double_tap_rows_are_primary_and_side_always_visible() {
         use kwikpaste_core::settings::DoubleTapKey;
 
         let rows = shortcut_settings();
@@ -1447,10 +1443,17 @@ mod tests {
         assert_eq!(key.path, Some("shortcuts.doubleTap.key"));
         assert_eq!(side.path, Some("shortcuts.doubleTap.side"));
         assert_eq!(side.parent, Some(key.id));
+        // doubleTap 不是开关：父项开启了多个触发方式（双击/鼠标等），始终可配，子项不被收起。
         let mut settings = Settings::default();
-        assert!(side.is_collapsed(&settings));
+        assert!(!side.is_collapsed(&settings));
         settings.shortcuts.double_tap.key = DoubleTapKey::Control;
         assert!(!side.is_collapsed(&settings));
+        let open_clipboard = rows
+            .iter()
+            .find(|row| row.id == "shortcuts.openClipboard")
+            .unwrap();
+        assert_eq!(key.parent, Some(open_clipboard.id));
+        assert!(!key.is_collapsed(&Settings::default()));
         #[cfg(target_os = "windows")]
         assert!(!DOUBLE_TAP_KEYS.contains(&"command"));
         #[cfg(target_os = "macos")]

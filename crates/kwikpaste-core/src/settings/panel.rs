@@ -342,7 +342,9 @@ pub fn panel_key_conflict(
             shortcuts.screenshot_translate.clone(),
         ),
     ];
-    if shortcuts.quick_paste.enabled {
+    if shortcuts.quick_paste.modifiers
+        != crate::settings::QuickPasteModifiers::Disabled
+    {
         globals.extend(('0'..='9').map(|key| {
             (
                 "quickPaste",
@@ -556,7 +558,7 @@ mod tests {
         #[cfg(target_os = "windows")]
         {
             assert_eq!(accelerator_to_panel_keystroke("Super+D"), None);
-            shortcuts.quick_paste.enabled = true;
+            shortcuts.quick_paste.modifiers = crate::settings::QuickPasteModifiers::ControlShift;
             assert_eq!(
                 panel_key_conflict(&shortcuts, PanelAction::PasteNth, "secondary-shift"),
                 Some(ShortcutOwner::Global("quickPaste"))

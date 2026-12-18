@@ -526,7 +526,7 @@ pub fn registration_failed(id: &str, cx: &App) -> bool {
 
 /// 快速粘贴打开时的十个热键与对应序号；关掉时为空。
 pub(crate) fn wanted_quick_paste(shortcuts: &Shortcuts) -> Vec<(HotKey, i64)> {
-    if !shortcuts.quick_paste.enabled {
+    if shortcuts.quick_paste.modifiers == kwikpaste_core::settings::QuickPasteModifiers::Disabled {
         return Vec::new();
     }
     let modifiers = shortcuts.quick_paste.modifiers.accelerator();
@@ -680,7 +680,6 @@ mod tests {
         let mut shortcuts = Shortcuts::default();
         assert!(wanted_quick_paste(&shortcuts).is_empty());
 
-        shortcuts.quick_paste.enabled = true;
         shortcuts.quick_paste.modifiers = QuickPasteModifiers::ControlAlt;
         let wanted = wanted_quick_paste(&shortcuts);
 
@@ -704,7 +703,7 @@ mod tests {
     #[test]
     fn quick_paste_failures_preserve_digit_order_and_clear_after_success_or_disable() {
         let mut shortcuts = Shortcuts::default();
-        shortcuts.quick_paste.enabled = true;
+        shortcuts.quick_paste.modifiers = QuickPasteModifiers::ControlAlt;
         let wanted = wanted_quick_paste(&shortcuts);
         let all: Vec<_> = wanted.iter().map(|(hotkey, _)| *hotkey).collect();
         assert_eq!(quick_paste_failures(&wanted, &[]), all);
@@ -720,7 +719,7 @@ mod tests {
             quick_paste_failures(&wanted, &registered),
             vec![all[2], all[4], all[9]]
         );
-        shortcuts.quick_paste.enabled = false;
+        shortcuts.quick_paste.modifiers = QuickPasteModifiers::Disabled;
         assert!(quick_paste_failures(&wanted_quick_paste(&shortcuts), &registered).is_empty());
         assert!(RegistrationStatus::default().quick_paste_failed.is_empty());
     }

@@ -354,6 +354,9 @@ impl Preferences {
             if !self.setting_available(setting, cx) {
                 continue;
             }
+            if setting.id == "shortcuts.doubleTapSide" {
+                continue;
+            }
             if setting.id != "appearance.headerRow" && setting.is_collapsed(&self.settings) {
                 continue;
             }

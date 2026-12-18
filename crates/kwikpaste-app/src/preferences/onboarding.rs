@@ -713,6 +713,9 @@ impl Onboarding {
             if setting.is_collapsed(&self.settings) {
                 continue;
             }
+            if setting.id == "shortcuts.doubleTapSide" {
+                continue;
+            }
             let Some(path) = setting.path else { continue };
             let value = values::get(&settings_json, path);
             let id = setting.id;
@@ -769,13 +772,24 @@ impl Onboarding {
                     }
                     Control::Select(_) => match self.selects.get(id) {
                         Some(state) => Select::new(state)
-                            .width(rems(12.))
+                            .width(super::view::shortcut_select_width(id))
                             .accessibility_label(text::setting_title(&setting))
                             .into_any_element(),
                         None => continue,
                     },
                     _ => continue,
                 };
+            let control = if id == "shortcuts.doubleTap" {
+                match self.selects.get("shortcuts.doubleTapSide") {
+                    Some(state) => view::double_tap_controls(
+                        view::double_tap_side_dropdown(state),
+                        control,
+                    ),
+                    None => control,
+                }
+            } else {
+                control
+            };
             // 与偏好窗的设置行同一个样子：只在行与行之间画细分隔线。
             let tokens = theme::semantic(cx);
             let row = view::row_frame(rows.is_empty(), tokens)

@@ -2786,7 +2786,7 @@ impl Preferences {
                         .when(matches!(setting.control, Control::GroupSelect), |select| {
                             select.placeholder(startup_group_label("missingGroup"))
                         })
-                        .width(CONTROL_WIDTH)
+                        .width(shortcut_select_width(setting.id))
                         .disabled(disabled)
                         .accessibility_label(title.clone())
                         .into_any_element()
@@ -2894,6 +2894,14 @@ impl Preferences {
             Control::Action { danger } => self.render_action(setting.id, danger, cx),
             _ => self.render_action(setting.id, false, cx),
         };
+        let control = if setting.id == "shortcuts.doubleTap" {
+            match self.selects.get("shortcuts.doubleTapSide") {
+                Some(state) => double_tap_controls(double_tap_side_dropdown(state), control),
+                None => control,
+            }
+        } else {
+            control
+        };
         if self.settings_detail == Some(setting.id) {
             return control;
         }
@@ -2959,6 +2967,32 @@ impl Preferences {
             .into_any_element();
         row_with_shortcut_feedback(row, setting, &self.settings, self.recording, cx)
     }
+}
+
+/// 「选择那一侧」下拉框，与 2.1 一样用下拉菜单选择侧边。
+pub(super) fn double_tap_side_dropdown(state: &SelectState) -> gpui::AnyElement {
+    Select::new(state)
+        .width(rems(6.))
+        .accessibility_label(i18n::t(
+            "preferences:schema.settings.shortcuts.doubleTapSide.title",
+        ))
+        .into_any_element()
+}
+
+/// 双击触发所在的整行控件：左侧「选择那一侧」下拉、右侧修饰键下拉框，同一行并排。
+pub(super) fn double_tap_controls(
+    side_control: gpui::AnyElement,
+    key_control: gpui::AnyElement,
+) -> gpui::AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_end()
+        .gap(space(2.))
+        .child(side_control)
+        .child(key_control)
+        .into_any_element()
 }
 
 /// 点击说明区也可切换单一低风险偏好。系统权限、隐私、同步与删除保护始终由控件明确操作。
@@ -4787,6 +4821,15 @@ pub(super) fn empty_tile(text: gpui::SharedString, tokens: &SemanticTokens) -> g
 /// 设置行右侧下拉框、数字框、文本框的统一宽度，右边缘和左边缘都对齐。
 const CONTROL_WIDTH: Rems = Rems(12.);
 
+/// 快捷键区的下拉框统一用常规宽度，与「选择那一侧」一致，避免占用过多横向空间。
+pub(super) fn shortcut_select_width(id: &str) -> Rems {
+    if id.starts_with("shortcuts.") {
+        rems(9.)
+    } else {
+        CONTROL_WIDTH
+    }
+}
+
 /// 设置行的外框：左右内边距、最小高度一致，行与行之间一条细分隔线（分组第一行上方不画）。
 pub(super) fn row_frame(first: bool, tokens: &SemanticTokens) -> gpui::Div {
     div()
@@ -5101,7 +5144,6 @@ pub(crate) fn shortcut_conflicts_with_settings(
                 | "shortcuts.screenshotOcr"
                 | "shortcuts.screenshotTranslate"
                 | "shortcuts.quickPaste"
-                | "shortcuts.quickPasteModifiers"
         )
     {
         return None;
@@ -5132,10 +5174,8 @@ pub(crate) fn shortcut_conflicts_with_settings(
             return Some(id);
         }
     }
-    if !matches!(
-        setting_id,
-        "shortcuts.quickPaste" | "shortcuts.quickPasteModifiers"
-    ) && hotkey::wanted_quick_paste(&settings.shortcuts)
+    if setting_id != "shortcuts.quickPaste"
+        && hotkey::wanted_quick_paste(&settings.shortcuts)
         .iter()
         .any(|(_, offset)| {
             let shortcut = quick_paste_accelerator(settings, *offset);
@@ -5302,7 +5342,7 @@ fn shortcut_setting_problem(
         "shortcuts.pastePlain" => &settings.shortcuts.paste_plain,
         "shortcuts.screenshotOcr" => &settings.shortcuts.screenshot_ocr,
         "shortcuts.screenshotTranslate" => &settings.shortcuts.screenshot_translate,
-        "shortcuts.quickPasteModifiers" => {
+        "shortcuts.quickPaste" => {
             let status = hotkey::registration_status(cx);
             let mut reasons = Vec::new();
             let mut occupied = Vec::new();
@@ -5430,7 +5470,6 @@ mod tests {
             );
         }
 
-        settings.shortcuts.quick_paste.enabled = true;
         settings.shortcuts.quick_paste.modifiers =
             kwikpaste_core::settings::QuickPasteModifiers::ControlAlt;
         for digit in ["1", "3", "9", "0"] {
@@ -5445,14 +5484,14 @@ mod tests {
         }
         assert_eq!(
             shortcut_conflicts_with_settings(
-                "shortcuts.quickPasteModifiers",
+                "shortcuts.quickPaste",
                 "Alt+Control+3",
                 &settings
             ),
             None
         );
         settings.shortcuts.paste_plain = "Control+Alt+3".to_owned();
-        for id in ["shortcuts.quickPaste", "shortcuts.quickPasteModifiers"] {
+        for id in ["shortcuts.quickPaste"] {
             assert_eq!(
                 shortcut_conflicts_with_settings(id, "Alt+3+Control", &settings),
                 Some("shortcuts.pastePlain")

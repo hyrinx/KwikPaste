@@ -113,10 +113,12 @@ pub fn options(setting: &Setting) -> Vec<(SharedString, SharedString)> {
         Options::Shortcuts(values) => values
             .iter()
             .map(|(value, shortcut)| {
-                (
-                    SharedString::from(*value),
-                    SharedString::from(format_shortcut(shortcut)),
-                )
+                let text = if *value == "disabled" {
+                    label(value).to_string()
+                } else {
+                    format_shortcut(shortcut)
+                };
+                (SharedString::from(*value), SharedString::from(text))
             })
             .collect(),
     }
