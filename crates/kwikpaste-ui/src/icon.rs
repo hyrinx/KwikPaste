@@ -32,6 +32,7 @@ pub enum IconName {
     CircleCheck,
     /// `lucide:clipboard-list`：分组栏「全部」页签（全部剪贴板记录）。
     ClipboardList,
+    CircleX,
     /// 1.x `i-lucide:clipboard-paste`：粘贴。
     ClipboardPaste,
     /// 1.x `i-lucide:clipboard-type`：纯文本粘贴。
@@ -237,6 +238,7 @@ impl IconName {
         Some(match self {
             Self::Check => Kit::Check,
             Self::ChevronDown => Kit::ChevronDown,
+            Self::CircleX => Kit::CircleX,
             Self::Close => Kit::Close,
             Self::Copy => Kit::Copy,
             Self::Delete => Kit::Delete,
@@ -332,6 +334,9 @@ mod tests {
             IconName::Check,
             IconName::CircleCheck,
             IconName::ClipboardList,
+            IconName::CircleX,
+            IconName::Info,
+            IconName::TriangleAlert,
             IconName::ClipboardPaste,
             IconName::ClipboardType,
             IconName::CopyCheck,

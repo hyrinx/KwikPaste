@@ -283,9 +283,9 @@ pub const LIGHT: Palette = Palette {
     text: TextPalette {
         primary: hex(0x18181b),
         secondary: hex(0x55555e),
-        muted: hex(0x8b8b95),
+        muted: hex(0x70707a),
         faint: hex(0xb4b4bb),
-        placeholder: hex(0xa1a1aa),
+        placeholder: hex(0x82828d),
         disabled: hex(0xb4b4bb),
         on_accent: hex(0xffffff),
     },
@@ -318,8 +318,8 @@ pub const LIGHT: Palette = Palette {
         subtle: rgba(0x3268ed, 0.085),
         subtle_hover: rgba(0x3268ed, 0.16),
         border: hex(0xb3c6f9),
-        text: hex(0x3268ed),
-        text_hover: hex(0x4c7ef0),
+        text: hex(0x2457cf),
+        text_hover: hex(0x3268ed),
         text_active: hex(0x2552c9),
     },
     success: StatusPalette {
@@ -360,8 +360,8 @@ pub const LIGHT: Palette = Palette {
         overlay_ring: rgba(0x000000, 0.1),
         overlay: [
             shadow(1., 2., 0., rgba(0, 0.06)),
-            shadow(4., 12., 0., rgba(0, 0.08)),
-            shadow(12., 32., -4., rgba(0, 0.1)),
+            shadow(4., 12., -2., rgba(0, 0.065)),
+            shadow(10., 24., -4., rgba(0, 0.085)),
         ],
         card: [
             shadow(1., 2., 0., rgba(0, 0.04)),
@@ -386,9 +386,9 @@ pub const DARK: Palette = Palette {
     text: TextPalette {
         primary: hex(0xededef),
         secondary: hex(0xa0a0ab),
-        muted: hex(0x85858f),
+        muted: hex(0x93939d),
         faint: hex(0x55555e),
-        placeholder: hex(0x70707a),
+        placeholder: hex(0x85858f),
         disabled: hex(0x55555e),
         on_accent: hex(0xffffff),
     },
@@ -421,8 +421,8 @@ pub const DARK: Palette = Palette {
         subtle: rgba(0x5b8cf7, 0.14),
         subtle_hover: rgba(0x5b8cf7, 0.2),
         border: rgba(0x5b8cf7, 0.4),
-        text: hex(0x74a0f9),
-        text_hover: hex(0x8db2fa),
+        text: hex(0x8cb1fb),
+        text_hover: hex(0xa3c1fc),
         text_active: hex(0x5b8cf7),
     },
     success: StatusPalette {
@@ -463,8 +463,8 @@ pub const DARK: Palette = Palette {
         overlay_ring: rgba(0xffffff, 0.12),
         overlay: [
             shadow(1., 2., 0., rgba(0, 0.3)),
-            shadow(4., 12., 0., rgba(0, 0.35)),
-            shadow(12., 32., -4., rgba(0, 0.45)),
+            shadow(4., 12., -2., rgba(0, 0.26)),
+            shadow(10., 24., -4., rgba(0, 0.32)),
         ],
         card: [
             shadow(1., 2., 0., rgba(0, 0.2)),
