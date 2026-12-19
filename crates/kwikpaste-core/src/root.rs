@@ -14,8 +14,8 @@ use tokio::task::JoinHandle;
 
 use crate::clipboard::{
     self, AppIconStore, AppsRegistry, CleanupPreview, CleanupReport, CleanupStatus,
-    ClipboardBackend, ClipboardPayload, ClipboardProvider, ClipboardReader, FileIconStore,
-    ImageStore, WatcherPause, WritebackGuard,
+    ClipboardBackend, ClipboardPayload, ClipboardProvider, ClipboardReader, FaviconService,
+    FileIconStore, ImageStore, WatcherPause, WritebackGuard,
 };
 use crate::db::items::UpsertResult;
 use crate::db::models::{ClipboardApp, ClipboardItem, ClipboardItemQuery, ClipboardKind};
@@ -56,6 +56,7 @@ pub(crate) struct CoreInner {
     pub(crate) images: ImageStore,
     pub(crate) app_icons: AppIconStore,
     pub(crate) file_icons: FileIconStore,
+    pub(crate) favicons: FaviconService,
     pub(crate) window_state: WindowStateStore,
     pub(crate) cleanup: clipboard::cleanup::CleanupScheduler,
     pub(crate) ocr: crate::ocr::Scheduler,
@@ -99,6 +100,7 @@ impl Core {
             let images = ImageStore::new(&paths)?;
             let app_icons = AppIconStore::new(&paths)?;
             let file_icons = FileIconStore::new(&paths)?;
+            let favicons = FaviconService::new(&paths)?;
             let window_state = WindowStateStore::new(&paths)?;
             let extensions = crate::extensions::ExtensionStore::load(paths.extensions_dir());
             let peers = crate::sync::PeerStore::load(&paths.sync_dir());
@@ -118,6 +120,7 @@ impl Core {
                 images,
                 app_icons,
                 file_icons,
+                favicons,
                 window_state,
                 cleanup: Default::default(),
                 ocr: Default::default(),
@@ -369,6 +372,14 @@ impl Core {
 
     pub fn file_icon_store(&self) -> &FileIconStore {
         &self.0.file_icons
+    }
+
+    /// 确保链接地址对应主机的网站图标已缓存，返回 PNG 路径；取不到时为 `None`。
+    pub async fn favicon(&self, url: &str) -> Result<Option<PathBuf>> {
+        let core = self.clone();
+        let url = url.to_owned();
+        self.hop(async move { core.0.favicons.ensure(&url).await })
+            .await
     }
 
     /// 窗口位置与尺寸存档（`state/window-state.gpui.json`），随存储位置切换。

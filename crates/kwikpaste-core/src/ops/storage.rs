@@ -424,6 +424,7 @@ async fn rebase_storage_states(core: &CoreInner) -> Result<Settings> {
     core.images.rebase(&core.paths)?;
     core.app_icons.rebase(&core.paths)?;
     core.file_icons.rebase(&core.paths)?;
+    core.favicons.rebase(&core.paths)?;
     core.apps.load_from_db(core).await?;
 
     Ok(settings)

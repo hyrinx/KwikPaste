@@ -48,6 +48,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }
 unicode-segmentation.workspace = true
+url.workspace = true
 uuid.workspace = true
 walkdir.workspace = true
 # 远程同步的图片有损压缩（libwebp）；image 自带的 WebP 编码器只有无损。不要 image 集成。

@@ -7,6 +7,7 @@ pub(crate) mod apps_registry;
 mod backend;
 pub(crate) mod cleanup;
 mod detect;
+mod favicon;
 mod file_icon_store;
 mod fragment;
 mod guard;
@@ -32,6 +33,7 @@ pub use backend::{
 };
 pub use cleanup::{CleanupPreview, CleanupReport, CleanupStatus, RulePreview, StorageCheck};
 pub use detect::{detect_text_sub_kind, sanitize_css_color};
+pub use favicon::{email_icon_url, favicon_key, FaviconService};
 pub use file_icon_store::FileIconStore;
 pub(crate) use fragment::select_words;
 pub use fragment::{

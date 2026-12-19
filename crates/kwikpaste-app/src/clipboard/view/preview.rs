@@ -898,6 +898,8 @@ impl PreviewPanel {
                 Some(target) => body
                     .cursor_pointer()
                     .text_color(theme::semantic(cx).text.link)
+                    .underline()
+                    .text_decoration_color(theme::semantic(cx).text.link)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(PreviewEvent::Open(target)))),
                 None if editable => body.on_click(cx.listener(edit_on_double_click)),
                 None => body,

@@ -40,7 +40,7 @@ use gpui::{
 };
 use kwikpaste_core::{
     CoreEvent,
-    clipboard::SnippetKind,
+    clipboard::{SnippetKind, email_icon_url, favicon_key},
     ops::{ReorderAnchor, ReorderSection},
     settings::{
         AutoPaste, MiddleClickAction, PanelAction, Settings, SmoothScroll, effective_panel_keys,
@@ -66,7 +66,7 @@ use crate::{
             actions::{DeletePolicy, QuickAction, visible_actions},
             controller::{ListController, ListUpdate, Nav, NavOutcome, UpdateAction},
             freshness::{Activation, Freshness},
-            item::{FilesPreview, ItemKind, ListItem},
+            item::{FilesPreview, ItemKind, ListItem, SubKind},
             layout::LayoutSpec,
             list_model::{Applied, FetchRequest, ListModel},
             selection::Selection,
@@ -139,6 +139,14 @@ const POINTER_SLOP: f32 = 2.;
 struct NoteEdit {
     id: Arc<str>,
     input: TextAreaInput,
+}
+
+/// 网站图标的加载状态：按主机名缓存，同一主机的多张链接卡片共用一次抓取。
+#[derive(Clone, Debug)]
+enum Favicon {
+    Pending,
+    Ready(Arc<str>),
+    Failed,
 }
 
 /// 没有缩略图的图片记录：向数据源要缩略图的进度。
@@ -249,6 +257,8 @@ pub struct ClipboardList {
     pub(super) images: Entity<KpImageCache>,
     icons: Entity<KpImageCache>,
     thumbnails: HashMap<Arc<str>, Thumbnail>,
+    /// 链接卡片的网站图标，键为 [`favicon_key`]。
+    favicons: HashMap<Arc<str>, Favicon>,
     rows: Rows,
     visible: bool,
     pub(super) snapshot: Rc<RefCell<Snapshot>>,
@@ -354,6 +364,7 @@ impl ClipboardList {
             images,
             icons,
             thumbnails: HashMap::new(),
+            favicons: HashMap::new(),
             rows: Rows::default(),
             visible: false,
             snapshot: Rc::default(),
@@ -1502,6 +1513,53 @@ impl ClipboardList {
         )
     }
 
+    /// 链接卡片的网站图标 / 邮箱卡片的服务商图标：按主机缓存，没有时后台向数据源要（首次联网抓取），
+    /// 有缓存路径后交给独立的图标缓存按 16 px 加载。
+    fn favicon_visual(
+        &mut self,
+        item: &ListItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Visual> {
+        let url: Arc<str> = match item.sub_kind {
+            Some(SubKind::Url) => item.summary.clone()?,
+            Some(SubKind::Email) => Arc::from(email_icon_url(item.summary.as_deref()?)?),
+            _ => return None,
+        };
+        let key = favicon_key(&url)?;
+        match self.favicons.get(key.as_str()).cloned() {
+            Some(Favicon::Ready(path)) => Some(self.icon(&path, 16., window, cx)),
+            Some(Favicon::Pending) => Some(Visual::Loading),
+            Some(Favicon::Failed) => Some(Visual::Failed),
+            None => {
+                self.favicons
+                    .insert(Arc::from(key.as_str()), Favicon::Pending);
+                let key: Arc<str> = Arc::from(key.as_str());
+                let future = self.source.favicon(url);
+                cx.spawn(async move |this, cx| {
+                    let result = future.await;
+                    this.update(cx, |list, cx| {
+                        let state = match result {
+                            Ok(Some(path)) => {
+                                Favicon::Ready(Arc::from(path.to_string_lossy().as_ref()))
+                            }
+                            Ok(None) => Favicon::Failed,
+                            Err(err) => {
+                                log::warn!("favicon for {key} failed: {err:#}");
+                                Favicon::Failed
+                            }
+                        };
+                        list.favicons.insert(key, state);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+                Some(Visual::Loading)
+            }
+        }
+    }
+
     /// 请求一枚按窗口物理尺寸等比缩放的图标；图标缓存独立于隐藏时清空的缩略图缓存。
     fn icon(
         &mut self,
@@ -1643,17 +1701,19 @@ impl ClipboardList {
             });
             handler
         });
-        // 按住修饰键时链接、邮箱卡片的正文可点（1.x `isLinkActive = isModifierPressed && !selecting`）。
-        let on_link = (self.key_hints && !selecting).then(|| {
-            let entity = cx.entity().downgrade();
-            let target = item.clone();
-            let handler: LinkHandler = Rc::new(move |window, cx| {
-                entity
-                    .update(cx, |list, cx| list.open_link(&target, window, cx))
-                    .ok();
+        // 链接卡片的正文始终可点；邮箱卡片仍只在按住修饰键时可点（1.x `isLinkActive`）。
+        let on_link =
+            (!selecting && (self.key_hints || item.sub_kind == Some(SubKind::Url))).then(|| {
+                let entity = cx.entity().downgrade();
+                let target = item.clone();
+                let handler: LinkHandler = Rc::new(move |window, cx| {
+                    entity
+                        .update(cx, |list, cx| list.open_link(&target, window, cx))
+                        .ok();
+                });
+                handler
             });
-            handler
-        });
+        let favicon = self.favicon_visual(&item, window, cx);
         let after_highlight = index
             .checked_sub(1)
             .and_then(|previous| {
@@ -1670,6 +1730,7 @@ impl ClipboardList {
             hovered,
             image,
             app_icon,
+            favicon,
             file_icons,
             show_original: hovered && self.settings.clipboard.content.show_original_preview,
             hint,
@@ -2001,6 +2062,7 @@ impl Render for ClipboardList {
                 let local_y = ghost_top - root.origin.y;
                 let image = self.visual(&item, window, cx);
                 let (app_icon, file_icons) = self.card_icons(&item, window, cx);
+                let favicon = self.favicon_visual(&item, window, cx);
                 let ghost = card::card(
                     &env,
                     &item,
@@ -2010,6 +2072,7 @@ impl Render for ClipboardList {
                         hovered: false,
                         image,
                         app_icon,
+                        favicon,
                         file_icons,
                         show_original: false,
                         hint: None,

@@ -350,6 +350,12 @@ impl ClipboardSource for CoreSource {
         .boxed()
     }
 
+    fn favicon(&self, url: Arc<str>) -> BoxFuture<'static, anyhow::Result<Option<PathBuf>>> {
+        let core = self.core.clone();
+
+        async move { Ok(core.favicon(&url).await?) }.boxed()
+    }
+
     fn open_target(
         &self,
         id: Arc<str>,

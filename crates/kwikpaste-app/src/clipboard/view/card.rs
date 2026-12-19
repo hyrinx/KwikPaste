@@ -72,6 +72,8 @@ pub struct CardState {
     pub image: Option<Visual>,
     /// 来源应用图标；有路径时由列表里的独立图标缓存提供。
     pub app_icon: Option<Visual>,
+    /// 链接卡片的网站图标；加载中 / 失败 / 没有时为 `None`，画通用地球图标。
+    pub favicon: Option<Visual>,
     /// 文件行图标，顺序与 `ListItem::file_rows()` 相同。
     pub file_icons: Vec<Option<Visual>>,
     /// 指针在卡片上：有备注且开了“悬停显示原文”时显示原文。
@@ -91,7 +93,7 @@ pub struct CardState {
     /// 点卡片下方的快捷信息；多选时为空，快捷信息不响应点击。
     pub on_snippet: Option<SnippetHandler>,
     /// 按住修饰键时链接、邮箱卡片的正文是可点的链接（1.x `isLinkActive`）：点了打开。
-    /// 有它时快捷信息里的链接、邮箱也一样。
+    /// 链接卡片（`sub_kind = url`）的正文在非多选时始终可点；有它时快捷信息里的链接、邮箱也一样。
     pub on_link: Option<LinkHandler>,
     /// 当前条目在无障碍列表中的 1-based 位置。
     pub position: usize,
@@ -147,6 +149,7 @@ pub fn card(
         index,
         state.image,
         &state.file_icons,
+        state.favicon,
         state.show_original,
         state.on_link,
     );
@@ -655,6 +658,7 @@ fn content(
     index: usize,
     image: Option<Visual>,
     file_icons: &[Option<Visual>],
+    favicon: Option<Visual>,
     show_original: bool,
     on_link: Option<LinkHandler>,
 ) -> AnyElement {
@@ -667,7 +671,7 @@ fn content(
 
     match item.kind {
         ItemKind::Text | ItemKind::Html | ItemKind::Rtf => {
-            let body = text_body(env, item, on_link);
+            let body = text_body(env, item, index, favicon, on_link);
             match translation_block(env, item) {
                 Some(block) => div()
                     .flex()
@@ -708,7 +712,13 @@ fn shared(text: &Arc<str>) -> SharedString {
     SharedString::from(text)
 }
 
-fn text_body(env: &CardEnv<'_>, item: &ListItem, on_link: Option<LinkHandler>) -> AnyElement {
+fn text_body(
+    env: &CardEnv<'_>,
+    item: &ListItem,
+    index: usize,
+    favicon: Option<Visual>,
+    on_link: Option<LinkHandler>,
+) -> AnyElement {
     let tokens = env.tokens;
     if item.sub_kind == Some(SubKind::Color)
         && let Some(value) = &item.color_preview
@@ -733,8 +743,28 @@ fn text_body(env: &CardEnv<'_>, item: &ListItem, on_link: Option<LinkHandler>) -
     }
 
     let summary = item.summary.as_ref().map(shared).unwrap_or_default();
+    let is_email = item.sub_kind == Some(SubKind::Email);
     let link = on_link.filter(|_| item.link_sub_kind().is_some());
     let Some(on_link) = link else {
+        if is_email {
+            // 邮箱卡片没按修饰键时不可点，但服务商图标照常显示，方便一眼区分 QQ / 网易等邮箱。
+            return div()
+                .flex()
+                .items_start()
+                .gap(space(1.))
+                .self_start()
+                .max_w_full()
+                .child(favicon_badge(env, favicon, IconName::Mail))
+                .child(
+                    div()
+                        .min_w_0()
+                        .kp_text(TextSize::Sm)
+                        .line_clamp(env.layout.text_max_lines)
+                        .text_ellipsis()
+                        .child(summary),
+                )
+                .into_any_element();
+        }
         return div()
             .w_full()
             .kp_text(TextSize::Sm)
@@ -744,24 +774,59 @@ fn text_body(env: &CardEnv<'_>, item: &ListItem, on_link: Option<LinkHandler>) -
             .into_any_element();
     };
 
-    // 按住修饰键：主色、下划线，点了打开；按下不冒泡给卡片（不选中、不触发单击粘贴）。宽度只到
-    // 文字为止，旁边的空白仍是卡片：Ctrl/Cmd 点那里是多选。
-    div()
-        .id("card-link")
-        .self_start()
-        .max_w_full()
+    // 链接卡片的正文是主题色下划线文字，前面带网站图标；邮箱卡片沿用按住修饰键才变为链接的表现，
+    // 前面带服务商图标。点了打开链接（按下与点击都不冒泡给卡片，不触发单击粘贴 / 选中）。宽度只到
+    // 内容为止，旁边的空白仍是卡片：修饰键点那里是多选。
+    let text = div()
+        .min_w_0()
         .kp_text(TextSize::Sm)
         .line_clamp(env.layout.text_max_lines)
         .text_ellipsis()
-        .text_color(tokens.accent.text)
+        .text_color(tokens.text.link)
         .underline()
+        .text_decoration_color(tokens.text.link)
+        .child(summary);
+    let mut row = div()
+        .id(ElementId::NamedInteger("card-link".into(), index as u64))
+        .flex()
+        .items_start()
+        .gap(space(1.))
+        .self_start()
+        .max_w_full()
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
             on_link(window, cx);
-        })
-        .child(summary)
+        });
+    if is_email {
+        row = row.child(favicon_badge(env, favicon, IconName::Mail));
+    } else if item.sub_kind == Some(SubKind::Url) {
+        row = row.child(favicon_badge(env, favicon, IconName::Globe));
+    }
+    row.child(text).into_any_element()
+}
+
+/// 链接 / 邮箱前的图标：加载中 / 失败时画主题色图标（链接是地球、邮箱是信封），尺寸与文字行高一致。
+fn favicon_badge(env: &CardEnv<'_>, state: Option<Visual>, fallback: IconName) -> AnyElement {
+    let icon = match state {
+        Some(Visual::Ready(image)) => img(ImageSource::Render(image))
+            .size(space(4.))
+            .rounded(radius::XS)
+            .into_any_element(),
+        _ => Icon::new(fallback)
+            .size(space(4.))
+            .color(env.tokens.text.link)
+            .into_any_element(),
+    };
+    div()
+        .flex()
+        .flex_none()
+        .h(space(5.))
+        .w(space(4.))
+        .items_center()
+        .justify_center()
+        .child(icon)
         .into_any_element()
 }
 

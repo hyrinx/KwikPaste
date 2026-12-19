@@ -97,6 +97,12 @@ pub trait ClipboardSource: Send + Sync + 'static {
     /// 列表载荷只带已生成的缩略图，没有时卡片先画骨架再调这里。
     fn thumbnail(&self, file_name: Arc<str>) -> BoxFuture<'static, anyhow::Result<PathBuf>>;
 
+    /// 链接地址对应主机的网站图标：有缓存直接返回 PNG 路径，没有时联网抓取并落盘；
+    /// 取不到（非 http/https、站点没有图标、离线）返回 `None`。夹具没有网站图标。
+    fn favicon(&self, _url: Arc<str>) -> BoxFuture<'static, anyhow::Result<Option<PathBuf>>> {
+        Box::pin(async { Ok(None) })
+    }
+
     /// 当前设置（快捷动作、删除保护、点击行为、搜索框和打开窗口时的偏好）。之后的变化走 core 事件。
     fn settings(&self) -> Settings;
 
