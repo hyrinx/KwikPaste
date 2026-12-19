@@ -465,9 +465,9 @@ impl Driver {
         self.key(cx, "left");
         self.filtered(
             cx,
-            "left wraps to links",
+            "left wraps to documents",
             ListFilter {
-                category: Some(Category::Link),
+                category: Some(Category::Document),
                 ..ListFilter::default()
             },
         )

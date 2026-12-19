@@ -288,13 +288,15 @@ pub fn build_item_with_settings(
                     .collect::<Vec<_>>()
                     .join("\n");
 
-                // 只复制了一个图片 / 视频文件时，语义上就是「图片」「视频」；多文件或其它类型保持 None。
+                // 只复制了一个图片 / 视频 / 文档文件时，语义上就是「图片」「视频」「文档」；多文件或其它类型保持 None。
                 let sub_kind = if files.len() == 1 {
                     let only = files.first().map(String::as_str).unwrap_or("");
                     if crate::presenter::is_image_path(only) {
                         Some(ClipboardSubKind::Image)
                     } else if crate::presenter::is_video_path(only) {
                         Some(ClipboardSubKind::Video)
+                    } else if crate::presenter::is_document_path(only) {
+                        Some(ClipboardSubKind::Document)
                     } else {
                         None
                     }
@@ -879,7 +881,7 @@ mod tests {
                 vec!["C:////pics////a.PNG".to_owned()],
                 Some(ClipboardSubKind::Image),
             ),
-            (vec!["C:////docs////a.txt".to_owned()], None),
+            (vec!["C:////docs////a.zip".to_owned()], None),
             (
                 vec!["C:////videos////a.MP4".to_owned()],
                 Some(ClipboardSubKind::Video),
@@ -887,6 +889,14 @@ mod tests {
             (
                 vec!["C:////videos////a.mkv".to_owned()],
                 Some(ClipboardSubKind::Video),
+            ),
+            (
+                vec!["C:////docs////report.PDF".to_owned()],
+                Some(ClipboardSubKind::Document),
+            ),
+            (
+                vec!["C:////docs////notes.md".to_owned()],
+                Some(ClipboardSubKind::Document),
             ),
             (
                 vec![
@@ -899,6 +909,13 @@ mod tests {
                 vec![
                     "C:////videos////a.mp4".to_owned(),
                     "C:////videos////b.mp4".to_owned(),
+                ],
+                None,
+            ),
+            (
+                vec![
+                    "C:////docs////a.docx".to_owned(),
+                    "C:////docs////b.docx".to_owned(),
                 ],
                 None,
             ),

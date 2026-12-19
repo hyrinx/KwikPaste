@@ -5,7 +5,9 @@
         "exists": true,
         "iconPath": "<root>/resources/file-icons/31938a42fb67ce8cb5f290e861c2e84d4405f3310b9d7d68ad6eff66323c4bd1.png",
         "isDir": false,
+        "isDocument": false,
         "isImage": true,
+        "isVideo": false,
         "name": "cat.png",
         "path": "<root>/photos/cat.png",
         "size": 132
@@ -29,7 +31,9 @@
       {
         "exists": false,
         "isDir": true,
+        "isDocument": false,
         "isImage": false,
+        "isVideo": false,
         "name": "docs",
         "path": "C:/Missing/docs",
         "size": null
@@ -37,7 +41,9 @@
       {
         "exists": false,
         "isDir": false,
+        "isDocument": true,
         "isImage": false,
+        "isVideo": false,
         "name": "readme.txt",
         "path": "C:/Missing/readme.txt",
         "size": null
@@ -46,7 +52,9 @@
         "exists": false,
         "iconPath": "<root>/resources/file-icons/31938a42fb67ce8cb5f290e861c2e84d4405f3310b9d7d68ad6eff66323c4bd1.png",
         "isDir": false,
+        "isDocument": false,
         "isImage": true,
+        "isVideo": false,
         "name": "photo.PNG",
         "path": "C:/Missing/photo.PNG",
         "size": null

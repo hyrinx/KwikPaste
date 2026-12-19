@@ -27,7 +27,7 @@ impl Range {
 }
 
 /// 分组栏的分类：文本、图片、文件按记录类型分；链接是网址文本，与搜索筛选的「链接」同一判定；
-/// 视频是单个视频文件（按扩展名在入库时判定，与「图片」同一套）。
+/// 视频、文档是单个视频 / 文档文件（按扩展名在入库时判定，与「图片」同一套）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
     Text,
@@ -35,6 +35,7 @@ pub enum Category {
     Files,
     Link,
     Video,
+    Document,
 }
 
 impl Category {
@@ -43,16 +44,16 @@ impl Category {
         match self {
             Self::Text | Self::Link => ItemKind::Text,
             Self::Image => ItemKind::Image,
-            Self::Files | Self::Video => ItemKind::Files,
+            Self::Files | Self::Video | Self::Document => ItemKind::Files,
         }
     }
 
-    /// 这个分类是否只匹配「单个图片 / 视频文件」的语义子类型（`sub_kind = image` / `video`）。
+    /// 这个分类是否只匹配「单个图片 / 视频 / 文档文件」的语义子类型（`sub_kind = image` / `video` / `document`）。
     pub fn file_sub_kind(self) -> bool {
-        matches!(self, Self::Image | Self::Video)
+        matches!(self, Self::Image | Self::Video | Self::Document)
     }
 
-    /// 夹具数据源用的归类，与 core 的查询一致（单个图片 / 视频文件按扩展名归图片 / 视频）。
+    /// 夹具数据源用的归类，与 core 的查询一致（单个图片 / 视频 / 文档文件按扩展名归类）。
     fn contains(self, item: &ListItem) -> bool {
         match self {
             Self::Link => item
@@ -60,6 +61,7 @@ impl Category {
                 .is_some_and(|sub| TextKind::Link.sub_kinds().contains(&sub)),
             Self::Image => is_image_item(item),
             Self::Video => is_video_item(item),
+            Self::Document => is_document_item(item),
             Self::Files => item.kind == ItemKind::Files,
             Self::Text => item.kind == ItemKind::Text,
         }
@@ -101,6 +103,31 @@ pub fn is_video_item(item: &ListItem) -> bool {
             .is_some_and(|row| !row.is_dir && row.is_video)
 }
 
+/// 按扩展名（大小写不敏感）判断常见文档格式；core 入库时用同一份扩展名表写 `sub_kind = document`。
+pub fn path_is_document(path: &str) -> bool {
+    let Some(ext) = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+    else {
+        return false;
+    };
+    const EXTENSIONS: [&str; 35] = [
+        "pdf", "doc", "docx", "docm", "dot", "dotx", "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx",
+        "ppt", "pptx", "pptm", "pot", "potx", "pps", "ppsx", "odt", "ods", "odp", "rtf", "txt",
+        "md", "markdown", "csv", "tsv", "wps", "et", "dps", "pages", "numbers", "key", "epub",
+    ];
+    EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+}
+
+/// 记录按「文档」归类：单个文档文件（`file_entries` 里的首行带 `is_document`）。
+pub fn is_document_item(item: &ListItem) -> bool {
+    item.kind == ItemKind::Files
+        && item
+            .file_rows()
+            .first()
+            .is_some_and(|row| !row.is_dir && row.is_document)
+}
+
 /// 分组栏按钮对应的分类；收藏不是分类。
 pub fn entry_category(entry: GroupBarEntry) -> Option<Category> {
     match entry {
@@ -110,6 +137,7 @@ pub fn entry_category(entry: GroupBarEntry) -> Option<Category> {
         GroupBarEntry::Files => Some(Category::Files),
         GroupBarEntry::Link => Some(Category::Link),
         GroupBarEntry::Video => Some(Category::Video),
+        GroupBarEntry::Document => Some(Category::Document),
     }
 }
 
@@ -289,8 +317,11 @@ impl ListFilter {
         match (self.category, kind) {
             (None, _) => true,
             (Some(_), None) => false,
-            // 单个图片 / 视频文件的记录属于「图片」「视频」分组，文本是不是链接也不知道：这里只知道类型，宁可多刷新一次。
-            (Some(Category::Image | Category::Video), Some(ItemKind::Files)) => true,
+            // 单个图片 / 视频 / 文档文件的记录属于对应分组，文本是不是链接也不知道：这里只知道类型，宁可多刷新一次。
+            (
+                Some(Category::Image | Category::Video | Category::Document),
+                Some(ItemKind::Files),
+            ) => true,
             (Some(category), Some(kind)) => category.kind() == kind,
         }
     }
@@ -394,7 +425,10 @@ mod tests {
         let all = bar_categories(&GroupBarEntry::ALL);
         let none = ListFilter::default();
         assert_eq!(none.adjacent_category(true, &all), Some(Category::Text));
-        assert_eq!(none.adjacent_category(false, &all), Some(Category::Link));
+        assert_eq!(
+            none.adjacent_category(false, &all),
+            Some(Category::Document)
+        );
 
         let image = ListFilter {
             category: Some(Category::Image),
@@ -407,8 +441,14 @@ mod tests {
             category: Some(Category::Link),
             ..ListFilter::default()
         };
+        assert_eq!(link.adjacent_category(true, &all), Some(Category::Video));
+
+        let document = ListFilter {
+            category: Some(Category::Document),
+            ..ListFilter::default()
+        };
         assert_eq!(
-            link.adjacent_category(true, &all),
+            document.adjacent_category(true, &all),
             Some(Category::Text),
             "wraps"
         );
@@ -425,9 +465,9 @@ mod tests {
         assert_eq!(none.adjacent_category(true, &[]), None);
     }
 
-    /// 视频在分类顺序末尾：文件往右是链接，链接往右是视频，视频往右回到文本。
+    /// 文档在分类顺序末尾：链接往右是视频，视频往右是文档，文档往右回到文本。
     #[test]
-    fn video_category_is_at_the_end_of_the_cycle() {
+    fn document_category_is_at_the_end_of_the_cycle() {
         let all = bar_categories(&GroupBarEntry::ALL);
         let files = ListFilter {
             category: Some(Category::Files),
@@ -443,8 +483,20 @@ mod tests {
             category: Some(Category::Video),
             ..ListFilter::default()
         };
-        assert_eq!(video.adjacent_category(true, &all), Some(Category::Text));
+        assert_eq!(
+            video.adjacent_category(true, &all),
+            Some(Category::Document)
+        );
         assert_eq!(video.adjacent_category(false, &all), Some(Category::Link));
+        let document = ListFilter {
+            category: Some(Category::Document),
+            ..ListFilter::default()
+        };
+        assert_eq!(document.adjacent_category(true, &all), Some(Category::Text));
+        assert_eq!(
+            document.adjacent_category(false, &all),
+            Some(Category::Video)
+        );
     }
 
     /// 视频文件记录按扩展名归「视频」；单文件图片仍归「图片」。
@@ -456,6 +508,18 @@ mod tests {
         assert!(!path_is_video("/a/b.png"));
         assert!(!path_is_video("/a/b.txt"));
         assert!(!path_is_video("/a/mp4"));
+    }
+
+    /// 文档文件记录按扩展名归「文档」；图片和视频文件不混进来。
+    #[test]
+    fn document_extension_picks_document_files_only() {
+        assert!(path_is_document("C:/a/b.pdf"));
+        assert!(path_is_document("/a/b.DOCX"));
+        assert!(path_is_document("/a/b.md"));
+        assert!(path_is_document("/a/b.xlsx"));
+        assert!(!path_is_document("/a/b.png"));
+        assert!(!path_is_document("/a/b.mp4"));
+        assert!(!path_is_document("/a/document"));
     }
 
     #[test]

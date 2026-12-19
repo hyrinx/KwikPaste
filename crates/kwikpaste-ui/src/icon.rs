@@ -67,6 +67,8 @@ pub enum IconName {
     GroupFavorite,
     /// 1.x `i-lets-icons:folder-file-alt`：分组栏“文件”。
     GroupFiles,
+    /// `lucide:file-text`：分组栏“文档”。
+    GroupDocument,
     /// 1.x `i-lets-icons:img-box`：分组栏“图片”。
     GroupImage,
     GroupVideo,
@@ -214,6 +216,7 @@ impl IconName {
             Self::GripVertical => "lucide-grip-vertical.svg",
             Self::GroupFavorite => "lets-icons-star.svg",
             Self::GroupFiles => "lets-icons-folder-file-alt.svg",
+            Self::GroupDocument => "lucide-file-text.svg",
             Self::GroupImage => "lets-icons-img-box.svg",
             Self::GroupVideo => "lets-icons-video.svg",
             Self::GroupText => "lets-icons-file-dock.svg",
@@ -372,6 +375,7 @@ mod tests {
             IconName::GripVertical,
             IconName::GroupFavorite,
             IconName::GroupFiles,
+            IconName::GroupDocument,
             IconName::GroupImage,
             IconName::GroupVideo,
             IconName::GroupText,

@@ -341,6 +341,7 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
             is_dir: row.is_dir,
             is_image: row.is_image,
             is_video: row.is_video,
+            is_document: row.is_document,
             exists: row.exists,
             size: None,
             icon_path: row.icon_path.as_deref().map(str::to_owned),
@@ -956,7 +957,11 @@ mod tests {
             category: Some(Category::Image),
             ..ListFilter::default()
         });
-        assert!(images.items.iter().all(|item| item.kind == ItemKind::Image));
+        assert!(images.items.iter().all(|item| {
+            item.kind == ItemKind::Image
+                || (item.kind == ItemKind::Files
+                    && crate::clipboard::model::filter::is_image_item(item))
+        }));
         assert!(images.total > 0 && images.total < total);
 
         let first = list(ListFilter::default())

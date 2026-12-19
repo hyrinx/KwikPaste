@@ -26,8 +26,8 @@ impl ClipboardKind {
 }
 
 /// 语义子类型；格式（HTML / RTF）由 [`ClipboardKind`] 表示。
-/// 文本用 url/email/color/path；`Image` / `Video` 标记图片记录以及「只复制了一个图片 / 视频文件」的文件记录，
-/// 也是「图片」「视频」分组与后续文件子分类（文档等）的扩展位。
+/// 文本用 url/email/color/path；`Image` / `Video` / `Document` 标记图片记录以及「只复制了一个图片 / 视频 / 文档文件」的文件记录，
+/// 也是「图片」「视频」「文档」分组与后续文件子分类（音频等）的扩展位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
@@ -38,6 +38,7 @@ pub enum ClipboardSubKind {
     Path,
     Image,
     Video,
+    Document,
 }
 
 impl ClipboardSubKind {
@@ -50,6 +51,7 @@ impl ClipboardSubKind {
             Self::Path => "path",
             Self::Image => "image",
             Self::Video => "video",
+            Self::Document => "document",
         }
     }
 }
@@ -211,6 +213,8 @@ pub enum ClipboardGroupFilter {
     Link,
     /// 视频文件（单文件视频记录，`sub_kind = video`）。
     Video,
+    /// 文档文件（单文件文档记录，`sub_kind = document`）。
+    Document,
     Favorite,
 }
 

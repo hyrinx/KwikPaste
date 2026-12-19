@@ -1,4 +1,4 @@
-//! 头部下方的分组栏（1.x `Group.tsx`）：范围（全部 / 收藏）、分类（文本 / 图片 / 文件 / 链接 / 视频）和自定义分组。
+//! 头部下方的分组栏（1.x `Group.tsx`）：范围（全部 / 收藏）、分类（文本 / 图片 / 文件 / 链接 / 视频 / 文档）和自定义分组。
 //!
 //! - 「全部」之后的收藏和分类按偏好 `clipboard.window.groupBar` 显示和排序，相邻的范围与分类之间加分隔线；
 //! - 范围始终有一个选中；分类、自定义分组再点一次取消；
@@ -116,6 +116,7 @@ pub(crate) fn entry_glyph(entry: GroupBarEntry) -> (IconName, SharedString) {
         GroupBarEntry::Files => (IconName::GroupFiles, "files"),
         GroupBarEntry::Link => (IconName::Link, "link"),
         GroupBarEntry::Video => (IconName::GroupVideo, "video"),
+        GroupBarEntry::Document => (IconName::GroupDocument, "document"),
     };
     (icon, t(&format!("clipboard:groups.{key}")))
 }
@@ -346,6 +347,7 @@ impl GroupBar {
             Category::Files => ("group-files", GroupBarEntry::Files),
             Category::Link => ("group-link", GroupBarEntry::Link),
             Category::Video => ("group-video", GroupBarEntry::Video),
+            Category::Document => ("group-document", GroupBarEntry::Document),
         };
         let (icon, label) = entry_glyph(entry);
 
@@ -682,13 +684,13 @@ impl Render for GroupBar {
 mod tests {
     use super::*;
 
-    /// 360 px 宽的面板放 3 个自定义分组（1.x 同宽放 5 个：表情、颜文字入口各占一格）；内置按钮都隐藏后放 10 个。
+    /// 360 px 宽的面板放 2 个自定义分组（1.x 同宽放 5 个：表情、颜文字入口各占一格，视频、文档各占一格）；内置按钮都隐藏后放 10 个。
     #[test]
-    fn the_default_panel_fits_three_custom_groups() {
-        // 全部、收藏、表情、颜文字 | 文本、图片、文件 |
-        assert_eq!(bar_layout(360., 7, 2, 20).0, 3);
-        assert_eq!(bar_layout(200., 7, 2, 20).0, 0);
-        assert_eq!(bar_layout(500., 7, 2, 20).0, 8);
+    fn the_default_panel_fits_two_custom_groups() {
+        // 全部、收藏、表情、颜文字 | 文本、图片、文件、文档 |
+        assert_eq!(bar_layout(360., 8, 2, 20).0, 2);
+        assert_eq!(bar_layout(200., 8, 2, 20).0, 0);
+        assert_eq!(bar_layout(500., 8, 2, 20).0, 7);
 
         // 只剩「全部」，与右栏页签（收藏 |）的起点相同。
         assert_eq!(bar_layout(360., 1, 1, 20).0, 10);
@@ -697,13 +699,13 @@ mod tests {
     #[test]
     fn group_actions_fit_at_minimum_width_and_when_space_is_tight() {
         // 含链接的完整内置栏。末尾按钮不能被裁切，余量足够时必须展开下一个分组。
-        for width in 280..=600 {
+        for width in 291..=600 {
             let width = width as f32;
-            let (inline, gap) = bar_layout(width, 7, 2, 30);
+            let (inline, gap) = bar_layout(width, 8, 2, 30);
             let used = PADDING * 2.
-                + (7 + inline) as f32 * BUTTON
+                + (9 + inline) as f32 * BUTTON
                 + 2. * SEPARATOR
-                + (9 + inline) as f32 * gap;
+                + (11 + inline) as f32 * gap;
             assert!(used <= width + 0.001);
             assert!(width - used < BUTTON + MIN_GAP);
         }

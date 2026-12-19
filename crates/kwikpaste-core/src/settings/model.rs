@@ -987,6 +987,10 @@ pub struct Window {
     /// 见 [`Window::add_video_to_released_group_bar`]。
     #[serde(default)]
     pub group_bar_knows_video: bool,
+    /// `group_bar` 由认识「文档」的版本保存过。旧版本写的文件没有这个字段，读入时补一次文档，
+    /// 见 [`Window::add_document_to_released_group_bar`]。
+    #[serde(default)]
+    pub group_bar_knows_document: bool,
     /// 隐藏窗口轻量化：剪贴板窗口隐藏后进入 dormant，非剪贴板窗口空闲后释放 WebView。
     pub lightweight_mode: bool,
     /// 非剪贴板窗口隐藏后释放 WebView 的空闲秒数。
@@ -1006,6 +1010,7 @@ impl Default for Window {
             group_bar: GroupBarEntry::ALL.to_vec(),
             group_bar_knows_link: true,
             group_bar_knows_video: true,
+            group_bar_knows_document: true,
             lightweight_mode: true,
             idle_destroy_seconds: 60,
         }
@@ -1040,6 +1045,20 @@ impl Window {
         }
         self.group_bar_knows_video = true;
     }
+
+    /// 认识「文档」之前的版本保存的分组栏没有文档：列表仍是当时的默认时补到末尾，改过的留给用户在
+    /// 外观页勾选。只补这一次，之后用户隐藏文档不会再补回来。
+    pub(crate) fn add_document_to_released_group_bar(&mut self) {
+        if self.group_bar_knows_document {
+            return;
+        }
+
+        use GroupBarEntry::{Document, Favorite, Files, Image, Link, Text, Video};
+        if self.group_bar == [Favorite, Text, Image, Files, Link, Video] {
+            self.group_bar.push(Document);
+        }
+        self.group_bar_knows_document = true;
+    }
 }
 
 /// 鼠标滚轮的平滑滚动：关闭时每格直接跳到位，其余档位越慢过渡越长。
@@ -1073,6 +1092,7 @@ pub enum WindowOpenCategorySelection {
     Files,
     Link,
     Video,
+    Document,
 }
 
 /// 分组栏上可以隐藏和排序的内置按钮；「全部」始终显示，不在其中。
@@ -1087,17 +1107,20 @@ pub enum GroupBarEntry {
     Link,
     /// 视频文件（单文件视频记录，按扩展名判定）。
     Video,
+    /// 文档文件（单文件文档记录，按扩展名判定）。
+    Document,
 }
 
 impl GroupBarEntry {
     /// 默认顺序。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Favorite,
         Self::Text,
         Self::Image,
         Self::Files,
         Self::Link,
         Self::Video,
+        Self::Document,
     ];
 }
 

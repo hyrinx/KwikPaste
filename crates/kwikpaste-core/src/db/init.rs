@@ -23,7 +23,7 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 /// 已发布（含 2.0 新增）迁移的 sha384：LF 是 macOS 检出的字节，CRLF 是 Windows 检出的字节。
 /// 用户库的 `_sqlx_migrations` 里存的就是这两种之一，对不上的话存量用户启动即失败；
 /// 跨平台覆盖导入备份时按这张表换算（[`adopt_published_checksums`]）。新增迁移要在这里补上两种值。
-pub(crate) const PUBLISHED: [(i64, &str, &str); 14] = [
+pub(crate) const PUBLISHED: [(i64, &str, &str); 16] = [
     (
         1,
         "bfa656aa68eed66f8dab5bacb9efa4bafeb11713fd417239e05f7b4c5757330fae5eafeeb138771c6d18785670c44b05",
@@ -66,6 +66,8 @@ pub(crate) const PUBLISHED: [(i64, &str, &str); 14] = [
     (12, "7a0c92b56c80f948e4b4378c7150d33ca58a2331370e1c9b3004d5112956f36912b194b2d86e7a06b9936107e3218855", "200bba841c2b5794fc24c41704be347529af64fc42a64f06946f1da63b4b594ea624084899c8cd42f0425454ab48a5e2"),
     (13, "512c96ec8afb8dc361fc3238c0437e345e0bc837e501e08eb68e89bd380118799ec602c7e80d593575e3cc51c3f655c0", "e0e6efcfc02d41c818836f4da24d3a29bc5dff80c0ea22135f84e3ae660ea3f42012c1278b7f62f725586da9b8f87941"),
     (14, "3ee71789075bbd36d4e84ffcfa3f758a012bfc12505275d67a335216feff5d4a4b592a53d0f730eeb05f25c0f749a62b", "42db7fa8d38eb27d122e55a806f3825bab0c189bc51a07375af7e3419753e0632e4c189958466cc5c0a280cabb50bb17"),
+    (15, "ce22747591325e099e9a0c4c75b034364888df715924787cb44e76563cf7a8edd1614e06d287b2b4785045258b3383a3", "92fa35da4b948f9a15742602e6820007d7edf34156626610a14d0de458622a90575d14a60d3b7b1c5240a6b7e873510a"),
+    (16, "7d7c4a74f8f158dc22579465ac135d177a6da3b923e10e4119e2f9345fbbf0a84b2653b9c99f643c9918d3035f85eafe", "62b519fd120608eead12b8b165c7d941d11044e6e28753c4d84ffe3e8245e2be9c862acdfd35e344146d9bca30181a8a"),
 ];
 
 /// 把另一个平台写下的已发布迁移校验和改成本平台的值，返回改了几条。

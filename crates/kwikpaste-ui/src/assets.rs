@@ -54,6 +54,7 @@ const EMBEDDED: &[(&str, &[u8])] = embedded![
     "lucide-download.svg",
     "lucide-eye-off.svg",
     "lucide-file-symlink.svg",
+    "lucide-file-text.svg",
     "lucide-filter-x.svg",
     "lucide-flag.svg",
     "lucide-folder-open.svg",

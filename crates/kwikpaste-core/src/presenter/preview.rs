@@ -74,6 +74,8 @@ pub struct ClipboardPreviewFileEntry {
     pub is_image: bool,
     /// 视频文件（按扩展名判定，与入库的 `sub_kind = video` 同一份扩展名表）。
     pub is_video: bool,
+    /// 文档文件（按扩展名判定，与入库的 `sub_kind = document` 同一份扩展名表）。
+    pub is_document: bool,
     pub exists: bool,
     pub size: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -372,6 +374,7 @@ async fn build_preview_file_entries(
         let is_dir = resolve_preview_file_is_dir(path_obj, item.file_types.as_deref(), index);
         let is_image = !is_dir && is_image_path(path);
         let is_video = !is_dir && crate::presenter::is_video_path(path);
+        let is_document = !is_dir && crate::presenter::is_document_path(path);
         let size = resolve_preview_file_size(path_obj, is_dir);
         let name = path_obj
             .file_name()
@@ -385,6 +388,7 @@ async fn build_preview_file_entries(
             is_dir,
             is_image,
             is_video,
+            is_document,
             exists,
             size,
             icon_path,

@@ -849,6 +849,13 @@ pub const VIDEO_FILE_EXTENSIONS: [&str; 26] = [
     "ts", "mts", "m2ts", "3gp", "3g2", "rm", "rmvb", "vob", "asf", "ogv", "dv", "divx", "mod",
 ];
 
+/// 文档文件的扩展名（小写，大小写不敏感比对）：「文档」分组与单文件文档的 `sub_kind = document`。
+pub const DOCUMENT_FILE_EXTENSIONS: [&str; 35] = [
+    "pdf", "doc", "docx", "docm", "dot", "dotx", "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx",
+    "ppt", "pptx", "pptm", "pot", "potx", "pps", "ppsx", "odt", "ods", "odp", "rtf", "txt", "md",
+    "markdown", "csv", "tsv", "wps", "et", "dps", "pages", "numbers", "key", "epub",
+];
+
 /// 把当前查询的过滤条件追加到 `qb`（不含 ORDER BY / LIMIT / OFFSET），供列表查询与计数共用。
 fn push_filter_clauses(
     qb: &mut QueryBuilder<Sqlite>,
@@ -903,6 +910,12 @@ fn push_filter_clauses(
             // 视频文件与单文件图片同一套：入库时写 sub_kind='video'，按语义值走 sub_kind 索引。
             qb.push(" AND clipboard_items.sub_kind = ")
                 .push_bind(ClipboardSubKind::Video);
+            None
+        }
+        Some(ClipboardGroupFilter::Document) => {
+            // 文档文件与单文件图片同一套：入库时写 sub_kind='document'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Document);
             None
         }
         Some(ClipboardGroupFilter::Link) => {
@@ -1320,6 +1333,32 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(files.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn document_group_includes_only_document_files() {
+        let pool = memory_pool().await;
+        for (id, sub_kind) in [
+            ("report", Some(ClipboardSubKind::Document)),
+            ("clip", Some(ClipboardSubKind::Video)),
+            ("other", None),
+        ] {
+            let mut item = sample_item(id);
+            item.kind = ClipboardKind::Files;
+            item.sub_kind = sub_kind;
+            insert_item(&pool, &item).await.unwrap();
+        }
+
+        let documents = query_items(
+            &pool,
+            &ClipboardItemQuery {
+                group: Some(ClipboardGroupFilter::Document),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(ids(&documents), ["report"]);
     }
 
     #[tokio::test]

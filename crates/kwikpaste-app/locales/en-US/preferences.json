@@ -546,6 +546,7 @@
       "bytesNote": "Measured by the content itself, without the search index or thumbnails.",
       "names": {
         "color": "Colors",
+        "document": "Documents",
         "email": "Emails",
         "files": "Files",
         "html": "HTML",
@@ -1718,6 +1719,7 @@
         "selectCategoryOnOpen": {
           "options": {
             "all": "All",
+            "document": "Documents",
             "files": "Files",
             "image": "Image",
             "link": "Links",

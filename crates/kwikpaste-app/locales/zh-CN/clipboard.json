@@ -15,6 +15,7 @@
   },
   "empty": {
     "categories": {
+      "document": "文档",
       "files": "文件",
       "image": "图片",
       "link": "链接",
@@ -75,6 +76,7 @@
     "customIcon": "自定义 SVG",
     "delete": "删除分组",
     "deleteConfirmDescription": "删除「{{group}}」后，该分组会从分组栏移除；已有剪贴板记录会保留，并回到未分组状态。",
+    "document": "文档",
     "edit": "编辑分组",
     "favorite": "收藏",
     "files": "文件",
@@ -215,6 +217,7 @@
   },
   "types": {
     "color": "颜色",
+    "document": "文档",
     "email": "邮箱",
     "files": "文件",
     "html": "HTML",

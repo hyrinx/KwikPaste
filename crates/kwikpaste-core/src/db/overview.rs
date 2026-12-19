@@ -19,7 +19,7 @@ const TOP_SOURCE_APPS: usize = 6;
 /// 采集趋势覆盖的天数（含今天）。
 pub const DAILY_TREND_DAYS: u32 = 30;
 
-/// 数据概览里的内容类别：文本按识别出的子类型拆开，图片、视频、文件各成一类。
+/// 数据概览里的内容类别：文本按识别出的子类型拆开，图片、视频、文档、文件各成一类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ContentCategory {
@@ -32,11 +32,12 @@ pub enum ContentCategory {
     Path,
     Image,
     Video,
+    Document,
     Files,
 }
 
 impl ContentCategory {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Text,
         Self::Html,
         Self::Rtf,
@@ -46,6 +47,7 @@ impl ContentCategory {
         Self::Path,
         Self::Image,
         Self::Video,
+        Self::Document,
         Self::Files,
     ];
 
@@ -55,8 +57,9 @@ impl ContentCategory {
             Some(ClipboardSubKind::Email) => Self::Email,
             Some(ClipboardSubKind::Color) => Self::Color,
             Some(ClipboardSubKind::Path) => Self::Path,
-            // 视频文件记录归 Video；其余按 kind 划分：图片记录归 Image、单文件图片归 Files，与 sql_condition 一致。
+            // 视频 / 文档文件记录分别归 Video / Document；其余按 kind 划分：图片记录归 Image、单文件图片归 Files，与 sql_condition 一致。
             Some(ClipboardSubKind::Video) => Self::Video,
+            Some(ClipboardSubKind::Document) => Self::Document,
             None | Some(ClipboardSubKind::Image) => match kind {
                 ClipboardKind::Text => Self::Text,
                 ClipboardKind::Html => Self::Html,
@@ -80,7 +83,8 @@ impl ContentCategory {
             Self::Path => "sub_kind = 'path'",
             Self::Image => "kind = 'image'",
             Self::Video => "kind = 'files' AND sub_kind = 'video'",
-            Self::Files => "kind = 'files' AND (sub_kind IS NULL OR sub_kind NOT IN ('image', 'video'))",
+            Self::Document => "kind = 'files' AND sub_kind = 'document'",
+            Self::Files => "kind = 'files' AND (sub_kind IS NULL OR sub_kind NOT IN ('image', 'video', 'document'))",
         }
     }
 }
@@ -621,6 +625,35 @@ mod tests {
         assert_eq!((image.count, image.bytes, image.removable), (1, 2048, 0));
         // 文件记录没有 size，按路径串 "f.png" 的字节数计。
         assert_eq!(category(&overview, ContentCategory::Files).bytes, 5);
+    }
+
+    #[tokio::test]
+    async fn overview_splits_document_files_from_other_files() {
+        let pool = memory_pool().await;
+        insert(
+            &pool,
+            Row {
+                kind: "files",
+                sub_kind: Some("document"),
+                ..Row::text("report")
+            },
+        )
+        .await;
+        insert(
+            &pool,
+            Row {
+                kind: "files",
+                ..Row::text("archive")
+            },
+        )
+        .await;
+
+        let overview = load_history_overview(&pool, Utc::now(), &Utc)
+            .await
+            .unwrap();
+
+        assert_eq!(category(&overview, ContentCategory::Document).count, 1);
+        assert_eq!(category(&overview, ContentCategory::Files).count, 1);
     }
 
     #[tokio::test]
