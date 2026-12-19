@@ -70,6 +70,8 @@ node scripts/gpui/vendor.mjs gpui-pre --check
 
 根目录的 `cargo fmt` 不要加 `--all`，否则会连带格式化 `third_party`。
 
+改完 Rust 代码固定按 `cargo fmt` → `cargo clippy --locked --workspace --all-targets -- -D warnings` → `cargo test --locked --workspace` 顺序验证，提交前保持 fmt 干净（CI 会跑 `cargo fmt --check`）；批量补格式欠账时单独提交 `style:`，不要混进功能改动。
+
 ## Rust 约定
 
 - 仓储与业务函数用 `async`，返回 `Result<T, …>`；可失败的路径不要 panic。
