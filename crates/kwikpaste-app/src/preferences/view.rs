@@ -136,6 +136,7 @@ pub(super) fn open(cx: &mut App) -> anyhow::Result<()> {
     {
         let _ = handle.update(cx, |_, window, cx| {
             let _ = view.update(cx, |this, cx| {
+                this.refresh_all_apps(cx);
                 if this.tab == TabId::Extensions {
                     this.refresh_extensions(window, cx);
                     this.refresh_image_text(cx);
@@ -331,7 +332,7 @@ struct Preferences {
     lan_ui: lan_sync::LanUi,
     /// 同一窗口内仅保留一次目录拉取，列表和重试按钮共用加载状态。
     extensions_refreshing: bool,
-/// 展开的扩展说明或模型列表。
+    /// 展开的扩展说明或模型列表。
     extensions_expanded: std::collections::HashSet<String>,
     /// 侧栏二级菜单打开的扩展页（扩展 id）；只在扩展分类下有值。
     extension_page: Option<String>,
@@ -353,6 +354,10 @@ struct Preferences {
     groups: Vec<kwikpaste_core::db::models::ClipboardGroup>,
     /// 自动归组规则行显示应用名用；有规则时打开窗口取一次，编辑规则时更新。
     auto_group_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
+    /// 快捷键停用规则页内嵌的应用选择列表；打开窗口时与编辑时共用。
+    all_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
+    pause_apps_search: TextInput,
+    _pause_apps_search_subscription: Subscription,
 }
 
 impl Preferences {
@@ -419,6 +424,13 @@ impl Preferences {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = core_host::core(cx).map_or_else(Settings::default, |core| core.settings());
         let icons = cx.new(|_| KpImageCache::with_capacity(128));
+        let pause_apps_search = TextInput::new(
+            i18n::t("preferences:shortcutsPage.pauseApps.searchPlaceholder"),
+            window,
+            cx,
+        );
+        let pause_apps_search_subscription =
+            pause_apps_search.on_change(cx, |_, _, cx| cx.notify());
         let search = TextInput::new(i18n::t("preferences:search.placeholder"), window, cx);
         let search_subscription = search.on_event_in(window, cx, |this, event, _, cx| {
             use kwikpaste_ui::TextInputEvent;
@@ -826,9 +838,13 @@ impl Preferences {
             icons,
             groups: Vec::new(),
             auto_group_apps: Vec::new(),
+            all_apps: Vec::new(),
+            pause_apps_search,
+            _pause_apps_search_subscription: pause_apps_search_subscription,
         };
         preferences.refresh_startup_groups(window, cx);
         preferences.refresh_auto_group_apps(window, cx);
+        preferences.refresh_all_apps(cx);
         preferences
     }
 
@@ -850,6 +866,23 @@ impl Preferences {
                 this.sync_startup_group_options(window, cx);
                 cx.notify();
             });
+        })
+        .detach();
+    }
+
+    /// 「在这些应用中停用快捷键」的内嵌应用列表：窗口存活期间取一次，供搜索和勾选。
+    fn refresh_all_apps(&self, cx: &mut Context<Self>) {
+        let Some(core) = core_host::core(cx).cloned() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| match core.list_all_apps().await {
+            Ok(apps) => {
+                let _ = this.update(cx, |this, cx| {
+                    this.all_apps = apps;
+                    cx.notify();
+                });
+            }
+            Err(error) => log::warn!("could not load pause apps: {error:#}"),
         })
         .detach();
     }
@@ -1627,9 +1660,6 @@ impl Preferences {
                     "source.excludedApps" => {
                         this.open_source_apps_for("source.excludedApps", window, cx)
                     }
-                    "shortcuts.pauseApps" => {
-                        this.open_source_apps_for("shortcuts.pauseApps", window, cx)
-                    }
                     "capture.mergeLinesApps" => {
                         this.open_source_apps_for("capture.mergeLinesApps", window, cx)
                     }
@@ -2083,8 +2113,12 @@ impl Preferences {
         &self,
         setting_id: &'static str,
         value: Option<serde_json::Value>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
+        if setting_id == "shortcuts.pauseApps" {
+            return self.render_pause_apps(window, cx);
+        }
         let count = value
             .and_then(|value| {
                 value.as_array().map(|items| {
@@ -2477,11 +2511,6 @@ impl Preferences {
             return;
         };
         let (title_key, settings_path, excluded) = match setting_id {
-            "shortcuts.pauseApps" => (
-                "preferences:schema.settings.shortcuts.pauseApps.title",
-                "shortcuts.pauseAppIds",
-                self.settings.shortcuts.pause_app_ids.clone(),
-            ),
             "capture.mergeLinesApps" => (
                 "preferences:schema.settings.capture.mergeLinesApps.title",
                 "clipboard.capture.mergeLinesAppIds",
@@ -2530,6 +2559,9 @@ impl Preferences {
         let opening = self.tab != tab;
         if self.tab == TabId::Data {
             self.changes.data_offset = self.scroll.offset();
+        }
+        if opening && tab == TabId::Shortcuts {
+            self.refresh_all_apps(cx);
         }
         if opening && self.tab == TabId::Sync {
             self.lan_ui.clear();
@@ -2890,7 +2922,7 @@ impl Preferences {
             Control::CustomRules => self.render_custom_rules(cx),
             Control::AutoGroupRules => self.render_auto_group_rules(cx),
             Control::PanelShortcuts => self.render_panel_shortcuts(cx),
-            Control::AppExclusion => self.render_app_exclusion(setting.id, value, cx),
+            Control::AppExclusion => self.render_app_exclusion(setting.id, value, window, cx),
             Control::Action { danger } => self.render_action(setting.id, danger, cx),
             _ => self.render_action(setting.id, false, cx),
         };
@@ -2910,6 +2942,8 @@ impl Preferences {
             Control::Tiles(
                 schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke,
             ) => true,
+            // 停用快捷键的应用列表内嵌整块应用选择器，与其它自定义规则行一样占满整行。
+            Control::AppExclusion => setting.id == "shortcuts.pauseApps",
             Control::Tiles(_)
             | Control::Segmented(_)
             | Control::Slider { .. }
@@ -5176,11 +5210,11 @@ pub(crate) fn shortcut_conflicts_with_settings(
     }
     if setting_id != "shortcuts.quickPaste"
         && hotkey::wanted_quick_paste(&settings.shortcuts)
-        .iter()
-        .any(|(_, offset)| {
-            let shortcut = quick_paste_accelerator(settings, *offset);
-            shortcut_conflicts(candidate, &shortcut)
-        })
+            .iter()
+            .any(|(_, offset)| {
+                let shortcut = quick_paste_accelerator(settings, *offset);
+                shortcut_conflicts(candidate, &shortcut)
+            })
     {
         return Some("shortcuts.quickPaste");
     }
@@ -5483,11 +5517,7 @@ mod tests {
             );
         }
         assert_eq!(
-            shortcut_conflicts_with_settings(
-                "shortcuts.quickPaste",
-                "Alt+Control+3",
-                &settings
-            ),
+            shortcut_conflicts_with_settings("shortcuts.quickPaste", "Alt+Control+3", &settings),
             None
         );
         settings.shortcuts.paste_plain = "Control+Alt+3".to_owned();

@@ -518,18 +518,14 @@ impl Preferences {
                     "{}+1",
                     shortcuts.quick_paste.modifiers.accelerator()
                 ));
-                let look = if shortcut_setting_problem(
-                    "shortcuts.quickPaste",
-                    &self.settings,
-                    None,
-                    cx,
-                )
-                .is_some()
-                {
-                    ChipLook::Danger
-                } else {
-                    ChipLook::Normal
-                };
+                let look =
+                    if shortcut_setting_problem("shortcuts.quickPaste", &self.settings, None, cx)
+                        .is_some()
+                    {
+                        ChipLook::Danger
+                    } else {
+                        ChipLook::Normal
+                    };
                 chip(format!("{mods}…0"), look, tokens)
             } else {
                 chip(words("chips.quickPasteOff"), ChipLook::Unset, tokens)
@@ -1456,6 +1452,201 @@ impl Preferences {
                 }))
                 .into_any_element(),
         )
+    }
+
+    /// 「在这些应用中停用快捷键」：把应用列表直接摊在设置页里，勾选或点名称即写回
+    /// `shortcuts.pauseAppIds`，不再弹窗；搜索框按名称或路径过滤。
+    pub(super) fn render_pause_apps(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let tokens = theme::semantic(cx);
+        let adder = cx.entity().downgrade();
+        let query = self.pause_apps_search.value(cx);
+        let selected = &self.settings.shortcuts.pause_app_ids;
+        let filtered: Vec<_> = self
+            .all_apps
+            .iter()
+            .filter(|app| app_matches_query(app, &query))
+            .collect();
+        let rows = filtered.iter().enumerate().map(|(index, app)| {
+            let id = app.id.clone();
+            let name = if app.name.is_empty() {
+                id.clone()
+            } else {
+                app.name.clone()
+            };
+            let path = (!app.name.is_empty()).then(|| id.clone());
+            let icon = self.cached_app_icon(app.icon_path.as_deref(), tokens, window, cx);
+            let entity = cx.entity().downgrade();
+            div()
+                .flex()
+                .flex_col()
+                .gap(space(0.5))
+                .px(space(3.))
+                .py(space(2.))
+                .when(index > 0, |row| {
+                    row.border_t_1().border_color(tokens.border.divider)
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(space(2.))
+                        .child(
+                            Checkbox::new(format!("pause-app-{id}"))
+                                .accessibility_label(name.clone())
+                                .checked(app_ids::contains_app(&selected, &id))
+                                .on_change({
+                                    let entity = entity.clone();
+                                    let id = id.clone();
+                                    move |checked, _, cx| {
+                                        if let Some(entity) = entity.upgrade() {
+                                            entity.update(cx, |this, cx| {
+                                                this.set_pause_app(&id, checked, cx)
+                                            });
+                                        }
+                                    }
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id(format!("pause-app-label-{index}"))
+                                .flex()
+                                .flex_1()
+                                .min_w_0()
+                                .items_center()
+                                .gap(space(2.))
+                                .cursor_pointer()
+                                .on_click({
+                                    let entity = entity.clone();
+                                    let id = id.clone();
+                                    move |_, _, cx| {
+                                        if let Some(entity) = entity.upgrade() {
+                                            entity.update(cx, |this, cx| {
+                                                let checked = !app_ids::contains_app(
+                                                    &this.settings.shortcuts.pause_app_ids,
+                                                    &id,
+                                                );
+                                                this.set_pause_app(&id, checked, cx)
+                                            });
+                                        }
+                                    }
+                                })
+                                .child(icon)
+                                .child(div().min_w_0().truncate().child(name)),
+                        ),
+                )
+                .children(path.map(|path| {
+                    div()
+                        .pl(space(13.))
+                        .kp_text(TextSize::Xs)
+                        .text_color(tokens.text.muted)
+                        .truncate()
+                        .child(path)
+                }))
+                .into_any_element()
+        });
+        let body = if self.all_apps.is_empty() {
+            div()
+                .px(space(3.))
+                .py(space(3.))
+                .kp_text(TextSize::Xs)
+                .text_color(tokens.text.muted)
+                .child(words("pauseApps.loading"))
+                .into_any_element()
+        } else if filtered.is_empty() {
+            div()
+                .px(space(3.))
+                .py(space(3.))
+                .kp_text(TextSize::Xs)
+                .text_color(tokens.text.muted)
+                .child(words("pauseApps.noMatch"))
+                .into_any_element()
+        } else {
+            div()
+                .id("pause-apps-list")
+                .max_h(rems(24.))
+                .overflow_y_scroll()
+                .child(list_tile(tokens).children(rows))
+                .into_any_element()
+        };
+        let add = Button::new(
+            "pause-apps-add",
+            i18n::t("preferences:schema.settings.source.appTransfer.addApp"),
+        )
+        .small()
+        .ghost()
+        .with_icon(IconName::Plus)
+        .on_click(move |_, window, cx| {
+            let window_handle = window.window_handle();
+            let prompt = clipboard::view::pin::prompt_for_paths(
+                gpui::PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: None,
+                },
+                cx,
+            );
+            let Some(core) = core_host::core(cx).cloned() else {
+                return;
+            };
+            let adder = adder.clone();
+            cx.spawn(async move |cx| {
+                let Some(path) = prompt.await.and_then(|paths| paths.into_iter().next()) else {
+                    return;
+                };
+                match core.add_app_from_path(path).await {
+                    Ok(app) => {
+                        let _ = adder.update(cx, |this, cx| {
+                            if let Some(known) = this
+                                .all_apps
+                                .iter_mut()
+                                .find(|known| app_ids::same_app(&known.id, &app.id))
+                            {
+                                *known = app.clone();
+                            } else {
+                                this.all_apps.push(app.clone());
+                            }
+                            this.set_pause_app(&app.id, true, cx);
+                            cx.notify();
+                        });
+                    }
+                    Err(error) => {
+                        log::warn!("could not add pause app: {error:#}");
+                        let _ = window_handle.update(cx, |_, window, cx| {
+                            toast::show(
+                                Toast::error(i18n::t(
+                                    "preferences:schema.settings.source.appTransfer.notAnApp",
+                                )),
+                                window,
+                                cx,
+                            );
+                        });
+                    }
+                }
+            })
+            .detach();
+        });
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .gap(space(2.))
+            .child(Input::new(&self.pause_apps_search))
+            .child(body)
+            .child(div().flex().child(add))
+            .into_any_element()
+    }
+
+    /// 勾选/取消一个应用，写回停用列表；取消是移除该应用的所有安装版本。
+    /// 先改本地状态让列表立即响应，再异步提交设置。
+    fn set_pause_app(&mut self, id: &str, listed: bool, cx: &mut Context<Self>) {
+        app_ids::set_app_listed(&mut self.settings.shortcuts.pause_app_ids, id, listed);
+        let ids = self.settings.shortcuts.pause_app_ids.clone();
+        self.update("shortcuts.pauseAppIds", json!(ids), cx);
     }
 }
 

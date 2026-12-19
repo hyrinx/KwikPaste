@@ -1813,6 +1813,11 @@
         "title": "接管 Win+V"
       }
     },
+    "pauseApps": {
+      "loading": "正在读取应用…",
+      "noMatch": "没有匹配的应用",
+      "searchPlaceholder": "搜索应用名或路径"
+    },
     "panel": {
       "cardClick": "卡片的鼠标点击行为在「{{tab}}」里设置",
       "fixed": "固定按键，不能修改",

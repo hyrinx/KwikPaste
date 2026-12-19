@@ -1832,6 +1832,11 @@
         "title": "Take over Win+V"
       }
     },
+    "pauseApps": {
+      "loading": "Loading apps…",
+      "noMatch": "No matching apps",
+      "searchPlaceholder": "Search by app name or path"
+    },
     "panel": {
       "cardClick": "Mouse clicks on cards are set in “{{tab}}”",
       "fixed": "Fixed key, can't be changed",
