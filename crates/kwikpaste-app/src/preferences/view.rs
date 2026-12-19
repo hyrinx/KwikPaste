@@ -127,6 +127,17 @@ fn initial_tab() -> TabId {
     }
 }
 
+/// 截图验收用：自测里可用 `KP_PREFERENCES_SECTION` 指定当前页的二级分区下标。
+fn initial_section() -> usize {
+    if !crate::selftest::active() {
+        return 0;
+    }
+    std::env::var("KP_PREFERENCES_SECTION")
+        .ok()
+        .and_then(|section| section.parse().ok())
+        .unwrap_or(0)
+}
+
 static STORAGE_WARNING_SHOWN: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn open(cx: &mut App) -> anyhow::Result<()> {
@@ -365,11 +376,12 @@ impl Preferences {
     pub(super) fn cached_app_icon(
         &self,
         path: Option<&str>,
+        size: gpui::Rems,
         tokens: &kwikpaste_ui::theme::SemanticTokens,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let size = rems(1.25);
+        let fallback = rems(size.0 * 0.88);
         let Some(path) = path.filter(|path| !path.is_empty()) else {
             return div()
                 .size(size)
@@ -379,12 +391,12 @@ impl Preferences {
                 .justify_center()
                 .child(
                     Icon::new(IconName::Monitor)
-                        .size(rems(1.1))
+                        .size(fallback)
                         .color(tokens.text.muted),
                 )
                 .into_any_element();
         };
-        let physical = (px_rems(20.).to_pixels(window.rem_size()).as_f32() * window.scale_factor())
+        let physical = (size.to_pixels(window.rem_size()).as_f32() * window.scale_factor())
             .ceil()
             .max(1.) as u32;
         let state = self.icons.update(cx, |icons, cx| {
@@ -414,7 +426,7 @@ impl Preferences {
                 .justify_center()
                 .child(
                     Icon::new(IconName::Monitor)
-                        .size(rems(1.1))
+                        .size(fallback)
                         .color(tokens.text.muted),
                 )
                 .into_any_element(),
@@ -784,7 +796,11 @@ impl Preferences {
             tab,
             advanced_expanded: Default::default(),
             appearance_section: 0,
-            shortcut_section: 0,
+            shortcut_section: if tab == TabId::Shortcuts {
+                initial_section()
+            } else {
+                0
+            },
             data_section: 0,
             row_focus: RefCell::new(row_focus),
             settings_detail: None,

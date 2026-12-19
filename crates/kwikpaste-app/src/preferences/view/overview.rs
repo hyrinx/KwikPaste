@@ -339,7 +339,9 @@ impl Preferences {
                 .map(SharedString::from)
                 .unwrap_or_else(|| i18n::t("preferences:overview.sources.unknown"));
             let icon = match stat.app_id {
-                Some(_) => self.cached_app_icon(stat.icon_path.as_deref(), tokens, window, cx),
+                Some(_) => {
+                    self.cached_app_icon(stat.icon_path.as_deref(), rems(1.25), tokens, window, cx)
+                }
                 None => div()
                     .flex()
                     .flex_none()

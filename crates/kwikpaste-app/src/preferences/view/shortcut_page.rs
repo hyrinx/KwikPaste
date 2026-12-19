@@ -1478,74 +1478,76 @@ impl Preferences {
                 app.name.clone()
             };
             let path = (!app.name.is_empty()).then(|| id.clone());
-            let icon = self.cached_app_icon(app.icon_path.as_deref(), tokens, window, cx);
+            let icon =
+                self.cached_app_icon(app.icon_path.as_deref(), rems(1.75), tokens, window, cx);
             let entity = cx.entity().downgrade();
             div()
                 .flex()
-                .flex_col()
-                .gap(space(0.5))
+                .items_center()
+                .gap(space(2.))
                 .px(space(3.))
                 .py(space(2.))
                 .when(index > 0, |row| {
                     row.border_t_1().border_color(tokens.border.divider)
                 })
                 .child(
+                    Checkbox::new(format!("pause-app-{id}"))
+                        .accessibility_label(name.clone())
+                        .checked(app_ids::contains_app(&selected, &id))
+                        .on_change({
+                            let entity = entity.clone();
+                            let id = id.clone();
+                            move |checked, _, cx| {
+                                if let Some(entity) = entity.upgrade() {
+                                    entity.update(cx, |this, cx| {
+                                        this.set_pause_app(&id, checked, cx)
+                                    });
+                                }
+                            }
+                        }),
+                )
+                .child(
                     div()
+                        .id(format!("pause-app-label-{index}"))
                         .flex()
+                        .flex_1()
+                        .min_w_0()
                         .items_center()
                         .gap(space(2.))
-                        .child(
-                            Checkbox::new(format!("pause-app-{id}"))
-                                .accessibility_label(name.clone())
-                                .checked(app_ids::contains_app(&selected, &id))
-                                .on_change({
-                                    let entity = entity.clone();
-                                    let id = id.clone();
-                                    move |checked, _, cx| {
-                                        if let Some(entity) = entity.upgrade() {
-                                            entity.update(cx, |this, cx| {
-                                                this.set_pause_app(&id, checked, cx)
-                                            });
-                                        }
-                                    }
-                                }),
-                        )
+                        .cursor_pointer()
+                        .on_click({
+                            let entity = entity.clone();
+                            let id = id.clone();
+                            move |_, _, cx| {
+                                if let Some(entity) = entity.upgrade() {
+                                    entity.update(cx, |this, cx| {
+                                        let checked = !app_ids::contains_app(
+                                            &this.settings.shortcuts.pause_app_ids,
+                                            &id,
+                                        );
+                                        this.set_pause_app(&id, checked, cx)
+                                    });
+                                }
+                            }
+                        })
+                        .child(icon)
                         .child(
                             div()
-                                .id(format!("pause-app-label-{index}"))
                                 .flex()
+                                .flex_col()
                                 .flex_1()
                                 .min_w_0()
-                                .items_center()
-                                .gap(space(2.))
-                                .cursor_pointer()
-                                .on_click({
-                                    let entity = entity.clone();
-                                    let id = id.clone();
-                                    move |_, _, cx| {
-                                        if let Some(entity) = entity.upgrade() {
-                                            entity.update(cx, |this, cx| {
-                                                let checked = !app_ids::contains_app(
-                                                    &this.settings.shortcuts.pause_app_ids,
-                                                    &id,
-                                                );
-                                                this.set_pause_app(&id, checked, cx)
-                                            });
-                                        }
-                                    }
-                                })
-                                .child(icon)
-                                .child(div().min_w_0().truncate().child(name)),
+                                .gap(space(0.5))
+                                .child(div().min_w_0().truncate().child(name))
+                                .children(path.map(|path| {
+                                    div()
+                                        .kp_text(TextSize::Xs)
+                                        .text_color(tokens.text.muted)
+                                        .truncate()
+                                        .child(path)
+                                })),
                         ),
                 )
-                .children(path.map(|path| {
-                    div()
-                        .pl(space(13.))
-                        .kp_text(TextSize::Xs)
-                        .text_color(tokens.text.muted)
-                        .truncate()
-                        .child(path)
-                }))
                 .into_any_element()
         });
         let body = if self.all_apps.is_empty() {
@@ -1565,12 +1567,7 @@ impl Preferences {
                 .child(words("pauseApps.noMatch"))
                 .into_any_element()
         } else {
-            div()
-                .id("pause-apps-list")
-                .max_h(rems(24.))
-                .overflow_y_scroll()
-                .child(list_tile(tokens).children(rows))
-                .into_any_element()
+            list_tile(tokens).children(rows).into_any_element()
         };
         let add = Button::new(
             "pause-apps-add",
