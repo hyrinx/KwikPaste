@@ -1,0 +1,71 @@
+{
+  "crates": [
+    {
+      "name": "gpui_platform_windows",
+      "patches": [
+        "0001-kwikpaste-official.diff"
+      ],
+      "sha256": "95287a8a84146797f782a341fabb59650cb433cb24c5b02711406c3a5b30b700",
+      "version": "0.3.0",
+      "zedRev": "d68056de83980c92283bc9db0479ab0576e06b15"
+    },
+    {
+      "name": "gpui_platform_macos",
+      "patches": [
+        "0001-ime-shared-application-before-keyboard-layout.diff",
+        "0004-panel-cannot-become-main.diff",
+        "0005-image-format-features.diff"
+      ],
+      "sha256": "c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd",
+      "version": "0.3.0",
+      "zedRev": "d68056de83980c92283bc9db0479ab0576e06b15"
+    },
+    {
+      "name": "gpui",
+      "patches": [
+        "0001-image-format-features.diff",
+        "0002-anchored-snap-drawn-bounds.diff",
+        "0003-render-to-image-without-test-support.diff",
+        "0004-list-preserve-height-hints.diff",
+        "0005-stable-drop-guard.diff",
+        "0006-open-window-sync.diff",
+        "0007-public-load-internal.diff",
+        "0008-keep-scroll-anchor-after-layout.diff"
+      ],
+      "sha256": "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
+      "version": "0.3.0",
+      "zedRev": "d68056de83980c92283bc9db0479ab0576e06b15"
+    },
+    {
+      "name": "gpui-macros",
+      "patches": [
+        "0001-stable-trim-prefix.diff"
+      ],
+      "sha256": "162fc413a9240af4af03d54e03eb4d0f27854334243891dbcb53bf4a50662dfe",
+      "version": "0.3.0"
+    },
+    {
+      "name": "gpui-pre-macros",
+      "patches": [
+        "0001-stable-trim-prefix.diff"
+      ],
+      "sha256": "75d0e322cf805ccb7863004917281eb636dbf56d5645a3367cf384dd4f494f7c",
+      "version": "0.3.16"
+    },
+    {
+      "name": "gpui_platform",
+      "patches": [],
+      "sha256": "7efcdfacb024cdf0e542353fb81900d74208ccf616cae844d9e7442a106d42d1",
+      "version": "0.3.0",
+      "zedRev": "d68056de83980c92283bc9db0479ab0576e06b15"
+    },
+    {
+      "name": "gpui-component",
+      "patches": [
+        "0001-popover-elevation-from-app.diff"
+      ],
+      "sha256": "9f7120d6584a1008974c4cd47085dc7e3a418db22dc499fa2fac062961300339",
+      "version": "1.0.0"
+    }
+  ]
+}

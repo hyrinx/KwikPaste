@@ -1,0 +1,9 @@
+--- a/src/derive_inspector_reflection.rs
++++ b/src/derive_inspector_reflection.rs
+@@ -166,5 +166,5 @@ fn doc_lines(attrs: &[syn::Attribute]) -> Option<Vec<String>> {
+             let line = lit_str.value();
+-            let line = line.trim_prefix(' ');
++            let line = line.strip_prefix(' ').unwrap_or(&line); // [kwikpaste patch 0001] stable Rust
+             doc_lines.push(line.to_string());
+         }
+     }

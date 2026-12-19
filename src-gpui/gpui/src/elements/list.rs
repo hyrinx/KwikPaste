@@ -1212,6 +1212,16 @@ impl StateInner {
         let measured_range = cursor.start().0..(cursor.start().0 + measured_items.len());
         self.items = replace_item_range(&old_items, measured_range, measured_items);
 
+        // [kwikpaste patch 0008] 把本次布局的顶部固定到 scroll_anchor：
+        // `remeasure_items(range)` 会让 `pending_scroll` 等到下一帧才在 scroll-top 行上生效；
+        // 中间只要有一帧布局用「新高度 + 旧偏移」算出另一个顶部，这份锚点就会被改写，
+        // 等下一帧再读 pending 时，它已经在视口上方多出/少掉一截（上方某行增高时表现为
+        // 可见行整体下移同样高度）。布局此刻已按 `scroll_top` 测量完，直接把顶部写回
+        // 锚点，pending 留到下次真正重排该行时再用。
+        if !provisional && self.alignment == ListAlignment::Top {
+            self.set_scroll_anchor(Some(scroll_top));
+        }
+
         // If follow_tail mode is on but the user scrolled away
         // (is_following is false), check whether the current scroll
         // position has returned to the bottom.
@@ -1553,7 +1563,10 @@ impl Element for List {
         {
             let new_items = SumTree::from_iter(
                 state.items.iter().map(|item| ListItem::Unmeasured {
-                    size_hint: None,
+                    // [kwikpaste patch 0004] 宽度变化时保留高度提示而不是清成 None：
+                    // 与 remeasure 的失效路径一致，`reset_with_uniform_height` 的提示才能
+                    // 撑过首次布局与窗口宽度变化，滚动条滑块从第一帧起就不再忽大忽小。
+                    size_hint: item.size_hint(),
                     focus_handle: item.focus_handle(),
                 }),
                 (),
@@ -2295,6 +2308,67 @@ mod test {
                     Some((5, px(-expected_offset), px(final_height - expected_offset)))
                 );
             }
+        }
+    }
+
+    /// [kwikpaste patch 0008] 视口上方某行增高后，可见行不能被推移。
+    ///
+    /// `remeasure_items` 只把锚点标记成 pending，下一帧 layout 才在 scroll-top 行上生效；
+    /// 布局写回锚点时若丢掉 pending，上方行的增高会直接变成可见行整段下移。
+    #[gpui::test]
+    fn test_remeasure_above_viewport_keeps_visible_rows_in_place(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        let heights = Rc::new(RefCell::new((100f32, 100f32)));
+
+        struct GrowAboveView {
+            state: ListState,
+            heights: Rc<RefCell<(f32, f32)>>,
+        }
+
+        impl Render for GrowAboveView {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let (above, rest) = *self.heights.borrow();
+                list(self.state.clone(), move |index, _, _| {
+                    div()
+                        .h(px(if index == 5 { above } else { rest }))
+                        .w_full()
+                        .into_any()
+                })
+                .w_full()
+                .h_full()
+            }
+        }
+
+        let state = ListState::new(20, crate::ListAlignment::Top, px(0.));
+        let view = cx.update(|_, cx| {
+            cx.new(|_| GrowAboveView {
+                state: state.clone(),
+                heights: heights.clone(),
+            })
+        });
+        let draw = |view: Entity<GrowAboveView>, cx: &mut VisualTestContext| {
+            cx.draw(point(px(0.), px(0.)), size(px(100.), px(200.)), |_, _| {
+                view.into_any_element()
+            });
+        };
+
+        draw(view.clone(), cx);
+        state.scroll_to(list_offset(10, 0.));
+        draw(view.clone(), cx);
+        assert_eq!(state.logical_scroll_top(), list_offset(10, 0.));
+        let row10_top = state.bounds_for_item(10).unwrap().top();
+
+        // 第 5 行（视口上方）增高 20px，后续每行都应停在原位置。
+        heights.borrow_mut().0 = 120.;
+        state.remeasure_items(5..6);
+        for _ in 0..2 {
+            draw(view.clone(), cx);
+            assert_eq!(state.logical_scroll_top(), list_offset(10, 0.));
+            assert_eq!(
+                state.bounds_for_item(10).unwrap().top(),
+                row10_top,
+                "visible rows must not shift when a row above the viewport grows"
+            );
         }
     }
 

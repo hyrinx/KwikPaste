@@ -1,0 +1,14 @@
+diff --git a/src/app.rs b/src/app.rs
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -1783,7 +1783,9 @@
+         })
+     }
+
+-    pub(crate) fn open_window_sync<V: 'static + Render>(
++    /// [kwikpaste patch 0006] Expose the synchronous path: KwikPaste panels are opened from
++    /// input handlers, where awaiting the async `open_window` task is not possible.
++    pub fn open_window_sync<V: 'static + Render>(
+         &mut self,
+         options: crate::WindowOptions,
+         build_root_view: impl FnOnce(&mut Window, &mut App) -> Entity<V>,

@@ -6,7 +6,7 @@ use std::{
     collections::VecDeque,
     ffi::OsString,
     marker::PhantomData,
-    mem::{self, DropGuard},
+    mem,
     ops::{Deref, DerefMut},
     path::{Path, PathBuf},
     rc::{Rc, Weak},
@@ -1783,7 +1783,9 @@ impl App {
         })
     }
 
-    pub(crate) fn open_window_sync<V: 'static + Render>(
+    /// [kwikpaste patch 0006] Expose the synchronous path: KwikPaste panels are opened from
+    /// input handlers, where awaiting the async `open_window` task is not possible.
+    pub fn open_window_sync<V: 'static + Render>(
         &mut self,
         options: crate::WindowOptions,
         build_root_view: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
@@ -3918,6 +3920,39 @@ impl HttpClient for NullHttpClient {
     }
 }
 
+/// [kwikpaste patch 0005] Stable replacement for `std::mem::DropGuard`, which is
+/// still unstable on the pinned toolchain. Field 0 stays public for the `GpuiBorrow`
+/// accessors below; `Lease<T>` derefs to `T` just like the upstream guard did.
+struct DropGuard<T, F: FnOnce(T)>(std::mem::ManuallyDrop<T>, Option<F>);
+
+impl<T, F: FnOnce(T)> DropGuard<T, F> {
+    fn new(value: T, cleanup: F) -> Self {
+        Self(std::mem::ManuallyDrop::new(value), Some(cleanup))
+    }
+}
+
+impl<T, F: FnOnce(T)> std::ops::Deref for DropGuard<T, F> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T, F: FnOnce(T)> std::ops::DerefMut for DropGuard<T, F> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+impl<T, F: FnOnce(T)> Drop for DropGuard<T, F> {
+    fn drop(&mut self) {
+        if let Some(cleanup) = self.1.take() {
+            cleanup(unsafe { std::mem::ManuallyDrop::take(&mut self.0) });
+        }
+    }
+}
+
 /// A mutable reference to an entity owned by GPUI
 pub struct GpuiBorrow<'a, T> {
     guard: DropGuard<(Lease<T>, &'a mut App), fn((Lease<T>, &'a mut App))>,
@@ -3939,13 +3974,13 @@ impl<'a, T: 'static> GpuiBorrow<'a, T> {
 
 impl<'a, T: 'static> std::borrow::Borrow<T> for GpuiBorrow<'a, T> {
     fn borrow(&self) -> &T {
-        &self.guard.0
+        &self.guard.0.0
     }
 }
 
 impl<'a, T: 'static> std::borrow::BorrowMut<T> for GpuiBorrow<'a, T> {
     fn borrow_mut(&mut self) -> &mut T {
-        &mut self.guard.0
+        &mut self.guard.0.0
     }
 }
 
@@ -3953,13 +3988,13 @@ impl<'a, T: 'static> std::ops::Deref for GpuiBorrow<'a, T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        &self.guard.0
+        &self.guard.0.0
     }
 }
 
 impl<'a, T: 'static> std::ops::DerefMut for GpuiBorrow<'a, T> {
     fn deref_mut(&mut self) -> &mut T {
-        &mut self.guard.0
+        &mut self.guard.0.0
     }
 }
 

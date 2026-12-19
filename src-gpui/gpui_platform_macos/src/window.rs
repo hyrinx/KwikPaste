@@ -105,7 +105,8 @@ pub enum UserTabbingPreference {
 unsafe fn build_classes() {
     unsafe {
         WINDOW_CLASS = build_window_class(c"GPUIWindow", class!(NSWindow));
-        PANEL_CLASS = build_window_class(c"GPUIPanel", class!(NSPanel));
+        // [kwikpaste patch M0004] Popup panels must never become the application's main window.
+        PANEL_CLASS = build_window_class(c"GPUIPanel", class!(NSPanel), no);
         VIEW_CLASS = {
             let mut decl = ClassBuilder::new(c"GPUIView", class!(NSView)).unwrap();
             decl.add_ivar::<*mut c_void>(WINDOW_STATE_IVAR);
@@ -413,7 +414,11 @@ pub(crate) unsafe fn set_active_window_cursor_style(style: CursorStyle) {
     }
 }
 
-unsafe fn build_window_class(name: &CStr, superclass: &AnyClass) -> *const AnyClass {
+unsafe fn build_window_class(
+    name: &CStr,
+    superclass: &AnyClass,
+    can_become_main_window: extern "C" fn(_, Sel) -> Bool,
+) -> *const AnyClass {
     unsafe {
         let mut decl = ClassBuilder::new(name, superclass).unwrap();
         decl.add_ivar::<*mut c_void>(WINDOW_STATE_IVAR);
@@ -422,7 +427,7 @@ unsafe fn build_window_class(name: &CStr, superclass: &AnyClass) -> *const AnyCl
 
         decl.add_method(
             sel!(canBecomeMainWindow),
-            yes as extern "C" fn(_, Sel) -> Bool,
+            can_become_main_window,
         );
         decl.add_method(
             sel!(canBecomeKeyWindow),
@@ -2783,6 +2788,11 @@ unsafe fn drop_window_state(object: &AnyObject) {
 
 extern "C" fn yes(_: &AnyObject, _: Sel) -> Bool {
     Bool::YES
+}
+
+// [kwikpaste patch M0004] See `build_window_class` above.
+extern "C" fn no(_: &AnyObject, _: Sel) -> Bool {
+    Bool::NO
 }
 
 extern "C" fn dealloc_window(this: &AnyObject, _: Sel) {

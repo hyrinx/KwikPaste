@@ -67,7 +67,9 @@ impl KeyBinding {
         )
     }
 
-    fn load_internal<'a>(
+    /// [kwikpaste patch 0007] Public so host apps can build bindings with an explicit OS and
+    /// keyboard mapper, without constructing a full `App`.
+    pub fn load_internal<'a>(
         keystrokes: &'a str,
         action: Box<dyn Action>,
         context_predicate: Option<Rc<KeyBindingContextPredicate>>,

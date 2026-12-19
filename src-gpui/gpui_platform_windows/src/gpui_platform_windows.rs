@@ -10,6 +10,7 @@ mod display;
 mod events;
 mod graphics;
 mod keyboard;
+mod kwikpaste_health;
 mod platform;
 mod system_notifications;
 mod system_settings;
@@ -33,6 +34,7 @@ pub(crate) use vsync::*;
 pub(crate) use window::*;
 pub(crate) use wrapper::*;
 
+pub use kwikpaste_health::*;
 pub use platform::WindowsPlatform;
 
 pub(crate) use windows::Win32::Foundation::HWND;

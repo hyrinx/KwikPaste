@@ -469,19 +469,33 @@ impl WindowsPlatform {
         let validation_number = self.inner.validation_number;
         let all_windows = Arc::downgrade(&self.raw_window_handles);
 
+        // [kwikpaste patch H0001] Mark the vsync thread alive before it starts running.
+        let alive = crate::kwikpaste_health::VsyncAlive::mark();
         std::thread::Builder::new()
             .name("VSyncProvider".to_owned())
             .spawn(move || {
+                let _alive = alive;
                 let vsync_provider = VSyncProvider::new();
                 loop {
+                    let any_visible = all_windows.upgrade().is_some_and(|windows| {
+                        windows.read().iter().any(|hwnd| unsafe {
+                            windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd.as_raw())
+                                .as_bool()
+                        })
+                    });
+                    if !any_visible {
+                        crate::kwikpaste_health::park_vsync_thread(std::time::Duration::from_secs(1));
+                    }
                     let signal_source = vsync_provider.wait_for_vsync();
                     let signal_at = PlatformFrameSignal::capture(gpui_scheduler::Instant::now);
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
                     if let Err(err) = device_monitor() {
-                        panic!("Device lost: {err}");
+                        // [kwikpaste patch H0001] No panic: release aborts on panic. Retry next tick.
+                        log::warn!("GPU device lost, retrying next tick: {err:#}");
                     }
+                    crate::kwikpaste_health::poll_device();
                     let Some(all_windows) = all_windows.upgrade() else {
                         break;
                     };
