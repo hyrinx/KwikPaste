@@ -340,6 +340,7 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
             name: row.name.to_string(),
             is_dir: row.is_dir,
             is_image: row.is_image,
+            is_video: row.is_video,
             exists: row.exists,
             size: None,
             icon_path: row.icon_path.as_deref().map(str::to_owned),

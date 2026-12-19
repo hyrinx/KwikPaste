@@ -542,6 +542,7 @@
         "files": "文件",
         "html": "HTML",
         "image": "图片",
+        "video": "视频",
         "path": "路径",
         "rtf": "RTF",
         "text": "纯文本",
@@ -1702,7 +1703,8 @@
             "image": "图片",
             "link": "链接",
             "preserve": "保持上次选择",
-            "text": "文本"
+            "text": "文本",
+            "video": "视频"
           },
           "title": "打开时选中的分类"
         },

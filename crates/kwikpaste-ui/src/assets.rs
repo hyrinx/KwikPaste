@@ -35,6 +35,7 @@ const EMBEDDED: &[(&str, &[u8])] = embedded![
     "lets-icons-folder-file-alt.svg",
     "lets-icons-folder.svg",
     "lets-icons-img-box.svg",
+    "lets-icons-video.svg",
     "lets-icons-link.svg",
     "lets-icons-notebook.svg",
     "lets-icons-pin.svg",

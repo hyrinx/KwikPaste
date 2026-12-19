@@ -5086,6 +5086,7 @@ fn category_label(category: ContentCategory) -> gpui::SharedString {
         ContentCategory::Color => "color",
         ContentCategory::Path => "path",
         ContentCategory::Image => "image",
+        ContentCategory::Video => "video",
         ContentCategory::Files => "files",
     };
     i18n::t(&format!("preferences:overview.categories.names.{key}"))

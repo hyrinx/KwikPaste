@@ -70,12 +70,18 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
     } = &query.filter;
 
     ClipboardItemQuery {
-        kind: category.map(|category| match category.kind() {
-            ItemKind::Text => ClipboardKind::Text,
-            ItemKind::Html => ClipboardKind::Html,
-            ItemKind::Rtf => ClipboardKind::Rtf,
-            ItemKind::Image => ClipboardKind::Image,
-            ItemKind::Files => ClipboardKind::Files,
+        // 图片、视频按 sub_kind 语义筛选，显式 kind 留空（与 core 的 `group` 取值一致）。
+        kind: category.and_then(|category| {
+            if category.file_sub_kind() {
+                return None;
+            }
+            Some(match category.kind() {
+                ItemKind::Text => ClipboardKind::Text,
+                ItemKind::Html => ClipboardKind::Html,
+                ItemKind::Rtf => ClipboardKind::Rtf,
+                ItemKind::Image => ClipboardKind::Image,
+                ItemKind::Files => ClipboardKind::Files,
+            })
         }),
         group_id: group_id.as_deref().map(str::to_owned),
         favorite: if query.filter.favorites() {
@@ -88,6 +94,7 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             Some(Category::Image) => kwikpaste_core::db::models::ClipboardGroupFilter::Image,
             Some(Category::Files) => kwikpaste_core::db::models::ClipboardGroupFilter::Files,
             Some(Category::Link) => kwikpaste_core::db::models::ClipboardGroupFilter::Link,
+            Some(Category::Video) => kwikpaste_core::db::models::ClipboardGroupFilter::Video,
             None => kwikpaste_core::db::models::ClipboardGroupFilter::All,
         }),
         keyword: (!keyword.is_empty()).then(|| keyword.to_string()),
@@ -634,7 +641,7 @@ impl From<ClipboardItemView> for ListItem {
                 ClipboardSubKind::Email => Some(SubKind::Email),
                 ClipboardSubKind::Color => Some(SubKind::Color),
                 ClipboardSubKind::Path => Some(SubKind::Path),
-                ClipboardSubKind::Image => None,
+                ClipboardSubKind::Image | ClipboardSubKind::Video => None,
             }),
             group_id: item.group_id.map(shared),
             content: shared(item.content),
@@ -687,11 +694,13 @@ impl From<ClipboardItemView> for ListItem {
 
 impl From<FileEntry> for FileRow {
     fn from(entry: FileEntry) -> Self {
+        let is_video = crate::clipboard::model::filter::path_is_video(&entry.path);
         Self {
             path: shared(entry.path),
             name: shared(entry.name),
             is_dir: entry.is_dir,
             is_image: entry.is_image,
+            is_video,
             exists: entry.exists,
             modified: entry.modified,
             icon_path: entry.icon_path.map(shared),

@@ -261,6 +261,7 @@ const FILE_NAMES: &[&str] = &[
     "季度报表.xlsx",
     "README.md",
     "安装包",
+    "演示录屏.mp4",
 ];
 
 /// 生成器选项。
@@ -453,6 +454,7 @@ fn files(assets: &AssetSet, r2: u64, r3: u64) -> (Option<Vec<FileRow>>, Option<F
             name: original.file_name.clone(),
             is_dir: false,
             is_image: true,
+            is_video: false,
             exists: true,
             modified: None,
             icon_path: pick(&assets.file_icons, r2),
@@ -472,6 +474,7 @@ fn files(assets: &AssetSet, r2: u64, r3: u64) -> (Option<Vec<FileRow>>, Option<F
                 name: Arc::from(name),
                 is_dir: name == "安装包",
                 is_image: name.ends_with(".png"),
+                is_video: crate::clipboard::model::filter::path_is_video(name),
                 exists: !(seed >> 4).is_multiple_of(7),
                 modified: None,
                 icon_path: pick(&assets.file_icons, seed),

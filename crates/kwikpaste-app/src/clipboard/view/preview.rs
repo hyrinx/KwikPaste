@@ -1600,6 +1600,7 @@ fn type_key(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> &'static
         (Some(ClipboardSubKind::Color), _) => "clipboard:types.color",
         (Some(ClipboardSubKind::Path), _) => "clipboard:types.path",
         (_, ClipboardKind::Image) => "clipboard:types.image",
+        (Some(ClipboardSubKind::Video), _) => "clipboard:types.video",
         (_, ClipboardKind::Files) => "clipboard:types.files",
         (_, ClipboardKind::Text) => "clipboard:types.text",
         (_, ClipboardKind::Html) => "clipboard:types.html",

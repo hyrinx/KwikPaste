@@ -1207,6 +1207,7 @@ impl ClipboardPanel {
                     WindowOpenCategorySelection::Image => filter.category = Some(Category::Image),
                     WindowOpenCategorySelection::Files => filter.category = Some(Category::Files),
                     WindowOpenCategorySelection::Link => filter.category = Some(Category::Link),
+                    WindowOpenCategorySelection::Video => filter.category = Some(Category::Video),
                 }
                 let group = window_settings.select_group_on_open.as_str();
                 if split {

@@ -1,4 +1,4 @@
-//! 头部下方的分组栏（1.x `Group.tsx`）：范围（全部 / 收藏）、分类（文本 / 图片 / 文件 / 链接）和自定义分组。
+//! 头部下方的分组栏（1.x `Group.tsx`）：范围（全部 / 收藏）、分类（文本 / 图片 / 文件 / 链接 / 视频）和自定义分组。
 //!
 //! - 「全部」之后的收藏和分类按偏好 `clipboard.window.groupBar` 显示和排序，相邻的范围与分类之间加分隔线；
 //! - 范围始终有一个选中；分类、自定义分组再点一次取消；
@@ -104,6 +104,7 @@ pub(crate) fn entry_glyph(entry: GroupBarEntry) -> (IconName, SharedString) {
         GroupBarEntry::Image => (IconName::GroupImage, "image"),
         GroupBarEntry::Files => (IconName::GroupFiles, "files"),
         GroupBarEntry::Link => (IconName::Link, "link"),
+        GroupBarEntry::Video => (IconName::GroupVideo, "video"),
     };
     (icon, t(&format!("clipboard:groups.{key}")))
 }
@@ -272,6 +273,7 @@ impl GroupBar {
             Category::Image => ("group-image", GroupBarEntry::Image),
             Category::Files => ("group-files", GroupBarEntry::Files),
             Category::Link => ("group-link", GroupBarEntry::Link),
+            Category::Video => ("group-video", GroupBarEntry::Video),
         };
         let (icon, label) = entry_glyph(entry);
 

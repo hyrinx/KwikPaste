@@ -983,6 +983,10 @@ pub struct Window {
     /// 见 [`Window::add_link_to_released_group_bar`]。
     #[serde(default)]
     pub group_bar_knows_link: bool,
+    /// `group_bar` 由认识「视频」的版本保存过。2.0.x 写的文件没有这个字段，读入时补一次视频，
+    /// 见 [`Window::add_video_to_released_group_bar`]。
+    #[serde(default)]
+    pub group_bar_knows_video: bool,
     /// 隐藏窗口轻量化：剪贴板窗口隐藏后进入 dormant，非剪贴板窗口空闲后释放 WebView。
     pub lightweight_mode: bool,
     /// 非剪贴板窗口隐藏后释放 WebView 的空闲秒数。
@@ -1001,6 +1005,7 @@ impl Default for Window {
             select_group_on_open: WINDOW_OPEN_SELECTION_ALL.to_owned(),
             group_bar: GroupBarEntry::ALL.to_vec(),
             group_bar_knows_link: true,
+            group_bar_knows_video: true,
             lightweight_mode: true,
             idle_destroy_seconds: 60,
         }
@@ -1020,6 +1025,20 @@ impl Window {
             self.group_bar.push(Link);
         }
         self.group_bar_knows_link = true;
+    }
+
+    /// 认识「视频」之前的版本保存的分组栏没有视频：列表仍是当时的默认时补到末尾，改过的留给用户在
+    /// 外观页勾选。只补这一次，之后用户隐藏视频不会再补回来。
+    pub(crate) fn add_video_to_released_group_bar(&mut self) {
+        if self.group_bar_knows_video {
+            return;
+        }
+
+        use GroupBarEntry::{Favorite, Files, Image, Link, Text, Video};
+        if self.group_bar == [Favorite, Text, Image, Files, Link] {
+            self.group_bar.push(Video);
+        }
+        self.group_bar_knows_video = true;
     }
 }
 
@@ -1053,6 +1072,7 @@ pub enum WindowOpenCategorySelection {
     Image,
     Files,
     Link,
+    Video,
 }
 
 /// 分组栏上可以隐藏和排序的内置按钮；「全部」始终显示，不在其中。
@@ -1065,16 +1085,19 @@ pub enum GroupBarEntry {
     Files,
     /// 网址文本，与搜索筛选的「链接」同一判定。
     Link,
+    /// 视频文件（单文件视频记录，按扩展名判定）。
+    Video,
 }
 
 impl GroupBarEntry {
     /// 默认顺序。
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Favorite,
         Self::Text,
         Self::Image,
         Self::Files,
         Self::Link,
+        Self::Video,
     ];
 }
 

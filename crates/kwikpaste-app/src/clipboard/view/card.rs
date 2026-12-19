@@ -1066,6 +1066,16 @@ fn files_body(env: &CardEnv<'_>, rows: &[FileRow], file_icons: &[Option<Visual>]
                         })
                         .child(shared(&row.name)),
                 )
+                // 视频文件在文件名后带一个类型标签，和「图片」卡片一眼区分。
+                .when(row.is_video && rows.len() == 1, |line| {
+                    line.child(
+                        div()
+                            .flex_none()
+                            .kp_text(TextSize::Xs)
+                            .text_color(tokens.text.muted)
+                            .child(t("clipboard:types.video")),
+                    )
+                })
         }))
         .into_any_element()
 }

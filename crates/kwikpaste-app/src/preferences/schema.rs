@@ -290,7 +290,7 @@ const SMOOTH_SCROLLS: &[&str] = &["off", "fast", "standard", "slow"];
 /// 表情格子描边的四种效果，与 `EmojiCellStroke` 的 serde 值一致。
 const EMOJI_CELL_STROKES: &[&str] = &["off", "hover", "always", "strong"];
 const OPEN_RANGES: &[&str] = &["preserve", "all", "favorite"];
-const OPEN_CATEGORIES: &[&str] = &["preserve", "all", "text", "image", "files", "link"];
+const OPEN_CATEGORIES: &[&str] = &["preserve", "all", "text", "image", "files", "link", "video"];
 const HOVER_DELAYS: &[&str] = &["ms300", "ms500", "ms1000"];
 const TEXT_VIEWS: &[&str] = &["plain", "words"];
 /// 预览窗与卡片之间可选的距离（px）。

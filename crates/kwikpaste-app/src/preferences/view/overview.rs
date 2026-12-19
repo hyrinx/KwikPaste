@@ -1214,6 +1214,7 @@ fn category_icon(category: ContentCategory) -> PrefIcon {
         ContentCategory::Color => PrefIcon::Palette,
         ContentCategory::Path => PrefIcon::FolderOpen,
         ContentCategory::Image => PrefIcon::FileImage,
+        ContentCategory::Video => PrefIcon::FileVideo,
         ContentCategory::Files => PrefIcon::Files,
     }
 }

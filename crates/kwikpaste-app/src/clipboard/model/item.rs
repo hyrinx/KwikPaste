@@ -102,6 +102,9 @@ pub struct FileRow {
     pub is_dir: bool,
     #[serde(default)]
     pub is_image: bool,
+    /// 是否视频文件（按扩展名判定，与核心的 `sub_kind = video` 同一份扩展名表）。
+    #[serde(default)]
+    pub is_video: bool,
     /// 路径是否仍在磁盘上；不在时文件名划删除线。
     #[serde(default = "default_true")]
     pub exists: bool,

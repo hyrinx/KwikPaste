@@ -843,6 +843,12 @@ pub const IMAGE_FILE_EXTENSIONS: [&str; 13] = [
     "jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "ico", "tif", "tiff", "heic", "apng",
 ];
 
+/// 视频文件的扩展名（小写，大小写不敏感比对）：「视频」分组与单文件视频的 `sub_kind = video`。
+pub const VIDEO_FILE_EXTENSIONS: [&str; 26] = [
+    "mp4", "m4v", "mov", "mkv", "avi", "wmv", "flv", "f4v", "webm", "mpg", "mpeg", "mpe", "m2v",
+    "ts", "mts", "m2ts", "3gp", "3g2", "rm", "rmvb", "vob", "asf", "ogv", "dv", "divx", "mod",
+];
+
 /// 把当前查询的过滤条件追加到 `qb`（不含 ORDER BY / LIMIT / OFFSET），供列表查询与计数共用。
 fn push_filter_clauses(
     qb: &mut QueryBuilder<Sqlite>,
@@ -893,6 +899,12 @@ fn push_filter_clauses(
             None
         }
         Some(ClipboardGroupFilter::Files) => Some("clipboard_items.kind = 'files'"),
+        Some(ClipboardGroupFilter::Video) => {
+            // 视频文件与单文件图片同一套：入库时写 sub_kind='video'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Video);
+            None
+        }
         Some(ClipboardGroupFilter::Link) => {
             qb.push(" AND clipboard_items.sub_kind = ")
                 .push_bind(ClipboardSubKind::Url);

@@ -252,6 +252,7 @@ fn load_from_disk(path: &Path) -> Option<(Settings, SettingsLoadReport)> {
         Ok(content) => {
             let (mut settings, report) = lenient::parse(&content);
             settings.clipboard.window.add_link_to_released_group_bar();
+            settings.clipboard.window.add_video_to_released_group_bar();
             Some((settings, report))
         }
         Err(err) => {
@@ -290,6 +291,7 @@ pub(crate) fn read_replacement(path: &Path) -> Result<Settings> {
     let mut next: Settings = serde_json::from_str(&content)
         .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings file: {err}")))?;
     next.clipboard.window.add_link_to_released_group_bar();
+    next.clipboard.window.add_video_to_released_group_bar();
 
     validate_settings(&next)?;
     Ok(next)
@@ -576,7 +578,14 @@ mod tests {
         let store = load(serde_json::json!(["favorite", "text", "image", "files"]))?;
         assert_eq!(
             store.snapshot().clipboard.window.group_bar,
-            [Favorite, Text, Image, Files, Link]
+            [
+                Favorite,
+                Text,
+                Image,
+                Files,
+                Link,
+                crate::settings::GroupBarEntry::Video
+            ]
         );
         store.update(serde_json::json!({"clipboard": {"window": {"groupBar": ["favorite", "text", "image", "files"]}}}))?;
         let reloaded = SettingsStore::new(&fixture.paths, None)?;

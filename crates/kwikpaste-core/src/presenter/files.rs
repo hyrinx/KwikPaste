@@ -6,7 +6,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::clipboard::{get_icon_cache_key, icon_png, FileIconStore, DIR_CACHE_KEY};
-use crate::db::items::IMAGE_FILE_EXTENSIONS;
+use crate::db::items::{IMAGE_FILE_EXTENSIONS, VIDEO_FILE_EXTENSIONS};
 use crate::db::models::Platform;
 use crate::error::{AppError, Result};
 
@@ -76,6 +76,15 @@ pub fn is_image_path(path: &str) -> bool {
     };
 
     IMAGE_FILE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+}
+
+/// 按扩展名（大小写不敏感）判断常见视频格式，与 [`is_image_path`] 同一套判定。
+pub fn is_video_path(path: &str) -> bool {
+    let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+
+    VIDEO_FILE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
 }
 
 /// 解析文件 icon 路径：优先命中缓存，未命中时在路径存在的前提下抽取并落盘缓存。
@@ -150,6 +159,10 @@ mod tests {
         assert!(is_image_path("/a/b.heic"));
         assert!(!is_image_path("/a/b.txt"));
         assert!(!is_image_path("/a/png"));
+        assert!(is_video_path("C:/a/b.MP4"));
+        assert!(is_video_path("/a/b.mkv"));
+        assert!(!is_video_path("/a/b.png"));
+        assert!(!is_video_path("/a/video"));
     }
 
     #[test]

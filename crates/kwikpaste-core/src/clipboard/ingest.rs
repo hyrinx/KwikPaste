@@ -288,9 +288,19 @@ pub fn build_item_with_settings(
                     .collect::<Vec<_>>()
                     .join("\n");
 
-                // 只复制了一个图片文件时，语义上就是「图片」；多文件或非图片保持 None。
-                let sub_kind = (files.len() == 1 && files.first().is_some_and(|p| crate::presenter::is_image_path(p)))
-                    .then_some(ClipboardSubKind::Image);
+                // 只复制了一个图片 / 视频文件时，语义上就是「图片」「视频」；多文件或其它类型保持 None。
+                let sub_kind = if files.len() == 1 {
+                    let only = files.first().map(String::as_str).unwrap_or("");
+                    if crate::presenter::is_image_path(only) {
+                        Some(ClipboardSubKind::Image)
+                    } else if crate::presenter::is_video_path(only) {
+                        Some(ClipboardSubKind::Video)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
 
                 Some(Draft {
                     kind: ClipboardKind::Files,
@@ -404,7 +414,7 @@ mod tests {
 
     #[test]
     fn custom_ignore_sensitive_and_collect_secrets_apply_to_plain_source() {
-        use super::super::rules::{tests::rule, CompiledRules, RuleAction};
+        use super::super::rules::{CompiledRules, RuleAction, tests::rule};
         let (_dir, store) = store();
         let payload = text_payload(
             "正文 ABC-12345 结束",
@@ -865,10 +875,31 @@ mod tests {
     fn single_image_file_gets_image_sub_kind() {
         let (_d, s) = store();
         for (files, expected) in [
-            (vec!["C:////pics////a.PNG".to_owned()], Some(ClipboardSubKind::Image)),
+            (
+                vec!["C:////pics////a.PNG".to_owned()],
+                Some(ClipboardSubKind::Image),
+            ),
             (vec!["C:////docs////a.txt".to_owned()], None),
             (
-                vec!["C:////pics////a.png".to_owned(), "C:////pics////b.png".to_owned()],
+                vec!["C:////videos////a.MP4".to_owned()],
+                Some(ClipboardSubKind::Video),
+            ),
+            (
+                vec!["C:////videos////a.mkv".to_owned()],
+                Some(ClipboardSubKind::Video),
+            ),
+            (
+                vec![
+                    "C:////pics////a.png".to_owned(),
+                    "C:////pics////b.png".to_owned(),
+                ],
+                None,
+            ),
+            (
+                vec![
+                    "C:////videos////a.mp4".to_owned(),
+                    "C:////videos////b.mp4".to_owned(),
+                ],
                 None,
             ),
         ] {
@@ -971,9 +1002,10 @@ mod tests {
         .unwrap();
 
         assert!(item.is_none());
-        assert!(!s
-            .origin_path(&format!("{}.png", blake3::hash(&bytes).to_hex()))
-            .exists());
+        assert!(
+            !s.origin_path(&format!("{}.png", blake3::hash(&bytes).to_hex()))
+                .exists()
+        );
     }
 
     #[test]
@@ -999,9 +1031,11 @@ mod tests {
     #[test]
     fn blank_text_yields_none() {
         let (_d, s) = store();
-        assert!(build_item(&s, &text_payload("  \n\t", None, None))
-            .unwrap()
-            .is_none());
+        assert!(
+            build_item(&s, &text_payload("  \n\t", None, None))
+                .unwrap()
+                .is_none()
+        );
     }
 
     // 前后空行原样入库，去重仍把它和 trim 后的同一段文字当成一条。

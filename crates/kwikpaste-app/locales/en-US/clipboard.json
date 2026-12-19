@@ -91,7 +91,8 @@
     "removeIcon": "Remove custom icon",
     "showInBar": "Show \"{{name}}\" in the group bar",
     "text": "Text",
-    "useCustomIcon": "Use custom SVG"
+    "useCustomIcon": "Use custom SVG",
+    "video": "Video"
   },
   "header": {
     "layoutSingle": "Switch to single column",
@@ -220,6 +221,7 @@
     "path": "Path",
     "rtf": "RTF",
     "text": "Text",
-    "url": "Link"
+    "url": "Link",
+    "video": "Video"
   }
 }

@@ -19,7 +19,7 @@ const TOP_SOURCE_APPS: usize = 6;
 /// 采集趋势覆盖的天数（含今天）。
 pub const DAILY_TREND_DAYS: u32 = 30;
 
-/// 数据概览里的内容类别：文本按识别出的子类型拆开，图片、文件各成一类。
+/// 数据概览里的内容类别：文本按识别出的子类型拆开，图片、视频、文件各成一类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ContentCategory {
@@ -31,11 +31,12 @@ pub enum ContentCategory {
     Color,
     Path,
     Image,
+    Video,
     Files,
 }
 
 impl ContentCategory {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Text,
         Self::Html,
         Self::Rtf,
@@ -44,6 +45,7 @@ impl ContentCategory {
         Self::Color,
         Self::Path,
         Self::Image,
+        Self::Video,
         Self::Files,
     ];
 
@@ -53,7 +55,8 @@ impl ContentCategory {
             Some(ClipboardSubKind::Email) => Self::Email,
             Some(ClipboardSubKind::Color) => Self::Color,
             Some(ClipboardSubKind::Path) => Self::Path,
-            // 统计分类按 kind 划分：图片记录归 Image、单文件图片归 Files，与 sql_condition 一致。
+            // 视频文件记录归 Video；其余按 kind 划分：图片记录归 Image、单文件图片归 Files，与 sql_condition 一致。
+            Some(ClipboardSubKind::Video) => Self::Video,
             None | Some(ClipboardSubKind::Image) => match kind {
                 ClipboardKind::Text => Self::Text,
                 ClipboardKind::Html => Self::Html,
@@ -76,7 +79,8 @@ impl ContentCategory {
             Self::Color => "sub_kind = 'color'",
             Self::Path => "sub_kind = 'path'",
             Self::Image => "kind = 'image'",
-            Self::Files => "kind = 'files'",
+            Self::Video => "kind = 'files' AND sub_kind = 'video'",
+            Self::Files => "kind = 'files' AND (sub_kind IS NULL OR sub_kind NOT IN ('image', 'video'))",
         }
     }
 }

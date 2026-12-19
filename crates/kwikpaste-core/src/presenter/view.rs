@@ -163,6 +163,6 @@ pub struct FileEntry {
 pub enum FilesPreviewKind {
     /// 单文件且为图片，直接渲染图片预览。
     ImagePreview,
-    /// 多文件或非图片，渲染图标 + 文件名列表。
+    /// 多文件、非图片（或视频等），渲染图标 + 文件名列表。
     List,
 }

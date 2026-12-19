@@ -18,7 +18,8 @@
       "files": "文件",
       "image": "图片",
       "link": "链接",
-      "text": "文本"
+      "text": "文本",
+      "video": "视频"
     },
     "category": "暂无{{category}}记录",
     "clearFilters": "清除筛选条件",
@@ -91,7 +92,8 @@
     "removeIcon": "删除自定义图标",
     "showInBar": "在分组栏显示「{{name}}」",
     "text": "文本",
-    "useCustomIcon": "使用自定义 SVG"
+    "useCustomIcon": "使用自定义 SVG",
+    "video": "视频"
   },
   "header": {
     "layoutSingle": "切换到单栏",
@@ -220,6 +222,7 @@
     "path": "路径",
     "rtf": "RTF",
     "text": "文本",
-    "url": "链接"
+    "url": "链接",
+    "video": "视频"
   }
 }

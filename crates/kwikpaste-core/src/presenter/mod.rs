@@ -10,7 +10,7 @@ mod preview;
 mod text;
 mod view;
 
-pub use files::{is_image_path, FileIconResult};
+pub use files::{is_image_path, is_video_path, FileIconResult};
 pub use html::{
     parse_preview_html, PreviewBlock, PreviewDocument, PreviewInline, PreviewInlineStyle,
 };
