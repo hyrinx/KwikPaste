@@ -377,7 +377,13 @@ mod tests {
         };
         old.run(&pool).await.unwrap();
         for (id, kind, sub_kind, content, search_text) in [
-            ("html-url", "text", "html", "<a href=\"https://x.com\">x</a>", "https://x.com"),
+            (
+                "html-url",
+                "text",
+                "html",
+                "<a href=\"https://x.com\">x</a>",
+                "https://x.com",
+            ),
             ("rtf-plain", "text", "rtf", "{\\rtf1 hello}", "hello world"),
             ("text-url", "text", "url", "https://y.com", "https://y.com"),
             ("img", "image", "image", "a.png", "a.png"),
@@ -405,10 +411,19 @@ mod tests {
                 .unwrap()
             }
         };
-        assert_eq!(row("html-url").await, ("html".to_owned(), Some("url".to_owned())));
+        assert_eq!(
+            row("html-url").await,
+            ("html".to_owned(), Some("url".to_owned()))
+        );
         assert_eq!(row("rtf-plain").await, ("rtf".to_owned(), None));
-        assert_eq!(row("text-url").await, ("text".to_owned(), Some("url".to_owned())));
-        assert_eq!(row("img").await, ("image".to_owned(), Some("image".to_owned())));
+        assert_eq!(
+            row("text-url").await,
+            ("text".to_owned(), Some("url".to_owned()))
+        );
+        assert_eq!(
+            row("img").await,
+            ("image".to_owned(), Some("image".to_owned()))
+        );
         // 幂等：再跑一次没有旧值可转。
         assert_eq!(convert_legacy_sub_kind(&pool).await.unwrap(), 0);
     }

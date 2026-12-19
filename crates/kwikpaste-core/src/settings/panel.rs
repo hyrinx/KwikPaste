@@ -342,9 +342,7 @@ pub fn panel_key_conflict(
             shortcuts.screenshot_translate.clone(),
         ),
     ];
-    if shortcuts.quick_paste.modifiers
-        != crate::settings::QuickPasteModifiers::Disabled
-    {
+    if shortcuts.quick_paste.modifiers != crate::settings::QuickPasteModifiers::Disabled {
         globals.extend(('0'..='9').map(|key| {
             (
                 "quickPaste",

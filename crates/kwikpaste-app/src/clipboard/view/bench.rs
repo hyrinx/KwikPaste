@@ -208,7 +208,9 @@ impl Bench {
         {
             let total = start.elapsed().as_secs_f64() * 1000.0;
             bench.first_shown_ms = Some(total);
-            bench.note(format!("cold start process→first list frame: {total:.2} ms"));
+            bench.note(format!(
+                "cold start process→first list frame: {total:.2} ms"
+            ));
         }
         // 有检查或方向键计时在等结果时持续出帧，免得静止时一直等到下一个步骤。
         if !bench.checks.is_empty() || bench.reveal_started.is_some() {
@@ -236,7 +238,9 @@ impl Bench {
         {
             let ms = (now - sent).as_secs_f64() * 1000.0;
             let after_total = list.total();
-            bench.search_ms.push((keyword.clone(), ms, before_total, after_total));
+            bench
+                .search_ms
+                .push((keyword.clone(), ms, before_total, after_total));
             bench.search_pending = None;
             bench.note(format!(
                 "search '{keyword}': {ms:.2} ms (total {before_total} -> {after_total})"
@@ -570,7 +574,12 @@ fn schedule() -> Vec<(f32, Step)> {
         (54.2, Step::SearchType { keyword: "https" }),
         (55.4, Step::SearchType { keyword: "xq9z" }),
         (56.6, Step::SearchType { keyword: "a" }),
-        (57.8, Step::SearchType { keyword: "https example" }),
+        (
+            57.8,
+            Step::SearchType {
+                keyword: "https example",
+            },
+        ),
         (59.0, Step::SearchClear),
         (60.0, Step::Finish),
     ]);

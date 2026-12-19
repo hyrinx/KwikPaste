@@ -1307,7 +1307,11 @@ mod tests {
         image.sub_kind = Some(ClipboardSubKind::Image);
         insert_item(&pool, &image).await.unwrap();
         for (id, content, sub_kind) in [
-            ("photo", "C:////pics////a.PNG", Some(ClipboardSubKind::Image)),
+            (
+                "photo",
+                "C:////pics////a.PNG",
+                Some(ClipboardSubKind::Image),
+            ),
             ("many", "C:////pics////a.png//nC:////pics////b.png", None),
             ("doc", "C:////docs////a.txt", None),
         ] {
@@ -2583,7 +2587,11 @@ mod tests {
     /// 返回 `EXPLAIN QUERY PLAN` 的 detail 列，逐行一个计划节点。
     async fn query_plan(pool: &SqlitePool, q: &ClipboardItemQuery) -> Vec<String> {
         let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("EXPLAIN QUERY PLAN ");
-        push_list_query(&mut qb, q, &KeywordFilter::from_keyword(q.keyword.as_deref()));
+        push_list_query(
+            &mut qb,
+            q,
+            &KeywordFilter::from_keyword(q.keyword.as_deref()),
+        );
         let rows: Vec<(i64, i64, i64, String)> = qb.build_query_as().fetch_all(pool).await.unwrap();
         rows.into_iter().map(|row| row.3).collect()
     }

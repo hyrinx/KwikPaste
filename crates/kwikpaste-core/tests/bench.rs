@@ -185,11 +185,7 @@ async fn run_query_cases(pool: &SqlitePool, label: &str) {
     }
 
     // 5. 跨 kind 集合 + keyword；分组/关键字 × 深分页
-    let text_kinds = vec![
-        ClipboardKind::Text,
-        ClipboardKind::Html,
-        ClipboardKind::Rtf,
-    ];
+    let text_kinds = vec![ClipboardKind::Text, ClipboardKind::Html, ClipboardKind::Rtf];
     for (name, q) in [
         (
             "kinds=[text,html,rtf]",
@@ -375,12 +371,19 @@ async fn bench_cleanup_run(db: String, label: String) {
     bench_report(
         &label,
         "clear_items sql",
-        &format!("before={before} after={after} removed={} ms={ms:.3}ms", outcome.removed),
+        &format!(
+            "before={before} after={after} removed={} ms={ms:.3}ms",
+            outcome.removed
+        ),
     );
     let page = kwikpaste_core::db::items::reusable_page_bytes(&pool)
         .await
         .expect("freelist bytes");
-    bench_report(&label, "reusable pages after clear", &format!("{page} bytes"));
+    bench_report(
+        &label,
+        "reusable pages after clear",
+        &format!("{page} bytes"),
+    );
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -539,7 +542,10 @@ fn bench_large_text_run(db: &str, label: &str) {
             "<html><body>{}</body></html>",
             "<p style=\"color:red\">hello <b>world</b></p>".repeat(120_000)
         );
-        let big_rtf = format!("{{\\rtf1 {}", "\\b hello \\i world\\i0 \\b0 ".repeat(90_000));
+        let big_rtf = format!(
+            "{{\\rtf1 {}",
+            "\\b hello \\i world\\i0 \\b0 ".repeat(90_000)
+        );
         let payloads = [
             (
                 "10MB text",
@@ -575,7 +581,9 @@ fn bench_large_text_run(db: &str, label: &str) {
                     .expect("some item");
             let build_ms = t.elapsed().as_secs_f64() * 1000.0;
             let t = Instant::now();
-            let r = runtime.block_on(core.store_item(item, None)).expect("store");
+            let r = runtime
+                .block_on(core.store_item(item, None))
+                .expect("store");
             let store_ms = t.elapsed().as_secs_f64() * 1000.0;
             bench_report(
                 &label,

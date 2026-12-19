@@ -73,7 +73,12 @@ pub fn icon_button(
             button.chip_hover,
             button.pressed,
         ),
-        Look::TabActive => (button.chip_foreground, None, button.chip_hover, button.pressed),
+        Look::TabActive => (
+            button.chip_foreground,
+            None,
+            button.chip_hover,
+            button.pressed,
+        ),
     };
     let hover_color = if look == Look::Text {
         semantic.text.primary

@@ -554,119 +554,119 @@ const SCREENSHOT_KEYWORDS: &[&str] = &[
 fn shortcut_sections() -> Vec<Section> {
     vec![
         Section {
-        id: "globalShortcuts",
-        settings: vec![
-            Setting::new("shortcuts.openClipboard", Control::ShortcutRecorder)
-                .path("shortcuts.openClipboard")
+            id: "globalShortcuts",
+            settings: vec![
+                Setting::new("shortcuts.openClipboard", Control::ShortcutRecorder)
+                    .path("shortcuts.openClipboard")
+                    .keywords(&[
+                        "shortcut",
+                        "hotkey",
+                        "快捷键",
+                        "open",
+                        "double tap",
+                        "双击",
+                        "mouse",
+                        "middle click",
+                        "side button",
+                        "鼠标",
+                        "win",
+                        "winv",
+                        "clipboard history",
+                    ]),
+                Setting::new(
+                    "shortcuts.doubleTap",
+                    Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
+                )
+                .path("shortcuts.doubleTap.key")
+                .keywords(DOUBLE_TAP_KEYWORDS)
+                .child_of("shortcuts.openClipboard", |_| false),
+                Setting::new(
+                    "shortcuts.doubleTapSide",
+                    Control::Select(Options::Values(KEY_SIDES)),
+                )
+                .path("shortcuts.doubleTap.side")
+                .keywords(DOUBLE_TAP_KEYWORDS)
+                .child_of("shortcuts.doubleTap", |_| false),
+                #[cfg(target_os = "windows")]
+                Setting::new(
+                    "shortcuts.mouseTrigger",
+                    Control::Select(Options::Values(MOUSE_TRIGGERS)),
+                )
+                .path("shortcuts.mouseTrigger")
                 .keywords(&[
-                    "shortcut",
-                    "hotkey",
-                    "快捷键",
-                    "open",
-                    "double tap",
-                    "双击",
                     "mouse",
                     "middle click",
+                    "middle button",
                     "side button",
-                    "鼠标",
-                    "win",
-                    "winv",
-                    "clipboard history",
-                ]),
-            Setting::new(
-                "shortcuts.doubleTap",
-                Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
-            )
-            .path("shortcuts.doubleTap.key")
-            .keywords(DOUBLE_TAP_KEYWORDS)
-            .child_of("shortcuts.openClipboard", |_| false),
-            Setting::new(
-                "shortcuts.doubleTapSide",
-                Control::Select(Options::Values(KEY_SIDES)),
-            )
-            .path("shortcuts.doubleTap.side")
-            .keywords(DOUBLE_TAP_KEYWORDS)
-            .child_of("shortcuts.doubleTap", |_| false),
-            #[cfg(target_os = "windows")]
-            Setting::new(
-                "shortcuts.mouseTrigger",
-                Control::Select(Options::Values(MOUSE_TRIGGERS)),
-            )
-            .path("shortcuts.mouseTrigger")
-            .keywords(&[
-                "mouse",
-                "middle click",
-                "middle button",
-                "side button",
-                "back",
-                "forward",
-                "xbutton",
-                "wheel",
-            ])
-            .child_of("shortcuts.openClipboard", |_| false),
-            #[cfg(target_os = "windows")]
-            Setting::new("shortcuts.winV", Control::Switch)
-                .path("shortcuts.winV")
-                .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
-            Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
-                .path("shortcuts.pastePlain")
+                    "back",
+                    "forward",
+                    "xbutton",
+                    "wheel",
+                ])
+                .child_of("shortcuts.openClipboard", |_| false),
+                #[cfg(target_os = "windows")]
+                Setting::new("shortcuts.winV", Control::Switch)
+                    .path("shortcuts.winV")
+                    .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
+                Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
+                    .path("shortcuts.pastePlain")
+                    .keywords(&[
+                        "shortcut",
+                        "hotkey",
+                        "快捷键",
+                        "plain",
+                        "text",
+                        "paste",
+                        "纯文本",
+                    ]),
+                Setting::new("shortcuts.screenshotOcr", Control::ShortcutRecorder)
+                    .path("shortcuts.screenshotOcr")
+                    .keywords(SCREENSHOT_KEYWORDS),
+                Setting::new("shortcuts.screenshotTranslate", Control::ShortcutRecorder)
+                    .path("shortcuts.screenshotTranslate")
+                    .keywords(SCREENSHOT_KEYWORDS),
+                Setting::new(
+                    "shortcuts.quickPaste",
+                    Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
+                )
+                .path("shortcuts.quickPaste.modifiers")
                 .keywords(&[
-                    "shortcut",
-                    "hotkey",
+                    "quick paste",
                     "快捷键",
-                    "plain",
-                    "text",
+                    "number",
+                    "digit",
                     "paste",
-                    "纯文本",
+                    "modifier",
+                    "ctrl",
+                    "alt",
+                    "shift",
                 ]),
-            Setting::new("shortcuts.screenshotOcr", Control::ShortcutRecorder)
-                .path("shortcuts.screenshotOcr")
-                .keywords(SCREENSHOT_KEYWORDS),
-            Setting::new("shortcuts.screenshotTranslate", Control::ShortcutRecorder)
-                .path("shortcuts.screenshotTranslate")
-                .keywords(SCREENSHOT_KEYWORDS),
-            Setting::new(
-                "shortcuts.quickPaste",
-                Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
-            )
-            .path("shortcuts.quickPaste.modifiers")
-            .keywords(&[
-                "quick paste",
-                "快捷键",
-                "number",
-                "digit",
-                "paste",
-                "modifier",
-                "ctrl",
-                "alt",
-                "shift",
-            ]),
-            Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
-                .path("shortcuts.openPreference")
-                .keywords(&["shortcut", "hotkey", "快捷键", "preference"]),
-        ],
+                Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
+                    .path("shortcuts.openPreference")
+                    .keywords(&["shortcut", "hotkey", "快捷键", "preference"]),
+            ],
         },
         Section {
-        id: "panelShortcuts",
-        settings: vec![
-            Setting::new("shortcuts.panel", Control::PanelShortcuts).keywords(&[
-                "shortcut", "hotkey", "key", "window", "favorite", "pin", "copy", "delete",
-                "收藏", "置顶", "复制", "删除", "按键",
-            ]),
-        ],
+            id: "panelShortcuts",
+            settings: vec![
+                Setting::new("shortcuts.panel", Control::PanelShortcuts).keywords(&[
+                    "shortcut", "hotkey", "key", "window", "favorite", "pin", "copy", "delete",
+                    "收藏", "置顶", "复制", "删除", "按键",
+                ]),
+            ],
         },
         Section {
-        id: "shortcutPause",
-        settings: vec![
-            // TODO: macOS 还没有全屏判断（见 `kwikpaste_os::mac::trigger_pause`），先只在 Windows 显示。
-            #[cfg(target_os = "windows")]
-            Setting::new("shortcuts.pauseInFullscreen", Control::Switch)
-                .path("shortcuts.pauseInFullscreen")
-                .keywords(PAUSE_KEYWORDS),
-            Setting::new("shortcuts.pauseApps", Control::AppExclusion)
-                .path("shortcuts.pauseAppIds")
-                .keywords(PAUSE_KEYWORDS),
-        ],
+            id: "shortcutPause",
+            settings: vec![
+                // TODO: macOS 还没有全屏判断（见 `kwikpaste_os::mac::trigger_pause`），先只在 Windows 显示。
+                #[cfg(target_os = "windows")]
+                Setting::new("shortcuts.pauseInFullscreen", Control::Switch)
+                    .path("shortcuts.pauseInFullscreen")
+                    .keywords(PAUSE_KEYWORDS),
+                Setting::new("shortcuts.pauseApps", Control::AppExclusion)
+                    .path("shortcuts.pauseAppIds")
+                    .keywords(PAUSE_KEYWORDS),
+            ],
         },
     ]
 }
@@ -905,14 +905,16 @@ fn appearance_sections() -> Vec<Section> {
 fn symbols_sections() -> Vec<Section> {
     vec![Section {
         id: "symbols",
-        settings: vec![Setting::new(
-            "emoji.cellStroke",
-            Control::Tiles(TilesKind::EmojiCellStroke),
-        )
-        .path("symbols.emoji.cellStroke")
-        .keywords(&[
-            "emoji", "stroke", "border", "grid", "表情", "格子", "描边", "边框",
-        ])],
+        settings: vec![
+            Setting::new(
+                "emoji.cellStroke",
+                Control::Tiles(TilesKind::EmojiCellStroke),
+            )
+            .path("symbols.emoji.cellStroke")
+            .keywords(&[
+                "emoji", "stroke", "border", "grid", "表情", "格子", "描边", "边框",
+            ]),
+        ],
     }]
 }
 
@@ -1510,10 +1512,7 @@ mod tests {
             find("appearance.panelLayout"),
             (TabId::Appearance, "layout", false)
         );
-        assert_eq!(
-            find("emoji.cellStroke"),
-            (TabId::Symbols, "symbols", false)
-        );
+        assert_eq!(find("emoji.cellStroke"), (TabId::Symbols, "symbols", false));
         assert_eq!(
             find("appearance.headerRow"),
             (TabId::Appearance, "cards", false)
@@ -1577,7 +1576,10 @@ mod tests {
     #[test]
     fn appearance_and_shortcuts_sections_have_tabs_without_advanced_rows() {
         for (sections, names) in [
-            (appearance_sections(), &["appearance", "layout", "cards"][..]),
+            (
+                appearance_sections(),
+                &["appearance", "layout", "cards"][..],
+            ),
             (
                 shortcut_sections(),
                 &["globalShortcuts", "panelShortcuts", "shortcutPause"][..],

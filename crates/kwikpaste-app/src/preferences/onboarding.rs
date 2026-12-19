@@ -781,10 +781,9 @@ impl Onboarding {
                 };
             let control = if id == "shortcuts.doubleTap" {
                 match self.selects.get("shortcuts.doubleTapSide") {
-                    Some(state) => view::double_tap_controls(
-                        view::double_tap_side_dropdown(state),
-                        control,
-                    ),
+                    Some(state) => {
+                        view::double_tap_controls(view::double_tap_side_dropdown(state), control)
+                    }
                     None => control,
                 }
             } else {
