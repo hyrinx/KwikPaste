@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KwikPaste · 双栏模式重设计</title>
+<style>
+  :root {
+    --page-bg: #f2f2ef;
+    --page-glow: rgba(255, 255, 255, 0.9);
+    --ink: #1b1f24;
+    --ink-2: #4c545f;
+    --muted: #7c8491;
+    --line: rgba(20, 24, 31, 0.09);
+    --panel: rgba(255, 255, 255, 0.72);
+    --panel-border: rgba(20, 24, 31, 0.08);
+
+    --app-bg: #ffffff;
+    --app-border: #e5e7eb;
+    --app-shadow: 0 1px 0 rgba(255,255,255,0.7) inset, 0 30px 70px -28px rgba(17, 24, 39, 0.32), 0 8px 24px -12px rgba(17, 24, 39, 0.16);
+    --surface: #f3f4f6;
+    --surface-2: #f7f8fa;
+    --hover: #f2f3f5;
+    --chip: #e9ebef;
+    --chip-fg: #1f2328;
+    --divider: #e8eaee;
+    --text-1: #1f2328;
+    --text-2: #555d69;
+    --text-3: #8b929d;
+    --icon: #5d6572;
+    --accent: #4066f0;
+    --accent-soft: #eef2ff;
+    --accent-line: #c7d2fe;
+    --star: #f0a51c;
+    --cell-border: #e7e9ee;
+    --card-hover: #f6f7f9;
+    --popover-bg: #ffffff;
+    --popover-border: #e4e7ec;
+    --popover-shadow: 0 16px 40px -16px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(15, 23, 42, 0.06);
+    --ok-bg: #ecfdf3;
+    --ok-fg: #12805c;
+    --warn-bg: #fff7e6;
+    --warn-fg: #a16207;
+    --radius-app: 18px;
+    --app-w: 392px;
+  }
+  html[data-theme="dark"] {
+    --page-bg: #101114;
+    --page-glow: rgba(255, 255, 255, 0.035);
+    --ink: #f3f4f6;
+    --ink-2: #c3c8d1;
+    --muted: #8f96a3;
+    --line: rgba(255, 255, 255, 0.09);
+    --panel: rgba(255, 255, 255, 0.035);
+    --panel-border: rgba(255, 255, 255, 0.08);
+
+    --app-bg: #17191d;
+    --app-border: #292c33;
+    --app-shadow: 0 40px 90px -36px rgba(0, 0, 0, 0.8), 0 10px 30px -14px rgba(0, 0, 0, 0.6);
+    --surface: #22252b;
+    --surface-2: #1e2126;
+    --hover: #23262c;
+    --chip: #2c3038;
+    --chip-fg: #f2f3f5;
+    --divider: #2a2d34;
+    --text-1: #eef0f3;
+    --text-2: #b6bcc7;
+    --text-3: #7e8692;
+    --icon: #9aa2af;
+    --accent: #7c94ff;
+    --accent-soft: rgba(124, 148, 255, 0.14);
+    --accent-line: rgba(124, 148, 255, 0.35);
+    --star: #f2b441;
+    --cell-border: #2c3037;
+    --card-hover: #1e2127;
+    --popover-bg: #1d2025;
+    --popover-border: #30343c;
+    --popover-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.7), 0 2px 10px rgba(0, 0, 0, 0.35);
+    --ok-bg: rgba(18, 128, 92, 0.18);
+    --ok-fg: #5fd3a8;
+    --warn-bg: rgba(161, 98, 7, 0.2);
+    --warn-fg: #f2c15a;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    color: var(--ink);
+    background:
+      radial-gradient(900px 520px at 18% -10%, var(--page-glow), transparent 62%),
+      radial-gradient(800px 500px at 100% 0%, rgba(64, 102, 240, 0.06), transparent 55%),
+      var(--page-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: 0.01em;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  svg { display: block; }
+
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 34px 32px 48px; }
+
+  /* ---------- page header ---------- */
+  .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--ink-2); padding: 5px 10px 5px 8px; border-radius: 99px;
+    border: 1px solid var(--panel-border); background: var(--panel);
+  }
+  .eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  h1 { margin: 14px 0 8px; font-size: clamp(28px, 3.4vw, 40px); line-height: 1.12; letter-spacing: -0.02em; font-weight: 720; }
+  .lede { margin: 0; max-width: 720px; color: var(--ink-2); font-size: 14.5px; line-height: 1.75; }
+  .lede b { color: var(--ink); font-weight: 620; }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex: none; padding-top: 4px; }
+  .ghost-btn {
+    height: 34px; padding: 0 13px; border-radius: 10px; display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--panel-border); background: var(--panel); color: var(--ink-2);
+    font-size: 12.5px; font-weight: 560; transition: background .16s, color .16s, border-color .16s;
+  }
+  .ghost-btn:hover { color: var(--ink); border-color: var(--line); background: var(--app-bg); }
+  .ghost-btn .kbd { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* ---------- layout ---------- */
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 356px; gap: 24px; align-items: start; }
+  @media (max-width: 1120px) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- stage ---------- */
+  .stage-card {
+    position: relative; border-radius: 24px; border: 1px solid var(--panel-border);
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.85), transparent 55%),
+      linear-gradient(180deg, rgba(226, 229, 235, 0.72), rgba(236, 238, 242, 0.5));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.7);
+    overflow: hidden;
+  }
+  html[data-theme="dark"] .stage-card {
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.05), transparent 55%),
+      linear-gradient(180deg, #16181c, #131519);
+  }
+  .stage-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding: 16px 20px 0;
+  }
+  .seg {
+    display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px;
+    background: var(--surface); border: 1px solid var(--panel-border);
+  }
+  .seg button {
+    height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; font-weight: 560; color: var(--ink-2);
+    display: inline-flex; align-items: center; gap: 6px; transition: background .15s, color .15s, box-shadow .15s;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button.on { background: var(--app-bg); color: var(--ink); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+  .state-capsule {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2);
+    padding: 7px 12px; border-radius: 99px; border: 1px solid var(--panel-border); background: var(--panel);
+    white-space: nowrap;
+  }
+  .state-capsule i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .state-capsule b { font-weight: 620; color: var(--ink); }
+
+  .stage {
+    position: relative; padding: 28px 24px 22px; display: flex; justify-content: center;
+    overflow-x: auto; overflow-y: hidden; min-height: 700px;
+  }
+  .stage::before {
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(20, 24, 31, 0.055) 1px, transparent 1px);
+    background-size: 18px 18px; opacity: .55; pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+    mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+  }
+  html[data-theme="dark"] .stage::before { background-image: radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px); opacity: .35; }
+
+  /* ---------- app window ---------- */
+  .app {
+    position: relative; z-index: 1; width: var(--app-w); height: 646px; flex: none;
+    background: var(--app-bg); border: 1px solid var(--app-border); border-radius: var(--radius-app);
+    box-shadow: var(--app-shadow); overflow: hidden;
+    display: flex; flex-direction: column;
+    transition: width .34s cubic-bezier(.22, .8, .3, 1);
+  }
+  .app.split { --app-w: 784px; }
+  .app-header {
+    flex: none; height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 12px;
+    -webkit-app-region: drag; user-select: none;
+  }
+  .logo {
+    width: 28px; height: 28px; border-radius: 9px; flex: none; display: grid; place-items: center;
+    background: linear-gradient(145deg, #4d6df5, #6d55e8); color: #fff;
+    box-shadow: 0 4px 10px -4px rgba(77, 109, 245, .8), inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .search {
+    flex: 1; min-width: 0; height: 34px; border-radius: 10px; background: var(--surface);
+    display: flex; align-items: center; gap: 8px; padding: 0 11px; color: var(--text-3); font-size: 13px;
+    border: 1px solid transparent; transition: border-color .15s, background .15s;
+  }
+  .search:hover { border-color: var(--panel-border); }
+  .search .ph { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search .caret { width: 1px; height: 15px; background: var(--accent); opacity: .0; }
+  .hbtn {
+    width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center;
+    color: var(--icon); transition: background .15s, color .15s;
+  }
+  .hbtn:hover { background: var(--hover); color: var(--text-1); }
+  .hbtn.pin-on { color: var(--accent); }
+
+  .app-body { flex: 1; min-height: 0; display: flex; }
+  .pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .vdivider { flex: none; width: 1px; background: var(--divider); }
+
+  /* ---------- bar ---------- */
+  .bar {
+    position: relative; flex: none; height: 38px; display: flex; align-items: center; gap: 5px;
+    padding: 0 12px 4px; color: var(--icon);
+  }
+  .bar .spacer { flex: 1; min-width: 4px; height: 24px; }
+  .ibtn {
+    width: 26px; height: 26px; border-radius: 8px; flex: none; display: grid; place-items: center;
+    color: var(--icon); transition: background .14s, color .14s; position: relative;
+  }
+  .ibtn:hover { background: var(--hover); color: var(--text-1); }
+  .ibtn.chip { background: var(--chip); color: var(--chip-fg); }
+  .ibtn.chip:hover { background: var(--chip); color: var(--chip-fg); }
+  .ibtn.star-on { color: var(--star); }
+  .sep { flex: none; width: 1px; height: 13px; border-radius: 1px; background: var(--divider); margin: 0 3px; }
+
+  .tool-chip {
+    height: 26px; padding: 0 8px 0 7px; border-radius: 8px; flex: none;
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--text-1); font-size: 12px; font-weight: 600;
+    transition: background .14s;
+  }
+  .tool-chip:hover, .tool-chip.open { background: var(--hover); }
+  .tool-chip .caret { color: var(--text-3); margin-left: -1px; }
+
+  /* ---------- tool tabs ---------- */
+  .tool-tabs {
+    flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px;
+    overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent);
+    padding-right: 12px;
+  }
+  .tool-tabs::-webkit-scrollbar { display: none; }
+  .tool-tabs .ibtn { stateful: auto; }
+
+  /* ---------- list content ---------- */
+  .list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 10px; scrollbar-width: thin; scrollbar-color: rgba(140,150,165,.35) transparent; }
+  .list::-webkit-scrollbar { width: 8px; }
+  .list::-webkit-scrollbar-thumb { background: rgba(140,150,165,.3); border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+  .row {
+    display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 11px;
+    transition: background .14s; cursor: default;
+  }
+  .row:hover { background: var(--card-hover); }
+  .row.active { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--panel-border); }
+  .row + .row { margin-top: 2px; }
+  .row-icon {
+    width: 22px; height: 22px; border-radius: 7px; flex: none; display: grid; place-items: center;
+    color: var(--icon); background: var(--surface); margin-top: 1px;
+  }
+  .row-icon.site { background: linear-gradient(145deg, #18181b, #3f3f46); color: #fff; font-size: 10.5px; font-weight: 700; }
+  .row-icon.thumb {
+    width: 46px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #93c5fd, #6366f1 55%, #ec4899);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.25);
+  }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title {
+    font-size: 13px; line-height: 1.42; color: var(--text-1); word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .row-title.link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent-line); text-decoration-thickness: 1px; }
+  .row-title.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.2px; letter-spacing: 0; }
+  .row-meta {
+    margin-top: 3px; display: flex; align-items: center; gap: 6px; min-width: 0;
+    font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row-meta .dot { width: 2.5px; height: 2.5px; border-radius: 50%; background: currentColor; opacity: .6; flex: none; }
+  .row-meta .src { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
+  .row-meta .src i { width: 11px; height: 11px; border-radius: 3.5px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-style: normal; font-size: 7.5px; font-weight: 700; }
+  .row-flags { flex: none; display: flex; align-items: center; gap: 3px; padding-top: 1px; color: var(--text-3); }
+  .row-flags .flag { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; }
+  .row-flags .flag.star { color: var(--star); }
+  .row-flags .flag.pin { color: var(--accent); }
+  .list-empty { padding: 34px 12px; text-align: center; color: var(--text-3); font-size: 12.5px; }
+
+  /* ---------- emoji view ---------- */
+  .tool-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .emoji-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 10px; scrollbar-width: thin; scrollbar-color: rgba(140,150,165,.35) transparent; }
+  .emoji-scroll::-webkit-scrollbar { width: 8px; }
+  .emoji-scroll::-webkit-scrollbar-thumb { background: rgba(140,150,165,.3); border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+  .section-head { display: flex; align-items: center; gap: 6px; margin: 8px 2px 9px; color: var(--text-2); font-size: 12px; font-weight: 650; }
+  .section-head .chev { color: var(--text-3); }
+  .emoji-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+  .app:not(.split) .emoji-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .ecell {
+    aspect-ratio: 1; border-radius: 9px; border: 1px solid var(--cell-border); background: var(--app-bg);
+    display: grid; place-items: center; font-size: 21px; line-height: 1;
+    transition: transform .12s ease, background .12s, border-color .12s;
+    font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  }
+  .ecell:hover { background: var(--surface-2); border-color: var(--line); transform: translateY(-1px); }
+  .ecell:active { transform: scale(.95); }
+
+  /* ---------- formula view (preview) ---------- */
+  .formula-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 10px; }
+  .formula-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .app:not(.split) .formula-grid { grid-template-columns: 1fr; }
+  .fcard {
+    border: 1px solid var(--cell-border); border-radius: 12px; padding: 13px 12px 11px; background: var(--app-bg);
+    transition: border-color .14s, background .14s, transform .14s; cursor: pointer; min-width: 0;
+  }
+  .fcard:hover { background: var(--card-hover); border-color: var(--line); transform: translateY(-1px); }
+  .fcard .glyph {
+    min-height: 46px; display: flex; align-items: center; justify-content: center; color: var(--text-1);
+    font-family: "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif; font-size: 17px; letter-spacing: 0.2px;
+    padding: 2px 0 6px;
+  }
+  .fcard .name { font-size: 11.5px; font-weight: 600; color: var(--text-2); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .fcard .name span.tag { font-weight: 500; color: var(--text-3); font-size: 10.5px; }
+  .fcard .latex {
+    margin-top: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px;
+    color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0;
+  }
+  .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 2px; font-size: .86em; line-height: 1.18; }
+  .frac .num { padding: 0 3px 1px; }
+  .frac .den { padding: 1px 3px 0; border-top: 1px solid currentColor; }
+  .sqrt { display: inline-flex; align-items: stretch; margin: 0 1px; }
+  .sqrt .rad { transform: translateY(1px); margin-right: -1px; }
+  .sqrt .inner { border-top: 1px solid currentColor; padding: 0 2px; margin-top: 1px; line-height: 1.15; }
+  var { font-style: italic; font-family: "Cambria Math", "Times New Roman", Georgia, serif; }
+  sup, sub { font-size: .68em; }
+
+  /* ---------- kaomoji view (preview) ---------- */
+  .kao-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 10px; }
+  .kao-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kcard {
+    border: 1px solid var(--cell-border); border-radius: 12px; background: var(--app-bg);
+    padding: 12px 10px 9px; text-align: center; cursor: pointer; min-width: 0;
+    transition: border-color .14s, background .14s, transform .14s;
+  }
+  .kcard:hover { background: var(--card-hover); border-color: var(--line); transform: translateY(-1px); }
+  .kcard .face {
+    font-size: 14px; line-height: 1.3; color: var(--text-1); font-weight: 560;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0 5px;
+    letter-spacing: 0.3px;
+  }
+  .kcard .name { font-size: 10.5px; color: var(--text-3); }
+
+  /* ---------- tool footer ---------- */
+  .tool-foot {
+    flex: none; height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 0 12px; color: var(--text-3); font-size: 11px; border-top: 1px solid transparent;
+  }
+  .tool-foot .left { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tool-foot .fbtn { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--text-3); }
+  .tool-foot .fbtn:hover { background: var(--hover); color: var(--text-1); }
+
+  /* ---------- popover menu ---------- */
+  .popover {
+    position: absolute; z-index: 30; top: 34px; min-width: 178px; padding: 5px;
+    background: var(--popover-bg); border: 1px solid var(--popover-border); border-radius: 11px;
+    box-shadow: var(--popover-shadow);
+    animation: pop .12s ease-out;
+  }
+  @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+  .popover.right { right: 8px; }
+  .popover.left { left: 40px; }
+  .menu-item {
+    width: 100%; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border-radius: 7px;
+    font-size: 12.5px; color: var(--text-1); text-align: left; transition: background .12s;
+  }
+  .menu-item:hover { background: var(--hover); }
+  .menu-item .mi-icon { width: 18px; height: 18px; display: grid; place-items: center; color: var(--text-2); flex: none; }
+  .menu-item .mi-label { flex: 1; }
+  .menu-item .mi-tag {
+    font-size: 9.5px; padding: 1px 5px; border-radius: 5px; background: var(--warn-bg); color: var(--warn-fg); font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .menu-item .mi-check { color: var(--accent); display: grid; place-items: center; width: 14px; }
+  .menu-sep { height: 1px; background: var(--divider); margin: 4px 6px; }
+  .menu-title { padding: 5px 8px 4px; font-size: 10.5px; color: var(--text-3); font-weight: 600; letter-spacing: 0.04em; }
+
+  /* ---------- stage footer hint ---------- */
+  .stage-hint {
+    padding: 0 22px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    font-size: 11.5px; color: var(--ink-2);
+  }
+  .stage-hint .tips { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .stage-hint .tip { display: inline-flex; align-items: center; gap: 6px; }
+  .stage-hint .tip kbd {
+    font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 3px 5px; border-radius: 5px;
+    background: var(--panel); border: 1px solid var(--panel-border); color: var(--ink-2);
+  }
+
+  /* ---------- notes ---------- */
+  .notes { display: flex; flex-direction: column; gap: 14px; }
+  .note-card {
+    border-radius: 18px; border: 1px solid var(--panel-border); background: var(--panel);
+    padding: 18px 18px 16px; backdrop-filter: blur(8px);
+  }
+  .note-card h2 { margin: 0 0 12px; font-size: 13.5px; font-weight: 680; letter-spacing: 0.01em; display: flex; align-items: center; gap: 8px; }
+  .note-card h2 .idx {
+    width: 20px; height: 20px; border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; font-size: 10.5px; font-weight: 700;
+  }
+  .change-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; }
+  .change-list li { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.62; color: var(--ink-2); }
+  .change-list li .num {
+    flex: none; width: 18px; height: 18px; border-radius: 50%; margin-top: 1px; display: grid; place-items: center;
+    font-size: 10px; font-weight: 700; color: var(--ink); background: var(--surface); border: 1px solid var(--panel-border);
+  }
+  .change-list li b { color: var(--ink); font-weight: 620; }
+  .compare { display: flex; flex-direction: column; gap: 9px; margin-top: 2px; }
+  .cmp {
+    border-radius: 11px; padding: 10px 12px; font-size: 12px; line-height: 1.58; color: var(--ink-2);
+    border: 1px solid var(--panel-border); background: var(--surface-2);
+  }
+  .cmp .label { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+  .cmp.before .label { color: #b45309; }
+  .cmp.after .label { color: #12805c; }
+  html[data-theme="dark"] .cmp.before .label { color: #f2c15a; }
+  html[data-theme="dark"] .cmp.after .label { color: #5fd3a8; }
+
+  .arch { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .arch-row { display: flex; align-items: center; gap: 8px; }
+  .arch-box {
+    flex: 1; min-width: 0; border-radius: 10px; padding: 9px 10px; border: 1px solid var(--panel-border);
+    background: var(--surface-2); font-size: 11.5px; line-height: 1.45; color: var(--ink-2);
+  }
+  .arch-box b { display: block; color: var(--ink); font-weight: 620; font-size: 12px; margin-bottom: 1px; }
+  .arch-box.accent { background: var(--accent-soft); border-color: var(--accent-line); }
+  .arch-box.accent b { color: var(--accent); }
+  .arch-arrow { display: flex; justify-content: center; color: var(--muted); font-size: 12px; line-height: 1; }
+  .arch-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .pill { font-size: 10.5px; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--panel-border); background: var(--app-bg); color: var(--ink-2); }
+  .pill.now { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 8px; }
+  .steps li {
+    counter-increment: step; display: flex; gap: 9px; font-size: 12px; line-height: 1.6; color: var(--ink-2);
+  }
+  .steps li::before {
+    content: counter(step); flex: none; width: 17px; height: 17px; border-radius: 5px; margin-top: 1px;
+    display: grid; place-items: center; font-size: 10px; font-weight: 700;
+    background: var(--surface); border: 1px solid var(--panel-border); color: var(--ink-2);
+  }
+  .steps code, .note-card code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; letter-spacing: 0;
+    padding: 1px 5px; border-radius: 5px; background: var(--surface); border: 1px solid var(--panel-border); color: var(--ink);
+  }
+  .foot-note { margin: 2px 2px 0; font-size: 11px; color: var(--muted); line-height: 1.6; }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 22px 14px 32px; }
+    .stage { padding: 22px 12px 18px; justify-content: flex-start; }
+    .stage-head { padding: 14px 14px 0; }
+    .stage-hint { padding: 0 14px 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div>
+      <div class="eyebrow"><span class="dot"></span>KwikPaste 2.0 · 交互方案</div>
+      <h1>双栏模式重设计</h1>
+      <p class="lede">把右栏从「收藏与分组的页签」升级成 <b>可扩展的工具工作台</b>：收藏与分组照常使用，表情、公式、颜文字等工具从同一入口进入，各自拥有独立的顶栏、分类页签与底栏。左栏则始终是剪贴板历史，不再被工具顶掉。</p>
+    </div>
+    <div class="top-actions">
+      <button class="ghost-btn" id="themeToggle" title="切换明暗主题">
+        <span id="themeIcon"></span><span id="themeLabel">深色预览</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <section class="stage-card" aria-label="交互原型">
+      <div class="stage-head">
+        <div class="seg" role="tablist" aria-label="布局">
+          <button data-split="false" role="tab">单栏</button>
+          <button data-split="true" role="tab" class="on">双栏</button>
+        </div>
+        <div class="state-capsule"><i></i><span id="stateText"></span></div>
+      </div>
+
+      <div class="stage">
+        <div class="app split" id="app"></div>
+      </div>
+
+      <div class="stage-hint">
+        <div class="tips">
+          <span class="tip"><kbd>点击</kbd> 右上角布局按钮切换单 / 双栏</span>
+          <span class="tip"><kbd>点击</kbd> 分组栏末尾的 ◈ 打开工具菜单</span>
+          <span class="tip"><kbd>点击</kbd> 工具顶栏「←」返回收藏与分组</span>
+        </div>
+        <span>原型中的公式、颜文字为后续拓展示例</span>
+      </div>
+    </section>
+
+    <aside class="notes">
+      <section class="note-card">
+        <h2><span class="idx">01</span>核心变化</h2>
+        <ol class="change-list">
+          <li><span class="num">1</span><div><b>左栏只做历史。</b>双栏时左栏永远保留「分类 + 剪贴板列表」，打开任何工具都不会影响它。</div></li>
+          <li><span class="num">2</span><div><b>右栏双角色。</b>默认显示「收藏 / 自定义分组」；进入工具后由「工具顶栏 + 工具内容 + 底栏」完整接管右栏。</div></li>
+          <li><span class="num">3</span><div><b>工具顶栏统一。</b>返回按钮、当前工具切换菜单（如「表情 ▾」）、横向可滚的分类页签。工具页里也能直接切到另一个工具。</div></li>
+          <li><span class="num">4</span><div><b>统一工具入口。</b>分组栏末尾固定一个 ◈ 按钮，菜单由工具目录自动生成；单栏时同样从列表区切换。</div></li>
+          <li><span class="num">5</span><div><b>接入新工具零侵入。</b>公式、颜文字、表情包只需注册并包装成工具实例，不修改分组栏与页签渲染逻辑。</div></li>
+        </ol>
+      </section>
+
+      <section class="note-card">
+        <h2><span class="idx">02</span>改前 / 改后</h2>
+        <div class="compare">
+          <div class="cmp before">
+            <div class="label">之前</div>
+            表情和「收藏 / 分组」页签混在同一条栏里；打开表情后分组栏被整个替换，没有返回入口，只能 Esc。单栏里 12 个分类页签直接溢出被裁切。
+          </div>
+          <div class="cmp after">
+            <div class="label">之后</div>
+            工具拥有独立顶栏：返回按钮永远在左侧，当前工具名称可点开切换，分类页签放不下时横向滚动并自动把当前页签滚到可见位置。
+          </div>
+        </div>
+      </section>
+
+      <section class="note-card">
+        <h2><span class="idx">03</span>可扩展架构</h2>
+        <div class="arch">
+          <div class="arch-box accent">
+            <b>工具目录 ToolKind</b>
+            表情 · 公式 · 颜文字 · 表情包 …
+            <div class="arch-pills">
+              <span class="pill now">表情 · 已实现</span>
+              <span class="pill">公式 · 规划</span>
+              <span class="pill">颜文字 · 规划</span>
+            </div>
+          </div>
+          <div class="arch-arrow">↓ 驱动</div>
+          <div class="arch-box">
+            <b>统一入口与顶栏</b>
+            分组栏「工具」菜单 · 工具顶栏「切换工具」菜单 · 搜索框占位文案 · 工具分类页签
+          </div>
+          <div class="arch-arrow">↓ 包装</div>
+          <div class="arch-box">
+            <b>ToolInstance 实例</b>
+            <code>EmojiView</code> ·（未来）<code>FormulaView</code> · <code>KaomojiView</code>
+            <div class="arch-pills">
+              <span class="pill">set_query</span>
+              <span class="pill">tabs / select_tab</span>
+              <span class="pill">apply_settings</span>
+              <span class="pill">render</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="note-card">
+        <h2><span class="idx">04</span>接入一个新工具</h2>
+        <ol class="steps">
+          <li>在 <code>ToolKind</code> 目录注册一项：图标、名称、搜索占位文案。</li>
+          <li>创建 <code>Entity&lt;FormulaView&gt;</code>，包进 <code>ToolInstance</code>。</li>
+          <li>实现通用操作：<code>set_query</code>、<code>tabs</code>、<code>select_tab</code>、<code>apply_settings</code>、<code>render</code>。</li>
+          <li>把粘贴 / 仅复制事件接到面板公共通道，与表情共用同一套收尾逻辑。</li>
+        </ol>
+        <p class="foot-note">完成后，「工具」菜单与工具顶栏会自动出现该项，单栏 / 双栏与布局切换无需额外适配。</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ============ icons ============ */
+const I = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.5V4h6v6.5l2.2 3.2H6.8L9 10.5Z"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4.5v15"/>',
+  clipList: '<rect x="8" y="3" width="8" height="4" rx="1.2"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M8.5 11h7M8.5 15h4.5"/>',
+  star: '<path d="m12 3 2.75 5.57 6.15.9-4.45 4.34 1.05 6.12L12 17.04 6.5 19.93l1.05-6.12L3.1 9.47l6.15-.9L12 3Z"/>',
+  text: '<path d="M5 6h14M5 11h14M5 16h9"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.4"/><path d="m21 15.5-5-5-9.5 9.5"/>',
+  files: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.2h7.5A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10Z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07l-1.22 1.22"/><path d="M14 11a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 0 0 7.07 7.07l1.22-1.22"/>',
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8.2 14.4s1.45 2 3.8 2 3.8-2 3.8-2"/><path d="M9 9.6h.01M15 9.6h.01"/>',
+  shapes: '<path d="M8.1 9.9a.68.68 0 0 1-.59-1.03l3.18-5.25a.72.72 0 0 1 1.24 0l3.18 5.25a.68.68 0 0 1-.6 1.03H8.1Z"/><rect x="3.2" y="13" width="6.8" height="6.8" rx="1.2"/><circle cx="17" cy="16.8" r="3.4"/>',
+  chevronLeft: '<path d="m14 6-6 6 6 6"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.55 1.55M17.55 17.55 19.1 19.1M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.55-1.55M17.55 6.45 19.1 4.9"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
+  paw: '<circle cx="7" cy="8.5" r="1.6"/><circle cx="11" cy="6.2" r="1.6"/><circle cx="15.4" cy="6.6" r="1.6"/><circle cx="18.6" cy="9.6" r="1.5"/><path d="M12.6 11.4c2.8 0 5.6 3.3 5.2 5.8-.3 1.7-2 1.9-3.4 1.4-1.2-.4-2.4-.4-3.6 0-1.4.5-3.1.3-3.4-1.4-.4-2.5 2.4-5.8 5.2-5.8Z"/>',
+  apple: '<path d="M12.5 7.2c1.3-1.9 3.7-2.1 4.9-.5 1.5 2 1 6.7-1.3 10-1.1 1.6-2.2 1.5-3.6.7-1-.5-1.9-.5-2.9 0-1.4.8-2.5.9-3.6-.7-2.3-3.3-2.8-8-1.3-10 1.2-1.6 3.6-1.4 4.9.5"/><path d="M12.3 7c.2-2.2 1.4-3.5 3.2-3.8"/>',
+  plane: '<path d="M21 4.5 3.5 11.2l5.6 2.1L11 19l2.7-3.4 4.4 1.8L21 4.5Z"/><path d="m9.1 13.3 1.2 4.4"/>',
+  ball: '<circle cx="12" cy="12" r="8.5"/><path d="m12 7.2 3.4 2.5-1.3 4h-4.2l-1.3-4L12 7.2ZM12 3.5v3.7M4.4 9.6l3.9 1M19.6 9.6l-3.9 1M7.1 18l2.8-4.3M16.9 18l-2.8-4.3"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M8.4 15.2a6 6 0 1 1 7.2 0c-.5.5-.6 1.1-.6 1.8H9c0-.7-.1-1.3-.6-1.8Z"/>',
+  abc: '<path d="m4 16 3.2-8L10.5 16M5.2 13.4h4.1M13.2 8.5V16M13.2 12.1c.6-1 1.5-1.5 2.5-1.5 1.6 0 2.8 1.2 2.8 2.7s-1.2 2.7-2.8 2.7c-1 0-1.9-.5-2.5-1.5"/>',
+  flag: '<path d="M5.5 21V4"/><path d="M5.5 5h11.8l-2.1 3.8 2.1 3.8H5.5"/>',
+  sigma: '<path d="M18 5H6l6 7-6 7h12"/>',
+  check: '<path d="m5 12.5 4.2 4L19 7"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M4.6 4.6 6 6M18 18l1.4 1.4M2.8 12h2M19.2 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  moon: '<path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.5 8.5 0 1 0 20 14.2Z"/>',
+  bolt: '<path d="M13.2 2.8 4.8 13.2h6.1l-1 8 8.3-10.6h-5.9l.9-7.8Z"/>',
+  kao: '<path d="M4.5 7.5h15v9.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7.5Z"/><path d="M8.5 11.2h.01M15.5 11.2h.01M9.2 14.4c1.7 1.6 3.9 1.6 5.6 0"/>',
+  arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.2L4 8.5"/><path d="M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.2L20 15.5"/><path d="M20 20v-4.5h-4.5"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M5.5 15.5h-.8a1.7 1.7 0 0 1-1.7-1.7V5.2a1.7 1.7 0 0 1 1.7-1.7h8.6a1.7 1.7 0 0 1 1.7 1.7v.8"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  pinSmall: '<path d="M12 17v5"/><path d="M9 10.5V4h6v6.5l2.2 3.2H6.8L9 10.5Z"/>',
+  starSmall: '<path d="m12 3 2.75 5.57 6.15.9-4.45 4.34 1.05 6.12L12 17.04 6.5 19.93l1.05-6.12L3.1 9.47l6.15-.9L12 3Z"/>',
+  doc: '<path d="M7 3.5h7l3.8 3.8V20a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z"/><path d="M14 3.8V7.5h3.6M8.5 12h7M8.5 15.5h5"/>',
+  palettes: '<path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.4 0 2.3-1 2.3-2.1 0-.6-.2-1-.5-1.5-.3-.4-.5-.8-.5-1.3 0-1.2 1-2 2.1-2h1.6a3.8 3.8 0 0 0 3.8-3.8c0-3.9-3.8-6.9-8.8-6.9Z"/><circle cx="7.8" cy="11.2" r="1"/><circle cx="10.5" cy="7.4" r="1"/><circle cx="14.5" cy="7.3" r="1"/>',
+  translate: '<path d="M4 5.5h8M8 3.5v2M6.5 5.5c.4 2.8 2.2 5.4 4.8 6.8M11.5 5.5c-.4 3.2-2.4 6.1-5.4 7.8"/><path d="M12.5 20l4-9 4 9M14 17h5"/>',
+};
+
+function svg(name, size = 16, stroke = 1.75) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[name] || ''}</svg>`;
+}
+
+/* ============ data ============ */
+const TOOLS = {
+  emoji:   { id: 'emoji',   label: '表情',   icon: 'smile',   placeholder: '搜索表情',                  preview: false },
+  formula: { id: 'formula', label: '公式',   icon: 'sigma',   placeholder: '搜索公式（LaTeX / 名称）', preview: true },
+  kaomoji: { id: 'kaomoji', label: '颜文字', icon: 'kao',     placeholder: '搜索颜文字',              preview: true },
+};
+const TOOL_ORDER = ['emoji', 'formula', 'kaomoji'];
+
+const EMOJI_CATS = [
+  { id: 'recent', icon: 'clock', label: '最近使用' },
+  { id: 'fav', icon: 'star', label: '常用' },
+  { id: 'smile', icon: 'smile', label: '笑脸与情感' },
+  { id: 'people', icon: 'user', label: '人物与身体' },
+  { id: 'nature', icon: 'paw', label: '动物与自然' },
+  { id: 'food', icon: 'apple', label: '食物与饮料' },
+  { id: 'travel', icon: 'plane', label: '旅行与地点' },
+  { id: 'activity', icon: 'ball', label: '活动' },
+  { id: 'objects', icon: 'bulb', label: '物品' },
+  { id: 'symbols', icon: 'abc', label: '符号' },
+  { id: 'flags', icon: 'flag', label: '旗帜' },
+];
+const EMOJIS = ['😀','😃','😄','😁','😆','😅','🤣','😂','🙂','🙃','😉','😊','😇','🥰','😍','🤩','😘','😗','😚','😙','🥲','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🫡','😐','😑','😶','😏','😒','🙄','😬','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕','🤢','🤮','🤧','🥵','🥶','🥴','😵','🤯','🤠','🥳','🥸','😎','🤓','🧐','😕','🫤','😟','🙁','☹️','😮','😯','😲','😳','🥺','🥹','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','🥱','😤','😡','😠','🤬','😈','👿','💀','💩','🤡','👹','👻','👽','🤖'];
+
+const FORMULA_CATS = ['全部', '代数', '微积分', '希腊字母', '物理'];
+const FORMULAS = [
+  { cat: '代数', name: '二次方程求根公式', tex: 'x = (-b ± √(b²−4ac)) / 2a', html: '<var>x</var> = <span class="frac"><span class="num">−<var>b</var> ± <span class="sqrt"><span class="rad">√</span><span class="inner"><var>b</var><sup>2</sup> − 4<var>ac</var></span></span></span><span class="den">2<var>a</var></span></span>' },
+  { cat: '代数', name: '欧拉恒等式', tex: 'e^{iπ} + 1 = 0', html: '<var>e</var><sup><var>iπ</var></sup> + 1 = 0' },
+  { cat: '微积分', name: '高斯积分', tex: '∫_{−∞}^{∞} e^{−x²} dx = √π', html: '∫<sub>−∞</sub><sup>∞</sup> <var>e</var><sup>−<var>x</var><sup>2</sup></sup> d<var>x</var> = <span class="sqrt"><span class="rad">√</span><span class="inner"><var>π</var></span></span>' },
+  { cat: '微积分', name: '泰勒级数展开', tex: 'f(x) = Σ_{n=0}^{∞} f⁽ⁿ⁾(a)/n! (x−a)ⁿ', html: '<var>f</var>(<var>x</var>) = Σ<sub><var>n</var>=0</sub><sup>∞</sup> <span class="frac"><span class="num"><var>f</var><sup>(<var>n</var>)</sup>(<var>a</var>)</span><span class="den"><var>n</var>!</span></span> (<var>x</var> − <var>a</var>)<sup><var>n</var></sup>' },
+  { cat: '物理', name: '质能等价', tex: 'E = mc²', html: '<var>E</var> = <var>mc</var><sup>2</sup>' },
+  { cat: '物理', name: '薛定谔方程', tex: 'iℏ ∂ψ/∂t = Ĥψ', html: '<var>i</var>ℏ <span class="frac"><span class="num">∂<var>ψ</var></span><span class="den">∂<var>t</var></span></span> = <var>Ĥψ</var>' },
+  { cat: '希腊字母', name: '欧拉示性数', tex: 'χ = V − E + F = 2', html: '<var>χ</var> = <var>V</var> − <var>E</var> + <var>F</var> = 2' },
+  { cat: '希腊字母', name: '黄金分割比', tex: 'φ = (1 + √5) / 2', html: '<var>φ</var> = <span class="frac"><span class="num">1 + <span class="sqrt"><span class="rad">√</span><span class="inner">5</span></span></span><span class="den">2</span></span>' },
+  { cat: '微积分', name: '分部积分', tex: '∫ u dv = uv − ∫ v du', html: '∫ <var>u</var> d<var>v</var> = <var>uv</var> − ∫ <var>v</var> d<var>u</var>' },
+  { cat: '物理', name: '万有引力定律', tex: 'F = G m₁m₂ / r²', html: '<var>F</var> = <var>G</var> <span class="frac"><span class="num"><var>m</var><sub>1</sub><var>m</var><sub>2</sub></span><span class="den"><var>r</var><sup>2</sup></span></span>' },
+];
+
+const KAO_CATS = ['全部', '开心', '生气', '无奈', '害羞', '加油', '惊讶'];
+const KAOMOS = [
+  { cat: '开心', face: 'ヽ(✿ﾟ▽ﾟ)ノ', name: '开心' },
+  { cat: '开心', face: '(≧∇≦)ﾉ', name: '欢呼' },
+  { cat: '开心', face: '(*^▽^*)', name: '满足' },
+  { cat: '生气', face: '(╯°□°）╯︵ ┻━┻', name: '掀桌' },
+  { cat: '生气', face: 'ヽ(｀⌒´)ﾉ', name: '生气' },
+  { cat: '无奈', face: '¯\\_(ツ)_/¯', name: '摊手' },
+  { cat: '无奈', face: '(－_－) zzz', name: '困' },
+  { cat: '害羞', face: '(｡♥‿♥｡)', name: '喜欢' },
+  { cat: '害羞', face: '(⁄ ⁄•⁄ω⁄•⁄ ⁄)', name: '害羞' },
+  { cat: '加油', face: '(๑•̀ㅂ•́)و✧', name: '加油' },
+  { cat: '加油', face: 'ᕦ(ò_óˇ)ᕤ', name: '力量' },
+  { cat: '惊讶', face: '(⊙_⊙)', name: '惊讶' },
+  { cat: '惊讶', face: '(°ロ°) !', name: '震惊' },
+  { cat: '难过', face: '(╥﹏╥)', name: '哭' },
+  { cat: '开心', face: '(づ￣ 3￣)づ', name: '抱抱' },
+  { cat: '无奈', face: '┐(￣ヘ￣)┌', name: '随便吧' },
+];
+
+const HISTORY = [
+  { icon: 'link', kind: 'link', title: 'github.com/kwikpaste/kwikpaste', meta: '链接 · 2 分钟前', source: 'Chrome', fav: true },
+  { icon: null, kind: 'text', title: '设计稿已更新到最新版，麻烦确认下颜色 token 和圆角…', meta: '文本 · 8 分钟前', source: 'Figma' },
+  { icon: 'image', kind: 'image', title: '', meta: '图片 · 1280 × 720 · 15 分钟前', source: '截图' },
+  { icon: null, kind: 'text', title: 'pnpm build --release && cargo test --workspace', meta: '文本 · 24 分钟前', source: '终端', mono: true },
+  { icon: 'files', kind: 'files', title: '季度汇报_终稿.pptx', meta: '文件 · 42 分钟前', source: 'Finder' },
+  { icon: 'link', kind: 'link', title: 'developer.mozilla.org/docs/Web/CSS/grid', meta: '链接 · 1 小时前', source: 'Arc', fav: true },
+  { icon: null, kind: 'text', title: '(╯°□°）╯︵ ┻━┻', meta: '文本 · 2 小时前', source: '微信' },
+  { icon: null, kind: 'text', title: 'hello@kwikpaste.app', meta: '文本 · 3 小时前', source: '邮件' },
+  { icon: 'palettes', kind: 'text', title: '#4066F0', meta: '文本 · 4 小时前', source: '设计稿' },
+];
+const FAVORITES = [
+  { icon: 'link', kind: 'link', title: 'github.com/kwikpaste/kwikpaste', meta: '链接 · 2 分钟前', source: 'Chrome', star: true },
+  { icon: null, kind: 'text', title: '设计稿已更新到最新版，麻烦确认下颜色 token 和圆角…', meta: '文本 · 8 分钟前', source: 'Figma', star: true, pin: true },
+  { icon: 'text', kind: 'text', title: '快捷键备忘：⌘⇧V 打开剪贴板面板', meta: '文本 · 昨天', source: '备忘录', star: true },
+  { icon: 'link', kind: 'link', title: 'developer.mozilla.org/docs/Web/CSS/grid', meta: '链接 · 1 小时前', source: 'Arc', star: true },
+];
+
+/* ============ state ============ */
+const state = {
+  split: true,
+  tool: null,
+  menu: null,        // 'bar' | 'toolbar' | null
+  emojiCat: 2,
+  formulaCat: 0,
+  kaoCat: 0,
+  theme: 'light',
+};
+
+// 可通过查询参数直达某个演示状态：?tool=emoji&split=0&theme=dark
+const _params = new URLSearchParams(location.search);
+if (_params.has('split')) state.split = _params.get('split') !== '0';
+if (TOOLS[_params.get('tool')]) state.tool = _params.get('tool');
+if (_params.get('menu') === 'bar' || _params.get('menu') === 'toolbar') state.menu = _params.get('menu');
+if (_params.get('theme') === 'dark') {
+  state.theme = 'dark';
+  document.documentElement.dataset.theme = 'dark';
+}
+
+/* ============ small builders ============ */
+function ibtn(icon, title, { chip = false, star = false, action = '', arg = '', extraClass = '' } = {}) {
+  const attrs = action ? ` data-action="${action}" data-arg="${arg}"` : '';
+  return `<button class="ibtn ${chip ? 'chip' : ''} ${star ? 'star-on' : ''} ${extraClass}" title="${title}" aria-label="${title}"${attrs}>${svg(icon, 16)}</button>`;
+}
+function sep() { return '<span class="sep"></span>'; }
+
+function toolMenuPopover(placement, activeTool) {
+  const items = TOOL_ORDER.map((id) => {
+    const t = TOOLS[id];
+    const checked = activeTool === id;
+    return `<button class="menu-item" data-action="pick-tool" data-arg="${id}">
+      <span class="mi-icon">${svg(t.icon, 16)}</span>
+      <span class="mi-label">${t.label}</span>
+      ${t.preview && !checked ? '<span class="mi-tag">规划</span>' : ''}
+      <span class="mi-check">${checked ? svg('check', 14) : ''}</span>
+    </button>`;
+  }).join('');
+  return `<div class="popover ${placement}" role="menu">
+    <div class="menu-title">工具</div>
+    ${items}
+  </div>`;
+}
+
+/* ============ bars ============ */
+function clipboardLeftBar() {
+  // 双栏左栏：只有分类
+  const cats = [
+    ['text', '文本'], ['image', '图片'], ['files', '文件'], ['link', '链接'],
+  ].map(([ic, label]) => ibtn(ic, label)).join('');
+  return `<div class="bar">${cats}<div class="spacer"></div></div>`;
+}
+
+function clipboardRightBar() {
+  const menu = state.menu === 'bar' ? toolMenuPopover('right', null) : '';
+  return `<div class="bar">
+    ${ibtn('star', '收藏', { chip: true, star: true })}
+    ${ibtn('text', '工作')}
+    ${ibtn('palette', '灵感')}
+    <div class="spacer"></div>
+    ${ibtn('shapes', '工具', { action: 'toggle-menu', arg: 'bar', extraClass: state.menu === 'bar' ? 'chip' : '' })}
+    ${ibtn('plus', '新增分组')}
+    ${menu}
+  </div>`;
+}
+
+function clipboardSingleBar() {
+  const menu = state.menu === 'bar' ? toolMenuPopover('right', null) : '';
+  return `<div class="bar">
+    ${ibtn('clipList', '全部', { chip: true })}
+    ${ibtn('star', '收藏')}
+    ${sep()}
+    ${ibtn('text', '文本')}
+    ${ibtn('image', '图片')}
+    ${ibtn('files', '文件')}
+    ${ibtn('link', '链接')}
+    ${sep()}
+    ${ibtn('text', '工作')}
+    ${ibtn('palette', '灵感')}
+    <div class="spacer"></div>
+    ${ibtn('shapes', '工具', { action: 'toggle-menu', arg: 'bar', extraClass: state.menu === 'bar' ? 'chip' : '' })}
+    ${ibtn('plus', '新增分组')}
+    ${menu}
+  </div>`;
+}
+
+/* ============ lists ============ */
+function rowHtml(item, idx) {
+  let iconHtml;
+  if (item.kind === 'image') {
+    iconHtml = '<div class="row-icon thumb"></div>';
+  } else if (item.kind === 'link') {
+    iconHtml = `<div class="row-icon site">${item.title.includes('github') ? 'G' : 'M'}</div>`;
+  } else {
+    iconHtml = `<div class="row-icon">${svg(item.icon || 'text', 14)}</div>`;
+  }
+  const title = item.title
+    ? `<div class="row-title ${item.kind === 'link' ? 'link' : ''} ${item.mono ? 'mono' : ''}">${escapeHtml(item.title)}</div>`
+    : '';
+  const flags = [
+    item.pin ? `<span class="flag pin" title="已置顶">${svg('pinSmall', 13)}</span>` : '',
+    item.star || item.fav ? `<span class="flag star" title="已收藏">${svg(item.star ? 'star' : 'starSmall', 13)}</span>` : '',
+  ].join('');
+  const src = `<span class="src"><i>${escapeHtml((item.source || '?').slice(0, 1))}</i>${escapeHtml(item.source || '')}</span>`;
+  const meta = `<div class="row-meta"><span>${escapeHtml(item.meta.split(' · ')[0])}</span><span class="dot"></span><span>${escapeHtml(item.meta.split(' · ').slice(1).join(' · '))}</span><span class="dot"></span>${src}</div>`;
+  return `<div class="row ${idx === 0 && state.tool === null ? 'active' : ''}">
+    ${iconHtml}
+    <div class="row-main">${title}${meta}</div>
+    <div class="row-flags">${flags}</div>
+  </div>`;
+}
+
+function listHtml(items) {
+  return `<div class="list">${items.map(rowHtml).join('')}</div>`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/* ============ tool bar ============ */
+function toolBar() {
+  const kind = state.tool;
+  if (!kind) return '';
+  const t = TOOLS[kind];
+  let cats;
+  if (kind === 'emoji') {
+    cats = EMOJI_CATS.map((c, i) => ibtn(c.icon, c.label, { chip: i === state.emojiCat, action: 'pick-cat', arg: i })).join('');
+  } else if (kind === 'formula') {
+    cats = FORMULA_CATS.map((c, i) => `<button class="cat-text ${i === state.formulaCat ? 'chip' : ''}" data-action="pick-cat" data-arg="${i}">${c}</button>`).join('');
+  } else {
+    cats = KAO_CATS.map((c, i) => `<button class="cat-text ${i === state.kaoCat ? 'chip' : ''}" data-action="pick-cat" data-arg="${i}">${c}</button>`).join('');
+  }
+  const menu = state.menu === 'toolbar' ? toolMenuPopover('left', kind) : '';
+  return `<div class="bar">
+    <button class="ibtn" data-action="close-tool" title="返回收藏与分组" aria-label="返回">${svg('chevronLeft', 16)}</button>
+    <button class="tool-chip ${state.menu === 'toolbar' ? 'open' : ''}" data-action="toggle-menu" data-arg="toolbar" title="切换工具">
+      ${svg(t.icon, 15)}<span>${t.label}</span><span class="caret">${svg('chevronDown', 12)}</span>
+    </button>
+    ${sep()}
+    <div class="tool-tabs" id="toolTabs">${cats}</div>
+    ${menu}
+  </div>`;
+}
+
+/* text category buttons need styling */
+const extraCss = document.createElement('style');
+extraCss.textContent = `
+  .cat-text { height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; font-weight: 560; color: var(--text-2); flex: none; transition: background .14s, color .14s; }
+  .cat-text:hover { background: var(--hover); color: var(--text-1); }
+  .cat-text.chip { background: var(--chip); color: var(--chip-fg); }
+`;
+document.head.appendChild(extraCss);
+
+/* ============ tool views ============ */
+function toolFoot(leftText) {
+  return `<div class="tool-foot">
+    <div class="left">${escapeHtml(leftText)}</div>
+    <button class="fbtn" title="偏好设置">${svg('settings', 13)}</button>
+  </div>`;
+}
+
+function emojiView() {
+  const cat = EMOJI_CATS[state.emojiCat] || EMOJI_CATS[2];
+  const cells = EMOJIS.map((e) => `<div class="ecell">${e}</div>`).join('');
+  const foot = toolFoot('第 9 / 1,920 项 · 呵呵');
+  return `<div class="tool-body">
+    <div class="emoji-scroll">
+      <div class="section-head"><span class="chev">${svg('chevronDown', 13)}</span>${escapeHtml(cat.label === '最近使用' || cat.label === '常用' ? '笑脸与情感' : cat.label)}</div>
+      <div class="emoji-grid">${cells}</div>
+      <div class="section-head" style="margin-top:16px"><span class="chev">${svg('chevronDown', 13)}</span>人物与身体</div>
+      <div class="emoji-grid">${['👋','🤚','🖐️','✋','🖖','👌','🤌','🤏','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','👍','👎','✊','👊','🤛','🤜','👏','🙌','🫶','👐','🤲','🤝','🙏','✍️'].map((e) => `<div class="ecell">${e}</div>`).join('')}</div>
+    </div>
+    ${foot}
+  </div>`;
+}
+
+function formulaView() {
+  const cat = FORMULA_CATS[state.formulaCat];
+  const items = FORMULAS.filter((f) => state.formulaCat === 0 || f.cat === cat);
+  const cards = items.map((f) => `<div class="fcard">
+      <div class="glyph">${f.html}</div>
+      <div class="name">${escapeHtml(f.name)}<span class="tag">${escapeHtml(f.cat)}</span></div>
+      <div class="latex">${escapeHtml(f.tex)}</div>
+    </div>`).join('');
+  return `<div class="tool-body">
+    <div class="formula-scroll">
+      <div class="section-head"><span class="chev">${svg('shapes', 13)}</span>公式 · 规划示例（LaTeX，点击复制）</div>
+      <div class="formula-grid">${cards}</div>
+    </div>
+    ${toolFoot(`${items.length} 个公式 · 来自 公式工具（示例）`)}
+  </div>`;
+}
+
+function kaoView() {
+  const cat = KAO_CATS[state.kaoCat];
+  const items = KAOMOS.filter((k) => state.kaoCat === 0 || k.cat === cat);
+  const cards = items.map((k) => `<div class="kcard">
+      <div class="face">${escapeHtml(k.face)}</div>
+      <div class="name">${escapeHtml(k.name)} · ${escapeHtml(k.cat)}</div>
+    </div>`).join('');
+  return `<div class="tool-body">
+    <div class="kao-scroll">
+      <div class="section-head"><span class="chev">${svg('kao', 13)}</span>颜文字 · 规划示例</div>
+      <div class="kao-grid">${cards}</div>
+    </div>
+    ${toolFoot(`${items.length} 个颜文字 · 来自 颜文字工具（示例）`)}
+  </div>`;
+}
+
+function toolContent() {
+  if (state.tool === 'emoji') return emojiView();
+  if (state.tool === 'formula') return formulaView();
+  if (state.tool === 'kaomoji') return kaoView();
+  return '';
+}
+
+/* ============ app ============ */
+function render() {
+  const app = document.getElementById('app');
+  app.classList.toggle('split', state.split);
+
+  const t = state.tool ? TOOLS[state.tool] : null;
+  const placeholder = t ? t.placeholder : '搜索剪贴板…';
+
+  const header = `<div class="app-header">
+    <div class="logo">${svg('bolt', 16)}</div>
+    <div class="search">${svg('search', 15)}<span class="ph">${escapeHtml(placeholder)}</span></div>
+    <button class="hbtn" title="固定窗口">${svg('pin', 16)}</button>
+    <button class="hbtn" data-action="toggle-split" title="${state.split ? '切换到单栏' : '切换到双栏'}">${svg('panel', 16)}</button>
+  </div>`;
+
+  let body = '';
+  if (state.split) {
+    const left = `<div class="pane">${clipboardLeftBar()}${listHtml(HISTORY)}</div>`;
+    let right;
+    if (state.tool) {
+      right = `<div class="pane">${toolBar()}${toolContent()}</div>`;
+    } else {
+      right = `<div class="pane">${clipboardRightBar()}${listHtml(FAVORITES)}</div>`;
+    }
+    body = `<div class="app-body">${left}<div class="vdivider"></div>${right}</div>`;
+  } else {
+    if (state.tool) {
+      body = `<div class="app-body"><div class="pane">${toolBar()}${toolContent()}</div></div>`;
+    } else {
+      body = `<div class="app-body"><div class="pane">${clipboardSingleBar()}${listHtml(HISTORY)}</div></div>`;
+    }
+  }
+
+  app.innerHTML = header + body;
+
+  // segmented + state capsule
+  document.querySelectorAll('.seg button').forEach((b) => {
+    b.classList.toggle('on', (b.dataset.split === 'true') === state.split);
+  });
+  const stateText = document.getElementById('stateText');
+  const layoutText = state.split ? '双栏' : '单栏';
+  let desc;
+  if (state.tool) {
+    desc = `${layoutText} · ${state.split ? '右栏' : '列表区'}工具：<b>${t.label}</b>${t.preview ? '（规划示例）' : ''}`;
+  } else {
+    desc = `${layoutText} · ${state.split ? '左栏历史 / 右栏收藏与分组' : '剪贴板历史'}`;
+  }
+  stateText.innerHTML = desc;
+
+  // keep active tool tab in view
+  const tabs = document.getElementById('toolTabs');
+  if (tabs) {
+    const active = tabs.querySelector('.chip');
+    if (active) {
+      const target = active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2;
+      tabs.scrollLeft = Math.max(0, target);
+    }
+  }
+}
+
+/* ============ events ============ */
+document.addEventListener('click', (e) => {
+  const segBtn = e.target.closest('.seg button');
+  if (segBtn) {
+    state.split = segBtn.dataset.split === 'true';
+    state.menu = null;
+    render();
+    return;
+  }
+
+  const actEl = e.target.closest('[data-action]');
+  if (actEl) {
+    const action = actEl.dataset.action;
+    const arg = actEl.dataset.arg;
+    if (action === 'toggle-split') {
+      state.split = !state.split;
+      state.menu = null;
+    } else if (action === 'toggle-menu') {
+      state.menu = state.menu === arg ? null : arg;
+    } else if (action === 'close-tool') {
+      state.tool = null;
+      state.menu = null;
+    } else if (action === 'pick-tool') {
+      state.tool = arg === 'none' ? null : arg;
+      state.menu = null;
+    } else if (action === 'pick-cat') {
+      const idx = Number(arg);
+      if (state.tool === 'emoji') state.emojiCat = idx;
+      if (state.tool === 'formula') state.formulaCat = idx;
+      if (state.tool === 'kaomoji') state.kaoCat = idx;
+    }
+    render();
+    return;
+  }
+
+  // click outside closes menu
+  if (state.menu && !e.target.closest('.popover')) {
+    state.menu = null;
+    render();
+  }
+});
+
+// keyboard: Esc closes menu -> closes tool
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (state.menu) { state.menu = null; render(); }
+    else if (state.tool) { state.tool = null; render(); }
+  }
+});
+
+/* ============ theme toggle ============ */
+function renderThemeButton() {
+  const dark = state.theme === 'dark';
+  document.getElementById('themeIcon').innerHTML = svg(dark ? 'sun' : 'moon', 15);
+  document.getElementById('themeLabel').textContent = dark ? '浅色预览' : '深色预览';
+}
+document.getElementById('themeToggle').addEventListener('click', () => {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = state.theme;
+  renderThemeButton();
+});
+
+renderThemeButton();
+render();
+</script>
+</body>
+</html>

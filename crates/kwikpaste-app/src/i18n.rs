@@ -57,7 +57,8 @@ impl Language {
     }
 }
 
-use kwikpaste_emoji::{EmojiLanguage, EmojiTexts, set_texts};
+use kwikpaste_emoji::{EmojiLanguage, EmojiTexts};
+use kwikpaste_kaomoji::{KaomojiLanguage, KaomojiTexts};
 
 /// 回退语言（1.x `fallbackLng`）。
 const FALLBACK: Language = Language::ZhCn;
@@ -283,9 +284,13 @@ fn inject_ui_strings(cx: &mut App) {
     };
 
     kwikpaste_ui::set_ui_strings(locale, strings, cx);
-    set_texts(
+    kwikpaste_emoji::set_texts(
         cx,
         EmojiTexts::for_language(EmojiLanguage::from_tag(language().tag())),
+    );
+    kwikpaste_kaomoji::set_texts(
+        cx,
+        KaomojiTexts::for_language(KaomojiLanguage::from_tag(language().tag())),
     );
 }
 

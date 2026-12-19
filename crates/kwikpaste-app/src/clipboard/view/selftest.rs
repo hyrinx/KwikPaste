@@ -20,6 +20,7 @@ use gpui::{
     PlatformInput, point, px,
 };
 use kwikpaste_emoji::EmojiCategoryId;
+use kwikpaste_kaomoji::KaomojiCategoryId;
 use kwikpaste_ui::{MenuEntry, close_dialog, has_dialog, menu_open};
 
 use super::{
@@ -2383,6 +2384,17 @@ impl Driver {
                 self.window
                     .update(cx, |_, window, cx| {
                         panel.update(cx, |panel, cx| panel.demo_emoji(category, window, cx));
+                    })
+                    .ok();
+                self.pause(cx, 120).await;
+            }
+            // 颜文字页：入口、分类页签与条目网格（截图与外观核对用）。
+            "kaomoji" => {
+                let category = KaomojiCategoryId::Happy;
+                let panel = self.panel.clone();
+                self.window
+                    .update(cx, |_, window, cx| {
+                        panel.update(cx, |panel, cx| panel.demo_kaomoji(category, window, cx));
                     })
                     .ok();
                 self.pause(cx, 120).await;

@@ -11,11 +11,10 @@
 use std::{f32::consts::FRAC_PI_4, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Pixels, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, TextRun, WeakEntity, Window,
-    canvas, div, prelude::FluentBuilder as _, px, radians,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, InteractiveElement as _,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _,
+    Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    TextRun, WeakEntity, Window, canvas, div, prelude::FluentBuilder as _, px, radians,
 };
 use kwikpaste_core::settings::PanelAction;
 use kwikpaste_ui::{
@@ -49,6 +48,18 @@ const APP_ICON: f32 = 16.;
 
 /// 1.x `useDebounceFn(..., { wait: 200 })`。
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
+
+/// 搜索框当前服务的页面：占位文案与后缀控件随它切换。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SearchMode {
+    /// 剪贴板列表（默认）：占位文案搜剪贴板，带筛选菜单。
+    #[default]
+    Clipboard,
+    /// 表情选择器：筛表情。
+    Emoji,
+    /// 颜文字页面：筛颜文字。
+    Kaomoji,
+}
 
 /// 头部发给主窗口的事件。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,8 +269,8 @@ pub struct Header {
     split: bool,
     /// 搜索框处于编辑态。
     editing: bool,
-    /// 表情页面：搜索框用于筛选表情，占位文案切换、筛选菜单不适用。
-    emoji: bool,
+    /// 搜索框当前服务的页面：占位文案切换，非剪贴板页面不显示筛选菜单。
+    mode: SearchMode,
     /// 这次在搜索框上按下的鼠标要进入编辑态；按在漏斗或标签上时由它们清掉（见 [`Self::press_search`]）。
     edit_press: bool,
     /// 搜索框上一帧的宽度，决定能放下几个筛选标签。
@@ -299,7 +310,7 @@ impl Header {
             pinned: false,
             split: false,
             editing: false,
-            emoji: false,
+            mode: SearchMode::Clipboard,
             language: i18n::language(),
             pending_keyword: None,
             debounce: None,
@@ -376,23 +387,23 @@ impl Header {
         cx.notify();
     }
 
-    /// 切换表情页面：搜索框占位文案跟随用途。
-    pub fn set_emoji(&mut self, emoji: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.emoji == emoji {
+    /// 切换搜索框服务的页面：占位文案与后缀控件（筛选菜单）跟随用途。
+    pub fn set_mode(&mut self, mode: SearchMode, window: &mut Window, cx: &mut Context<Self>) {
+        if self.mode == mode {
             return;
         }
-        self.emoji = emoji;
+        self.mode = mode;
         let placeholder = self.placeholder(cx);
         self.input.set_placeholder(placeholder, window, cx);
         cx.notify();
     }
 
-    /// 搜索框占位文案：表情页面筛表情（文案在 emoji crate），列表页搜剪贴板。
+    /// 搜索框占位文案：表情 / 颜文字页面分别筛对应条目（文案在各自 crate），列表页搜剪贴板。
     fn placeholder(&self, cx: &App) -> SharedString {
-        if self.emoji {
-            kwikpaste_emoji::texts(cx).search_placeholder
-        } else {
-            t("clipboard:header.searchPlaceholder")
+        match self.mode {
+            SearchMode::Clipboard => t("clipboard:header.searchPlaceholder"),
+            SearchMode::Emoji => kwikpaste_emoji::texts(cx).search_placeholder,
+            SearchMode::Kaomoji => kwikpaste_kaomoji::texts(cx).search_placeholder,
         }
     }
 
@@ -811,8 +822,8 @@ impl Render for Header {
                             .small()
                             .hint_key(hint(PanelAction::FocusSearch))
                             .accessibility_label(t("clipboard:header.searchPlaceholder"))
-// 表情页面筛选菜单（时间 / 应用 / 类型）不适用，只留输入框。
-                            .when(!self.emoji, |input| {
+                            // 表情 / 颜文字页面的筛选菜单（时间 / 应用 / 类型）不适用，只留输入框。
+                            .when(self.mode == SearchMode::Clipboard, |input| {
                                 input.chips(chips).suffix(filter_button)
                             }),
                     )

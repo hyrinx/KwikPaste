@@ -15,6 +15,7 @@ use gpui::{
 };
 use kwikpaste_core::settings::{GroupBarEntry, SmoothScroll};
 use kwikpaste_emoji::EmojiCategoryId;
+use kwikpaste_kaomoji::KaomojiCategoryId;
 use kwikpaste_ui::{
     Glyph, IconButtonLook as Look, IconName, MenuEntry, MenuItem, MenuTrigger, TabSlide,
     context_menu, group_icon_path, icon_button, separator, tab_strip, theme::space,
@@ -62,6 +63,17 @@ pub enum GroupBarEvent {
     OpenEmoji,
     /// 表情模式下点击分类页签。
     SelectEmoji(EmojiCategoryId),
+    /// 点击颜文字按钮：主窗口在剪贴板 / 表情与颜文字页面之间切换。
+    OpenKaomoji,
+    /// 颜文字模式下点击分类页签。
+    SelectKaomoji(KaomojiCategoryId),
+}
+
+/// 分组栏当前处于哪个选择器页面。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickerMode {
+    Emoji(EmojiCategoryId),
+    Kaomoji(KaomojiCategoryId),
 }
 
 pub struct GroupBar {
@@ -71,10 +83,9 @@ pub struct GroupBar {
     range: Range,
     category: Option<Category>,
     group_id: Option<Arc<str>>,
-    /// 表情模式：`Some((选中的内置分类, 隐藏状态版本号))`，分类区渲染表情页签；
-    /// `None` 为剪贴板模式。版本号变化意味着页签集合变化（隐藏 / 恢复了分类）。
-    /// 表情大分类选中时是当前分类页签；`None` 表示不在表情页面。
-    emoji: Option<EmojiCategoryId>,
+    /// 选择器模式：`None` 为剪贴板模式；`Some` 时分类区渲染表情或颜文字页签，
+    /// 值是当前选中的分类页签。
+    picker: Option<PickerMode>,
     /// 表情页签选中块的落位（切换时从旧页签滑到新页签）。
     tabs_slide: TabSlide,
     /// 页签切换动效的档位：跟随剪贴板窗口的平滑滚动设置。
@@ -119,7 +130,7 @@ impl GroupBar {
             range: Range::All,
             category: None,
             group_id: None,
-            emoji: None,
+            picker: None,
             tabs_slide: TabSlide::new(0),
             smooth_scroll: SmoothScroll::default(),
             hints: false,
@@ -165,10 +176,24 @@ impl GroupBar {
 
     /// 切换表情模式并同步页签选中态（宿主在页面切换、页签点击时调用）。
     pub fn set_emoji_mode(&mut self, mode: Option<EmojiCategoryId>, cx: &mut Context<Self>) {
-        if self.emoji != mode {
-            self.emoji = mode;
+        self.set_picker(mode.map(PickerMode::Emoji), cx);
+    }
+
+    /// 切换颜文字模式并同步页签选中态（宿主在页面切换、页签点击时调用）。
+    pub fn set_kaomoji_mode(&mut self, mode: Option<KaomojiCategoryId>, cx: &mut Context<Self>) {
+        self.set_picker(mode.map(PickerMode::Kaomoji), cx);
+    }
+
+    fn set_picker(&mut self, picker: Option<PickerMode>, cx: &mut Context<Self>) {
+        if self.picker != picker {
+            self.picker = picker;
             cx.notify();
         }
+    }
+
+    /// 当前是否处于选择器页面（表情或颜文字）。
+    fn picker_open(&self) -> bool {
+        self.picker.is_some()
     }
 
     pub fn set_hints(&mut self, hints: bool, cx: &mut Context<Self>) {
@@ -196,8 +221,8 @@ impl GroupBar {
         };
         let (selected, hint) = if self.mode == BarMode::Side {
             (self.group_id.is_none(), None)
-        } else if self.emoji.is_some() {
-            // 表情大分类选中时，「全部」「收藏」都不高亮；Mod+Q 仍标在会切回的范围上。
+        } else if self.picker_open() {
+            // 选择器页面选中时，「全部」「收藏」都不高亮；Mod+Q 仍标在会切回的范围上。
             let hint = self.hints && self.range.toggled() == range;
             (false, hint.then(|| SharedString::from("Q")))
         } else {
@@ -221,7 +246,7 @@ impl GroupBar {
 
     /// 表情页面的入口按钮：固定在「收藏」右侧（收藏被隐藏时落到按钮行的末尾）。
     fn emoji_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.emoji.is_some();
+        let open = matches!(self.picker, Some(PickerMode::Emoji(_)));
         icon_button(
             cx,
             "group-emoji",
@@ -236,6 +261,23 @@ impl GroupBar {
         .into_any_element()
     }
 
+    /// 颜文字页面的入口按钮：与表情入口并排。
+    fn kaomoji_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let open = matches!(self.picker, Some(PickerMode::Kaomoji(_)));
+        icon_button(
+            cx,
+            "group-kaomoji",
+            Glyph::Icon(IconName::Kaomoji),
+            kwikpaste_kaomoji::texts(cx).entry,
+            None,
+            look(open),
+        )
+        .role(Role::Tab)
+        .aria_selected(open)
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(GroupBarEvent::OpenKaomoji)))
+        .into_any_element()
+    }
+
     /// 表情模式的分类页签（分类区替换剪贴板分类）。
     fn emoji_tab_button(
         &self,
@@ -245,7 +287,7 @@ impl GroupBar {
         label: SharedString,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let selected = self.emoji == Some(category);
+        let selected = self.picker == Some(PickerMode::Emoji(category));
         // 选中态的底色由页签行里的滑动指示块画，按钮自己只加深图标。
         let look = if selected {
             Look::TabActive
@@ -264,6 +306,36 @@ impl GroupBar {
         .role(Role::Tab)
         .aria_selected(selected)
         .on_click(cx.listener(move |_, _, _, cx| cx.emit(GroupBarEvent::SelectEmoji(category))))
+        .into_any_element()
+    }
+
+    /// 颜文字模式的分类页签。
+    fn kaomoji_tab_button(
+        &self,
+        position: usize,
+        icon: IconName,
+        category: KaomojiCategoryId,
+        label: SharedString,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let selected = self.picker == Some(PickerMode::Kaomoji(category));
+        let look = if selected {
+            Look::TabActive
+        } else {
+            Look::Text
+        };
+
+        icon_button(
+            cx,
+            SharedString::from(format!("kaomoji-tab-{position}")),
+            Glyph::Icon(icon),
+            label,
+            None,
+            look,
+        )
+        .role(Role::Tab)
+        .aria_selected(selected)
+        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GroupBarEvent::SelectKaomoji(category))))
         .into_any_element()
     }
 
@@ -475,12 +547,13 @@ impl Render for GroupBar {
         let mut leading =
             vec![self.range_button(if side { Range::Favorite } else { Range::All }, cx)];
         let mut separators = 0;
-        // 双栏右栏页签也有表情入口（右栏页签在表情模式下整体换成表情分类）。
+        // 双栏右栏页签也有表情 / 颜文字入口（右栏页签在选择器模式下整体换成对应分类）。
         if side {
             leading.push(self.emoji_button(cx));
+            leading.push(self.kaomoji_button(cx));
         }
         if !side {
-            // 左侧大分类：全部、收藏（按偏好隐藏）、表情；右侧小分类跟随大分类切换。
+            // 左侧大分类：全部、收藏（按偏好隐藏）、表情、颜文字；右侧小分类跟随大分类切换。
             if self
                 .entries
                 .iter()
@@ -489,32 +562,66 @@ impl Render for GroupBar {
                 leading.push(self.range_button(Range::Favorite, cx));
             }
             leading.push(self.emoji_button(cx));
+            leading.push(self.kaomoji_button(cx));
 
-            // 表情大分类：小分类区 = 表情细分页签，与「新增」不适用。
-            if self.emoji.is_some() {
+            // 选择器大分类：小分类区 = 细分页签，与「新增」不适用。
+            if let Some(picker) = self.picker {
                 leading.push(separator(cx).into_any_element());
-                let tabs = kwikpaste_emoji::tabs(cx);
-                let selected = tabs
-                    .iter()
-                    .position(|tab| self.emoji == Some(tab.category))
-                    .unwrap_or(0);
-                let mut buttons = Vec::with_capacity(tabs.len());
-                for (position, tab) in tabs.into_iter().enumerate() {
-                    buttons.push(self.emoji_tab_button(
-                        position,
-                        tab.icon,
-                        tab.category,
-                        tab.label,
-                        cx,
-                    ));
-                }
+                let (strip_id, buttons, selected, duration) = match picker {
+                    PickerMode::Emoji(current) => {
+                        let tabs = kwikpaste_emoji::tabs(cx);
+                        let selected = tabs
+                            .iter()
+                            .position(|tab| current == tab.category)
+                            .unwrap_or(0);
+                        let mut buttons = Vec::with_capacity(tabs.len());
+                        for (position, tab) in tabs.into_iter().enumerate() {
+                            buttons.push(self.emoji_tab_button(
+                                position,
+                                tab.icon,
+                                tab.category,
+                                tab.label,
+                                cx,
+                            ));
+                        }
+                        (
+                            "group-emoji-tabs",
+                            buttons,
+                            selected,
+                            kwikpaste_emoji::tab_slide_duration(self.smooth_scroll),
+                        )
+                    }
+                    PickerMode::Kaomoji(current) => {
+                        let tabs = kwikpaste_kaomoji::tabs(cx);
+                        let selected = tabs
+                            .iter()
+                            .position(|tab| current == tab.category)
+                            .unwrap_or(0);
+                        let mut buttons = Vec::with_capacity(tabs.len());
+                        for (position, tab) in tabs.into_iter().enumerate() {
+                            buttons.push(self.kaomoji_tab_button(
+                                position,
+                                tab.icon,
+                                tab.category,
+                                tab.label,
+                                cx,
+                            ));
+                        }
+                        (
+                            "group-kaomoji-tabs",
+                            buttons,
+                            selected,
+                            kwikpaste_kaomoji::tab_slide_duration(self.smooth_scroll),
+                        )
+                    }
+                };
                 self.tabs_slide.set_selected(selected);
                 leading.push(tab_strip(
-                    "group-emoji-tabs",
+                    strip_id,
                     buttons,
                     self.tabs_slide,
                     space(1.),
-                    kwikpaste_emoji::tab_slide_duration(self.smooth_scroll),
+                    duration,
                     cx,
                 ));
                 return bar.children(leading).child(drag_area);
@@ -575,13 +682,13 @@ impl Render for GroupBar {
 mod tests {
     use super::*;
 
-    /// 360 px 宽的面板放 4 个自定义分组（1.x 同宽放 5 个：表情入口占掉一格）；内置按钮都隐藏后放 10 个。
+    /// 360 px 宽的面板放 3 个自定义分组（1.x 同宽放 5 个：表情、颜文字入口各占一格）；内置按钮都隐藏后放 10 个。
     #[test]
-    fn the_default_panel_fits_five_custom_groups() {
-        // 全部、收藏、表情 | 文本、图片、文件 |
-        assert_eq!(bar_layout(360., 6, 2, 20).0, 4);
-        assert_eq!(bar_layout(200., 6, 2, 20).0, 0);
-        assert_eq!(bar_layout(500., 6, 2, 20).0, 9);
+    fn the_default_panel_fits_three_custom_groups() {
+        // 全部、收藏、表情、颜文字 | 文本、图片、文件 |
+        assert_eq!(bar_layout(360., 7, 2, 20).0, 3);
+        assert_eq!(bar_layout(200., 7, 2, 20).0, 0);
+        assert_eq!(bar_layout(500., 7, 2, 20).0, 8);
 
         // 只剩「全部」，与右栏页签（收藏 |）的起点相同。
         assert_eq!(bar_layout(360., 1, 1, 20).0, 10);
@@ -592,7 +699,7 @@ mod tests {
         // 含链接的完整内置栏。末尾按钮不能被裁切，余量足够时必须展开下一个分组。
         for width in 280..=600 {
             let width = width as f32;
-            let (inline, gap) = bar_layout(width, 6, 2, 30);
+            let (inline, gap) = bar_layout(width, 7, 2, 30);
             let used = PADDING * 2.
                 + (7 + inline) as f32 * BUTTON
                 + 2. * SEPARATOR

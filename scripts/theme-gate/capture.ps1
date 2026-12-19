@@ -51,7 +51,7 @@ $states = @()
 foreach ($demo in 'idle','bottom','toasts','confirm') {
     $states += @{ Name="gallery-$demo"; Flag='gallery'; Vars=@{ KP_GALLERY_DEMO=$demo } }
 }
-foreach ($demo in 'idle','hover','hints','selection','search-empty','search-focus','search-typed','group','group-empty','note','delete','shortcuts','menu','menu-group','group-menu','preview-words','preview-text','preview-image','preview-files','preview-html','group-new','group-edit','group-manage','emoji') {
+foreach ($demo in 'idle','hover','hints','selection','search-empty','search-focus','search-typed','group','group-empty','note','delete','shortcuts','menu','menu-group','group-menu','preview-words','preview-text','preview-image','preview-files','preview-html','group-new','group-edit','group-manage','emoji','kaomoji') {
     $states += @{ Name="panel-$demo"; Flag='list-demo'; Vars=@{ KP_PANEL_DEMO=$demo } }
 }
 foreach ($tab in 'general','shortcuts','appearance','window','paste','capture','organize','data','sync','extensions','about') {

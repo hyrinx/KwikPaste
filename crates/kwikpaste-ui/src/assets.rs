@@ -93,9 +93,17 @@ const EMBEDDED: &[(&str, &[u8])] = embedded![
     "tabler-apple.svg",
     "tabler-ball-football.svg",
     "tabler-bulb.svg",
+    "tabler-hand-stop.svg",
+    "tabler-mood-angry.svg",
+    "tabler-mood-happy.svg",
+    "tabler-mood-kid.svg",
+    "tabler-mood-neutral.svg",
+    "tabler-mood-sad.svg",
     "tabler-mood-smile.svg",
+    "tabler-mood-surprised.svg",
     "tabler-paw.svg",
     "tabler-plane.svg",
+    "tabler-run.svg",
     "tabler-user.svg",
 ];
 

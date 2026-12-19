@@ -4326,6 +4326,7 @@ dependencies = [
  "image",
  "kwikpaste-core",
  "kwikpaste-emoji",
+ "kwikpaste-kaomoji",
  "kwikpaste-os",
  "kwikpaste-ui",
  "kwikpaste-updater",
@@ -4486,6 +4487,19 @@ dependencies = [
  "reqwest",
  "serde_json",
  "whatlang",
+]
+
+[[package]]
+name = "kwikpaste-kaomoji"
+version = "2.0.13"
+dependencies = [
+ "gpui-pre",
+ "kwikpaste-core",
+ "kwikpaste-ui",
+ "log",
+ "pinyin",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

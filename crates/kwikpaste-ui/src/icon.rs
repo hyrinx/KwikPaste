@@ -72,11 +72,15 @@ pub enum IconName {
     GroupVideo,
     /// 1.x `i-lets-icons:file-dock`：分组栏“文本”。
     GroupText,
+    /// `tabler:hand-stop`：颜文字分类「招呼」。
+    HandStop,
     Heart,
     /// 1.x `i-lucide:image-off`：缩略图解码失败。
     ImageOff,
     Inbox,
     Info,
+    /// `tabler:mood-happy`：分组栏颜文字入口。
+    Kaomoji,
     /// 1.x `i-lucide:key-round`：敏感内容标记。
     KeyRound,
     /// 1.x `i-lucide:keyboard`：快捷键列表。
@@ -95,6 +99,16 @@ pub enum IconName {
     Mail,
     /// 1.x `i-lucide:monitor`：来自 Windows 设备的同步记录。
     Monitor,
+    /// `tabler:mood-angry`：颜文字分类「生气」。
+    MoodAngry,
+    /// `tabler:mood-kid`：颜文字分类「卖萌」。
+    MoodKid,
+    /// `tabler:mood-neutral`：颜文字分类「日常」。
+    MoodNeutral,
+    /// `tabler:mood-sad`：颜文字分类「难过」。
+    MoodSad,
+    /// `tabler:mood-surprised`：颜文字分类「惊讶」。
+    MoodSurprised,
     /// `tabler:user`：emoji 分类「人物」。
     Person,
     /// `tabler:paw`：emoji 分类「动物」。
@@ -118,6 +132,8 @@ pub enum IconName {
     Plus,
     /// `lucide:rotate-cw`：大图预览向右旋转。
     RotateCw,
+    /// `tabler:run`：动作类颜文字。
+    Run,
     /// `lucide:scan-qr-code`：大图预览识别二维码。
     ScanQrCode,
     /// `i-lucide:scan-text`：图片里识别出的文字。
@@ -212,6 +228,14 @@ impl IconName {
             Self::Person => "tabler-user.svg",
             Self::Paw => "tabler-paw.svg",
             Self::Plane => "tabler-plane.svg",
+            Self::HandStop => "tabler-hand-stop.svg",
+            Self::Kaomoji => "tabler-mood-happy.svg",
+            Self::MoodAngry => "tabler-mood-angry.svg",
+            Self::MoodKid => "tabler-mood-kid.svg",
+            Self::MoodNeutral => "tabler-mood-neutral.svg",
+            Self::MoodSad => "tabler-mood-sad.svg",
+            Self::MoodSurprised => "tabler-mood-surprised.svg",
+            Self::Run => "tabler-run.svg",
             Self::Smile => "tabler-mood-smile.svg",
             Self::Smartphone => "lucide-smartphone.svg",
             Self::NotebookPen => "lucide-notebook-pen.svg",
