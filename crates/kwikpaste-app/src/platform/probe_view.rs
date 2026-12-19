@@ -48,9 +48,9 @@ impl ProbeView {
         ]);
         let input = TextInput::new("搜索 / search", window, cx);
         let changes = input.on_change(cx, |_, value, _| probe::input(&value));
-        let keystrokes = cx.observe_keystrokes(|_, event, _, _| {
+        let keystrokes = cx.observe_keystrokes(|_, event, _, cx| {
             let action = event.action.as_ref().map(|action| action.name());
-            probe::keystroke(&event.keystroke.to_string(), action);
+            probe::keystroke(&event.keystroke.unparse(cx.platform_info().os), action);
         });
 
         // 面板的全局句柄在窗口打开之前就已挂上，构造时即可订阅。

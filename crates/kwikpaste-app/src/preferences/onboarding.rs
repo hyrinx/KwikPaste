@@ -52,7 +52,7 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
         });
     }
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(WINDOW_SIZE, cx)),
+        window_bounds: Some(WindowBounds::centered(None, WINDOW_SIZE, cx)),
         window_min_size: Some(WINDOW_MIN_SIZE),
         titlebar: Some(kwikpaste_ui::titlebar_options(i18n::t(
             "onboarding:welcome.title",

@@ -1513,7 +1513,7 @@ impl Render for ClipboardPanel {
             .bg(surface)
             .text_color(tokens.text.primary)
             .on_modifiers_changed(cx.listener(|panel, event: &ModifiersChangedEvent, _, cx| {
-                panel.set_key_hints(event.modifiers.secondary(), cx);
+                panel.set_key_hints(event.modifiers.secondary(cx), cx);
             }))
             .on_action(cx.listener(unless_menu(|panel, _: &SelectPrevious, _, cx| {
                 panel

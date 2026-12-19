@@ -48,7 +48,7 @@ pub fn open_if_requested(cx: &mut App) -> bool {
 
     apply_env_overrides(cx);
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(px(1200.), px(900.)), cx)),
+        window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(900.)), cx)),
         titlebar: Some(TitlebarOptions {
             title: Some(t("gallery:title")),
             ..Default::default()

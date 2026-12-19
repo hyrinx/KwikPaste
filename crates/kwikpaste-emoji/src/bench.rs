@@ -76,14 +76,6 @@ struct TimingFrame {
     timing: Rc<RefCell<FrameTiming>>,
 }
 
-impl IntoElement for TimingFrame {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for TimingFrame {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -686,6 +678,7 @@ pub fn start(cx: &mut App) {
     let root = std::env::temp_dir().join("kwikpaste-emoji-bench");
     let options = WindowOptions {
         window_bounds: Some(gpui::WindowBounds::centered(
+            None,
             gpui::size(px(820.), px(620.)),
             cx,
         )),

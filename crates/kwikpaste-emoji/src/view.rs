@@ -10,7 +10,7 @@ use std::time::Instant;
 use gpui::{
     AnyElement, App, Canvas, ClickEvent, Context, DispatchPhase, EventEmitter,
     InteractiveElement as _, IntoElement, ListOffset, ListState, ParentElement as _, Radians,
-    Render, Role, ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
+    Render, Role, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, canvas, div, list, prelude::FluentBuilder as _, px,
 };
 use kwikpaste_core::settings::{AutoPaste, EmojiCellStroke, SmoothScroll};
@@ -1025,7 +1025,7 @@ impl Render for EmojiView {
                     if !intercept {
                         return;
                     }
-                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                         if phase != DispatchPhase::Capture
                             || !bounds.contains(&event.position)
                             || has_dialog(window, cx)

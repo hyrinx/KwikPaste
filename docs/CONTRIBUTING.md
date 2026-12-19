@@ -56,7 +56,7 @@ in packaging only; the runtime has nothing to do with it.
 
 | Area       | Stack                                                    |
 | ---------- | -------------------------------------------------------- |
-| Desktop    | GPUI (the patched copy in `third_party/gpui/`)           |
+| Desktop    | GPUI (the patched copy in `src-gpui/`)           |
 | Data       | Rust, sqlx, SQLite                                       |
 | Packaging  | `tools/packager` (cargo-packager 0.11.8 + kwikpaste-signer) |
 | Build      | Cargo workspace; Node only runs the `scripts/ci` check scripts |
@@ -113,7 +113,7 @@ Script and configuration guards:
 node scripts/ci/check-ui-boundaries.mjs
 node scripts/ci/check-release-config.mjs
 node scripts/ci/check-release-guards.mjs
-node scripts/gpui/vendor.mjs gpui-pre --check
+node scripts/gpui/vendor.mjs gpui --check
 ```
 
 Format JS files with your editor's formatter (no JS package manager is configured).
@@ -129,7 +129,7 @@ crates/kwikpaste-updater # update checks, downloads, handoff swap
 crates/kwikpaste-emoji   # emoji picker
 crates/kwikpaste-ext-*   # extension protocol and built-in extensions
 extensions/              # external extension sources
-third_party/gpui/        # patched GPUI and gpui-component
+src-gpui/        # patched GPUI and gpui-component
 packaging/               # NSIS hooks, Info.plist, portable marker
 scripts/                 # gpui vendoring, ci guards, packaging and release scripts
 tools/                   # platform probes and local tools

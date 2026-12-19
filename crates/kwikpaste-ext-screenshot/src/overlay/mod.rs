@@ -166,7 +166,7 @@ pub fn open_selftest(capture: Capture, cx: &mut App) -> Option<(AnyWindowHandle,
     })?;
     let session = cx.new(|cx| Session::new(capture, Mode::Image, host::context(cx), true));
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size, cx)),
+        window_bounds: Some(WindowBounds::centered(None, size, cx)),
         focus: false,
         ..Default::default()
     };

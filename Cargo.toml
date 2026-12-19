@@ -1,7 +1,7 @@
 # 原生 2.0（GPUI）的 workspace。
 [workspace]
 members = ["crates/*", "tools/db-convert"]
-exclude = ["third_party"]
+exclude = ["src-gpui"]
 resolver = "3"
 
 [workspace.package]
@@ -12,15 +12,15 @@ license = "Apache-2.0"
 homepage = "https://paste.fastthree.com"
 publish = false
 
-# gpui 系列必须 `=` 钉版，并且与 third_party/gpui 下的副本版本一致：版本对不上时 [patch] 只给一条警告，
+# gpui 系列必须 `=` 钉版，并且与 src-gpui 下的副本版本一致：版本对不上时 [patch] 只给一条警告，
 # 构建会悄悄换回 crates.io 上没打补丁的版本。只在 GPUI 升级时改这几行。
 [workspace.dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.7" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.7", default-features = false, features = ["font-kit"] }
-gpui_windows = { package = "gpui-pre-windows", version = "=0.3.7" }
-gpui-base = "=0.7.0"
-gpui-component = "=0.7.0"
-gpui-kit-assets = "=0.7.0"
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit"] }
+gpui_windows = { package = "gpui_platform_windows", version = "=0.3.0" }
+gpui-base = "=1.0.0"
+gpui-component = "=1.0.0"
+gpui-kit-assets = "=1.0.0"
 
 anyhow = "1"
 futures = "0.3"
@@ -136,10 +136,13 @@ auto-launch = "0.6"
 unexpected_cfgs = "deny"
 
 [patch.crates-io]
-gpui-pre-windows = { path = "third_party/gpui/gpui-pre-windows" }
-gpui-pre-macos = { path = "third_party/gpui/gpui-pre-macos" }
-gpui-pre = { path = "third_party/gpui/gpui-pre" }
-gpui-component = { path = "third_party/gpui/gpui-component" }
+gpui_platform_windows = { path = "src-gpui/gpui_platform_windows" }
+gpui_platform_macos = { path = "src-gpui/gpui_platform_macos" }
+gpui = { path = "src-gpui/gpui" }
+gpui-macros = { path = "src-gpui/gpui-macros" }
+gpui-pre-macros = { path = "src-gpui/gpui-pre-macros" }
+gpui_platform = { path = "src-gpui/gpui_platform" }
+gpui-component = { path = "src-gpui/gpui-component" }
 
 [profile.dev]
 debug = "line-tables-only"

@@ -223,7 +223,7 @@ impl Render for OverlayView {
             .track_focus(&self.focus)
             .cursor(cursor_style)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if let Some(key) = key(event) {
+                if let Some(key) = key(event, cx) {
                     cx.stop_propagation();
                     this.session.update(cx, |session, cx| session.key(key, cx));
                 }
@@ -773,10 +773,10 @@ fn logical(rect: Rect, k: f32) -> Bounds<Pixels> {
     )
 }
 
-fn key(event: &KeyDownEvent) -> Option<Key> {
+fn key(event: &KeyDownEvent, cx: &App) -> Option<Key> {
     let keystroke = &event.keystroke;
     let step = arrow_step(keystroke.modifiers.shift);
-    let secondary = keystroke.modifiers.secondary();
+    let secondary = keystroke.modifiers.secondary(cx);
     Some(match keystroke.key.as_str() {
         "escape" => Key::Escape,
         "enter" => Key::Enter,

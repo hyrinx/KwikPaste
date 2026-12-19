@@ -12,8 +12,8 @@ use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, ClickEvent, Context, DispatchPhase,
     Div, ElementId, Entity, EventEmitter, FontStyle, FontWeight, HighlightStyle, ImageSource,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, ParentElement as _, Render, RenderImage, ScrollDelta, ScrollHandle,
-    ScrollWheelEvent, SharedString, Stateful, StatefulInteractiveElement as _, StrikethroughStyle,
+    MouseMoveEvent, ParentElement as _, Render, RenderImage, ScrollDelta, ScrollEvent,
+    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement as _, StrikethroughStyle,
     Styled as _, StyledText, UnderlineStyle, UniformListScrollHandle, WeakEntity, Window,
     WindowBounds, WindowKind, WindowOptions, canvas, div, img, point, prelude::FluentBuilder as _,
     px, size, uniform_list,
@@ -771,8 +771,8 @@ impl PreviewPanel {
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::ViewImage)))
                     // 按住 Mod 滚轮（含触控板）放大缩小预览；不按时滚轮同点击，打开大图查看器
                     // （触控板的精确滚动不算，避免误开）。
-                    .on_scroll_wheel(cx.listener(|_, event: &ScrollWheelEvent, _, cx| {
-                        if event.modifiers.secondary() {
+                    .on_scroll(cx.listener(|_, event: &ScrollEvent, _, cx| {
+                        if event.modifiers.secondary(cx) {
                             cx.emit(PreviewEvent::Zoom(wheel_zoom(event.delta)));
                         } else if matches!(event.delta, ScrollDelta::Lines(delta) if delta.y != 0.)
                         {

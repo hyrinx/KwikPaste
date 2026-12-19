@@ -139,7 +139,8 @@ impl Driver {
 
     /// 派发一个按键（GPUI keystroke 字符串），与钩子转来的按键同路。
     fn key(&self, cx: &mut AsyncApp, keystroke: &str) {
-        let Ok(keystroke) = Keystroke::parse(keystroke) else {
+        let os = cx.update(|cx| cx.platform_info().os);
+        let Ok(keystroke) = Keystroke::parse_with_os(keystroke, os) else {
             log::error!("bad keystroke {keystroke}");
             return;
         };

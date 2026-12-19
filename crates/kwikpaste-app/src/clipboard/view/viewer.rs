@@ -14,7 +14,7 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, CursorStyle, Entity, FocusHandle,
     Global, Hsla, ImageSource, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, ParentElement as _, PathBuilder, Pixels, Render, RenderImage,
-    ScrollDelta, ScrollWheelEvent, Styled as _, Subscription, Task, TextRun, Window, WindowBounds,
+    ScrollDelta, ScrollEvent, Styled as _, Subscription, Task, TextRun, Window, WindowBounds,
     WindowOptions, canvas, div, fill, font, img, point, prelude::FluentBuilder as _, px, size,
 };
 use kwikpaste_core::{CoreEvent, clipboard::ClipboardFragment, ocr::ImageTextLine};
@@ -99,7 +99,7 @@ pub fn open(
         px((height + chrome + TITLE_BAR_HEIGHT.as_f32()).clamp(MIN_WINDOW.1, MAX_WINDOW.1)),
     );
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(window_size, cx)),
+        window_bounds: Some(WindowBounds::centered(None, window_size, cx)),
         window_min_size: Some(size(px(MIN_WINDOW.0), px(MIN_WINDOW.1))),
         titlebar: Some(kwikpaste_ui::titlebar_options(t("preview:viewer.title"))),
         focus: false,
@@ -612,7 +612,7 @@ impl ImageViewer {
         )
     }
 
-    fn on_scroll(&mut self, event: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_scroll(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.original.is_none() {
             return;
         }
@@ -627,7 +627,7 @@ impl ImageViewer {
                     cx,
                 );
             }
-            ScrollDelta::Pixels(delta) if event.modifiers.secondary() => {
+            ScrollDelta::Pixels(delta) if event.modifiers.secondary(cx) => {
                 let factor = (delta.y.as_f32() / 200.).exp();
                 self.zoom_at(self.camera.scale * factor, anchor, window, cx);
             }
@@ -747,7 +747,7 @@ impl ImageViewer {
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
-        let plain = !modifiers.secondary() && !modifiers.alt;
+        let plain = !modifiers.secondary(cx) && !modifiers.alt;
         match keystroke.key.as_str() {
             "escape" if self.selected().is_some() => {
                 self.selection = None;
@@ -765,12 +765,12 @@ impl ImageViewer {
             "r" if plain => self.rotate(window, cx),
             "t" if plain => self.toggle_reveal(window, cx),
             "q" if plain => self.copy_qr_code(window, cx),
-            "a" if modifiers.secondary() => self.select_all(cx),
-            "c" if modifiers.secondary() => match self.selected() {
+            "a" if modifiers.secondary(cx) => self.select_all(cx),
+            "c" if modifiers.secondary(cx) => match self.selected() {
                 Some(range) => self.copy_text(range, window, cx),
                 None => self.copy(window, cx),
             },
-            "s" if modifiers.secondary() => self.save(window, cx),
+            "s" if modifiers.secondary(cx) => self.save(window, cx),
             _ => return,
         }
         cx.stop_propagation();
@@ -1249,7 +1249,7 @@ impl Render for ImageViewer {
                     .overflow_hidden()
                     .bg(tokens.surface.window)
                     .cursor(cursor)
-                    .on_scroll_wheel(cx.listener(Self::on_scroll))
+                    .on_scroll(cx.listener(Self::on_scroll))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
                     .on_mouse_move(cx.listener(Self::on_mouse_move))
                     .on_mouse_up(
@@ -1309,7 +1309,7 @@ fn text_layer(lines: Vec<ImageTextLine>, window: &Window) -> TextLayer {
 }
 
 /// 舞台坐标的四边形，`origin` 是舞台在窗口里的左上角。
-fn quad_path(quad: &[Point; 4], origin: gpui::Point<Pixels>) -> Option<gpui::Path<Pixels>> {
+fn quad_path(quad: &[Point; 4], origin: gpui::Point<Pixels>) -> Option<gpui::Path> {
     let corner = |(x, y): Point| origin + point(px(x), px(y));
     let mut builder = PathBuilder::fill();
     builder.move_to(corner(quad[0]));

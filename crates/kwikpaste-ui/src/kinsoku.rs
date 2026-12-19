@@ -6,7 +6,10 @@
 
 use std::ops::Range;
 
-use gpui::{App, FontWeight, LineFragment, LineWrapperHandle, Pixels, SharedString, font, px};
+use gpui::{
+    App, FontWeight, IndentAdjustment, LineFragment, LineWrapperHandle, Pixels, SharedString, font,
+    px,
+};
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -115,7 +118,11 @@ fn rows_in(mut wrapper: LineWrapperHandle, text: &str, width: Pixels) -> Vec<Ran
 
     wrap_with(text, |rest| {
         wrapper
-            .wrap_line(&[LineFragment::text(rest)], width)
+            .wrap_line(
+                &[LineFragment::text(rest)],
+                width,
+                IndentAdjustment::NoIndent,
+            )
             .next()
             .map(|boundary| boundary.ix)
     })

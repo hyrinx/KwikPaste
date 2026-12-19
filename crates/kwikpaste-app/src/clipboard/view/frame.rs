@@ -12,8 +12,8 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, ListState, Pixels, Window, px,
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId,
+    ListState, Pixels, Window, px,
 };
 
 /// 一行在视口里的位置。
@@ -137,14 +137,6 @@ impl ListFrame {
     }
 }
 
-impl IntoElement for ListFrame {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for ListFrame {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -235,14 +227,6 @@ impl FrameTimer {
             timing,
             on_painted,
         }
-    }
-}
-
-impl IntoElement for FrameTimer {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 

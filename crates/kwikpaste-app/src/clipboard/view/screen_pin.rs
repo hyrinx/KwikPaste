@@ -19,7 +19,7 @@ use futures::future::BoxFuture;
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, Bounds, Context, FontWeight, ImageSource,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Render,
-    RenderImage, ScrollDelta, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
+    RenderImage, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _,
     Styled as _, Task, TextRun, Window, WindowBounds, WindowKind, WindowOptions, div, font, img,
     point, prelude::FluentBuilder as _, px, size,
 };
@@ -393,7 +393,7 @@ impl ScreenPin {
         }
     }
 
-    fn on_scroll(&mut self, event: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_scroll(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         // 与大图预览相同的手感：滚轮一格（Windows 默认 3 行）约 1.26 倍。
         let factor = match event.delta {
             ScrollDelta::Lines(delta) => 1.08_f64.powf(f64::from(delta.y)),
@@ -684,7 +684,7 @@ impl Render for ScreenPin {
                 cx.notify();
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
-            .on_scroll_wheel(cx.listener(Self::on_scroll));
+            .on_scroll(cx.listener(Self::on_scroll));
         #[cfg(target_os = "windows")]
         let pin = pin
             .on_mouse_move(cx.listener(Self::on_mouse_move))

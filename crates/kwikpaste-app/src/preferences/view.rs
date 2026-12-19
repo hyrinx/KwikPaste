@@ -158,7 +158,7 @@ pub(super) fn open(cx: &mut App) -> anyhow::Result<()> {
         return Ok(());
     }
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(window_size(cx), cx)),
+        window_bounds: Some(WindowBounds::centered(None, window_size(cx), cx)),
         window_min_size: Some(WINDOW_MIN_SIZE),
         titlebar: Some(kwikpaste_ui::titlebar_options(i18n::t(
             "preferences:windowTitle",
@@ -5539,7 +5539,8 @@ mod tests {
             None
         );
         settings.shortcuts.paste_plain = "Control+Alt+3".to_owned();
-        for id in ["shortcuts.quickPaste"] {
+        {
+            let id = "shortcuts.quickPaste";
             assert_eq!(
                 shortcut_conflicts_with_settings(id, "Alt+3+Control", &settings),
                 Some("shortcuts.pastePlain")

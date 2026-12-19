@@ -124,7 +124,7 @@ pub trait TooltipExt: StatefulInteractiveElement + ParentElement + Sized {
                     let text = text.clone();
                     cx.new(|_| TooltipView { text }).into()
                 })
-                .placement(Placement::Top);
+                .with_placement(Placement::Top);
                 tooltip.update(cx, |tooltip, cx| tooltip.request_show(request, window, cx));
             })
             .on_mouse_down(MouseButton::Left, |_, window, cx| {

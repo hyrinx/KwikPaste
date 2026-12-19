@@ -1493,7 +1493,7 @@ impl Preferences {
                 .child(
                     Checkbox::new(format!("pause-app-{id}"))
                         .accessibility_label(name.clone())
-                        .checked(app_ids::contains_app(&selected, &id))
+                        .checked(app_ids::contains_app(selected, &id))
                         .on_change({
                             let entity = entity.clone();
                             let id = id.clone();

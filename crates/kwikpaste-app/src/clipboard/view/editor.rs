@@ -75,7 +75,11 @@ pub fn open(
 
     let id = item.id.clone();
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(px(WINDOW.0), px(WINDOW.1)), cx)),
+        window_bounds: Some(WindowBounds::centered(
+            None,
+            size(px(WINDOW.0), px(WINDOW.1)),
+            cx,
+        )),
         window_min_size: Some(size(px(MIN_WINDOW.0), px(MIN_WINDOW.1))),
         titlebar: Some(kwikpaste_ui::titlebar_options(t(LABEL))),
         focus: false,
@@ -190,7 +194,7 @@ impl ContentEditor {
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         match keystroke.key.as_str() {
-            "s" if keystroke.modifiers.secondary() => self.save(window, cx),
+            "s" if keystroke.modifiers.secondary(cx) => self.save(window, cx),
             "escape" if self.input.value(cx) == self.original.as_str() => window.remove_window(),
             _ => return,
         }

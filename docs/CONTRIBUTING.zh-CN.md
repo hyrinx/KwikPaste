@@ -43,7 +43,7 @@ KwikPaste 2.0 用 Rust + GPUI 原生实现，没有 WebView，也没有 Tauri �
 
 | 维度 | 选型                                                    |
 | ---- | ------------------------------------------------------- |
-| 桌面 | GPUI（`third_party/gpui/` 里打补丁的版本）              |
+| 桌面 | GPUI（`src-gpui/` 里打补丁的版本）              |
 | 数据 | Rust、sqlx、SQLite                                      |
 | 打包 | `tools/packager`（cargo-packager 0.11.8 + kwikpaste-signer）|
 | 构建 | Cargo workspace；Node 只跑 `scripts/ci` 的检查脚本        |
@@ -98,7 +98,7 @@ cargo test --locked --workspace
 node scripts/ci/check-ui-boundaries.mjs
 node scripts/ci/check-release-config.mjs
 node scripts/ci/check-release-guards.mjs
-node scripts/gpui/vendor.mjs gpui-pre --check
+node scripts/gpui/vendor.mjs gpui --check
 ```
 
 JS 文件用编辑器自带的格式化即可（仓库没有配置 JS 包管理器）。
@@ -114,7 +114,7 @@ crates/kwikpaste-updater # 更新检查、下载、handoff 换包
 crates/kwikpaste-emoji   # 表情面板
 crates/kwikpaste-ext-*   # 扩展协议与内置扩展
 extensions/              # 外部扩展源码
-third_party/gpui/        # 打补丁的 GPUI 与 gpui-component
+src-gpui/        # 打补丁的 GPUI 与 gpui-component
 packaging/               # NSIS hooks、Info.plist、便携标记
 scripts/                 # gpui 供应商脚本、ci 守卫、打包与发版脚本
 tools/                   # 平台探针与本地工具

@@ -34,7 +34,7 @@ use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, ClickEvent, Context, DispatchPhase,
     Entity, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
     KeyUpEvent, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Render, Role, ScrollDelta, ScrollWheelEvent,
+    MouseUpEvent, ParentElement as _, Pixels, Point, Render, Role, ScrollDelta, ScrollEvent,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, canvas, div, list,
     point, prelude::FluentBuilder as _, px,
 };
@@ -1327,7 +1327,7 @@ impl ClipboardList {
 
         let id = item.id.clone();
         match event.button {
-            MouseButton::Left if event.modifiers.secondary() || event.modifiers.shift => {
+            MouseButton::Left if event.modifiers.secondary(cx) || event.modifiers.shift => {
                 self.begin_selection(item, event.modifiers.shift, window, cx);
             }
             MouseButton::Left => {
@@ -1944,7 +1944,7 @@ impl Render for ClipboardList {
             let wheel = canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {
-                    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                         if phase != DispatchPhase::Capture
                             || !bounds.contains(&event.position)
                             || kwikpaste_ui::has_dialog(window, cx)
@@ -1956,7 +1956,7 @@ impl Render for ClipboardList {
                             return;
                         };
                         // 按住 Mod 滚轮（含触控板）停在图片卡片上：缩放预览里的图，不滚动列表。
-                        if event.modifiers.secondary()
+                        if event.modifiers.secondary(cx)
                             && entity.update(cx, |list, cx| list.wheel_zoom_card(event.delta, cx))
                         {
                             cx.stop_propagation();

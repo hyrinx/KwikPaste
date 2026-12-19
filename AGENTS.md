@@ -11,7 +11,7 @@ KwikPaste 是跨平台剪贴板管理器，2.0 起用 Rust + GPUI 原生实现�
 ## 快速原则
 
 - **Rust-First**：业务、系统能力、数据库与持久化都在 Rust。
-- **仅支持 macOS + Windows**：不要新增 Linux 代码、依赖、构建产物或文档承诺。例外：根 `Cargo.lock` 里上游 crate 在 Linux/wasm cfg 下的传递依赖不算新增，是否真正引入以 `cargo tree --target <4 个发布目标>` 为准；`third_party/` 里不得新增 Linux 代码。
+- **仅支持 macOS + Windows**：不要新增 Linux 代码、依赖、构建产物或文档承诺。例外：根 `Cargo.lock` 里上游 crate 在 Linux/wasm cfg 下的传递依赖不算新增，是否真正引入以 `cargo tree --target <4 个发布目标>` 为准；`src-gpui/` 里不得新增 Linux 代码。
 - **已发布版本按发布数据处理**：数据结构、配置格式、默认值和 migration 变更必须有明确迁移策略，不再直接覆盖已发布数据契约。
 - **主动演进当前项目**：实现新能力时以当前代码、产品需求和平台约束为准，把当前仓库作为唯一实现基线。
 - **尊重 dirty worktree**：不要回滚或覆盖非本轮改动；需要动到已修改文件时先读清楚。
@@ -21,7 +21,7 @@ KwikPaste 是跨平台剪贴板管理器，2.0 起用 Rust + GPUI 原生实现�
 
 | 维度 | 选型                                                            |
 | ---- | --------------------------------------------------------------- |
-| 桌面 | GPUI（`third_party/gpui/` 里打补丁的版本，版本在根 `Cargo.toml` 钉死） |
+| 桌面 | GPUI（`src-gpui/` 里打补丁的版本，版本在根 `Cargo.toml` 钉死） |
 | 数据 | Rust + sqlx + SQLite（FTS5）                                     |
 | 打包 | `tools/packager`（cargo-packager 0.11.8 + `kwikpaste-signer`，NSIS / dmg / 便携 zip） |
 | 质量 | rustfmt、clippy、cargo test、Biome（只覆盖 scripts 等 JS）        |
@@ -49,7 +49,7 @@ crates/kwikpaste-updater # 更新检查、下载、handoff 换包
 crates/kwikpaste-emoji   # 表情面板
 crates/kwikpaste-ext-*   # 扩展协议与内置扩展（OCR、翻译）
 extensions/              # 外部扩展（wetype、ppocr…）
-third_party/gpui/        # 打补丁的 GPUI 与 gpui-component，改动只能走 patches/ 队列
+src-gpui/               # 打补丁的 GPUI 与 gpui-component，改动只能走 patches/ 队列
 packaging/               # 打包资源：NSIS 模板（fork 自 cargo-packager）、Info.plist、便携标记 portable.txt
 scripts/                 # gpui 供应商脚本、ci 守卫、打包与发版脚本
 tools/                   # 平台探针与本地工具（tools/packager：cargo-packager 发布的 Rust 封装）
@@ -65,10 +65,10 @@ cargo fmt
 
 node scripts/ci/check-ui-boundaries.mjs
 node scripts/ci/check-release-config.mjs
-node scripts/gpui/vendor.mjs gpui-pre --check
+node scripts/gpui/vendor.mjs gpui --check
 ```
 
-根目录的 `cargo fmt` 不要加 `--all`，否则会连带格式化 `third_party`。
+根目录的 `cargo fmt` 不要加 `--all`，否则会连带格式化 `src-gpui`。
 
 改完 Rust 代码固定按 `cargo fmt` → `cargo clippy --locked --workspace --all-targets -- -D warnings` → `cargo test --locked --workspace` 顺序验证，提交前保持 fmt 干净（CI 会跑 `cargo fmt --check`）；批量补格式欠账时单独提交 `style:`，不要混进功能改动。
 
@@ -76,7 +76,7 @@ node scripts/gpui/vendor.mjs gpui-pre --check
 
 - 仓储与业务函数用 `async`，返回 `Result<T, …>`；可失败的路径不要 panic。
 - 错误类型用 `thiserror` 定义，内部传播用 `anyhow`；日志走 `crates/kwikpaste-app/src/health/` 里的 logger。
-- Cargo 依赖版本不要写 patch 级完整版本；所有依赖优先写主版本号，如 `"2"`，确需收窄时最多写到 minor，如 `"0.9"`，除非有明确锁定原因。例外：`gpui-pre*`、`gpui-base`、`gpui-component` 必须在根 `Cargo.toml` 用 `=` 精确钉版，并与 `third_party/gpui` 副本的版本一致（版本对不上时 `[patch]` 会悄悄失效）；只在 GPUI 升级时改。
+- Cargo 依赖版本不要写 patch 级完整版本；所有依赖优先写主版本号，如 `"2"`，确需收窄时最多写到 minor，如 `"0.9"`，除非有明确锁定原因。例外：`gpui`、`gpui-platform*`、`gpui-base`、`gpui-component` 必须在根 `Cargo.toml` 用 `=` 精确钉版，并与 `src-gpui` 副本的版本一致（版本对不上时 `[patch]` 会悄悄失效）；只在 GPUI 升级时改。
 - SQL 用 `sqlx::query` / `query_as`，不用 `query!` 宏，避免维护离线缓存。
 - 已发布版本的 schema 变更必须新增 migration；已发布 migration 不回改。
 - `*.sql` 不加任何 `eol` / `-text` / `binary` 规则，也不引入带 `ignored-chars` 的 `sqlx.toml`：已发布版本在 Windows 存 CRLF 校验和、在 macOS 存 LF，任何一种都会让存量用户启动失败。
@@ -94,18 +94,18 @@ node scripts/gpui/vendor.mjs gpui-pre --check
 - 不写历史残留注释，不引用 TODO 阶段号或外部行号。
 - 不做超出当前需求的抽象、兼容垫片或提前优化。
 - 提交信息用单行 Conventional Commits，如 `feat:`、`fix:`、`refactor:`、`docs:`。
-- `third_party/` 是上游原样源码加补丁，不受 rustfmt、clippy 和注释语言约束；改动只能走 `third_party/gpui/patches/` 补丁队列，改动处加 `[kwikpaste patch NNNN]` 注释。
+- `src-gpui/` 是上游原样源码加补丁，不受 rustfmt、clippy 和注释语言约束；改动只能走 `src-gpui/patches/` 补丁队列，改动处加 `[kwikpaste patch NNNN]` 注释。
 - 改 UI 后必须实际操作验证主路径与边界，不只靠类型检查。
 
 ## GPUI 布局与约束
 
 **布局**
 
-- 根 `Cargo.toml` 是 workspace（`members = ["crates/*"]`，排除 `third_party`），锁文件是根 `Cargo.lock`。
+- 根 `Cargo.toml` 是 workspace（`members = ["crates/*"]`，排除 `src-gpui`），锁文件是根 `Cargo.lock`。
 - `crates/kwikpaste-app`：GPUI 应用，二进制名 `KwikPaste`；需要 `gpui::*` 类型的代码都在这里。
 - `crates/kwikpaste-ui`：唯一依赖 gpui-component 的隔离层，应用只经它使用 gpui-component，窗口经它的 `open_window` 打开。
 - `crates/kwikpaste-core` 不依赖 gpui，也不依赖 OS API；只需原生句柄或 OS API 的集成放 `crates/kwikpaste-os`。
-- `third_party/gpui/`：打了补丁的 GPUI crate 与 gpui-component（浮层的描边环和阴影由应用主题提供）。`upstream.json` 记版本、sha256 和补丁顺序；用 `node scripts/gpui/vendor.mjs <crate>` 重建，加 `--check` 校验与“原版 + 补丁”逐字节一致。
+- `src-gpui/`：打了补丁的 GPUI crate 与 gpui-component（浮层的描边环和阴影由应用主题提供）。`upstream.json` 记版本、sha256 和补丁顺序；用 `node scripts/gpui/vendor.mjs <crate>` 重建，加 `--check` 校验与“原版 + 补丁”逐字节一致。
 
 **约束**
 

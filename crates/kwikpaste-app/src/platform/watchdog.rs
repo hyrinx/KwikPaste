@@ -154,7 +154,7 @@ pub fn simulate_device_lost(failed_attempts: u32, cx: &mut App) {
                         "device_recovered",
                         status.losses,
                         status.recoveries,
-                        status.last_recovery_ms,
+                        u32::try_from(status.last_recovery_ms).unwrap_or(u32::MAX),
                         drawn,
                     );
                     return;

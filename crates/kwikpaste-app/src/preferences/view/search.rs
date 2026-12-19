@@ -673,7 +673,7 @@ impl Preferences {
     ) {
         let Keystroke { key, modifiers, .. } = &event.keystroke;
         let focus = key.eq_ignore_ascii_case("k")
-            && modifiers.secondary()
+            && modifiers.secondary(cx)
             && modifiers.number_of_modifiers() == 1;
         let focused = self.search.is_focused(window, cx);
         let escape = key.eq_ignore_ascii_case("escape")

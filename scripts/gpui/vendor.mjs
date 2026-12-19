@@ -1,8 +1,8 @@
-// Vendors a GPUI crate into third_party/gpui/<crate>: downloads the published .crate, checks its sha256
-// against third_party/gpui/upstream.json, unpacks it and applies the crate's patch queue in order.
+// Vendors a GPUI crate into src-gpui/<crate>: downloads the published .crate, checks its sha256
+// against src-gpui/upstream.json, unpacks it and applies the crate's patch queue in order.
 //
 // Usage:
-//   node scripts/gpui/vendor.mjs <crate>           rebuild third_party/gpui/<crate>
+//   node scripts/gpui/vendor.mjs <crate>           rebuild src-gpui/<crate>
 //   node scripts/gpui/vendor.mjs <crate> --check   rebuild in a temp dir and require a byte-for-byte match
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
-const GPUI_DIR = join(ROOT, "third_party", "gpui");
+const GPUI_DIR = join(ROOT, "src-gpui");
 
 const say = (line) => {
   process.stdout.write(`${line}\n`);
@@ -41,7 +41,7 @@ const loadEntry = (name) => {
   });
 
   if (!entry) {
-    fail([`${name} is not listed in third_party/gpui/upstream.json`]);
+    fail([`${name} is not listed in src-gpui/upstream.json`]);
   }
 
   return entry;
@@ -152,7 +152,7 @@ try {
     if (differences.length > 0) {
       rmSync(workDir, { force: true, recursive: true });
       fail([
-        `third_party/gpui/${entry.name} differs from ${entry.name} ${entry.version} + its patches:`,
+        `src-gpui/${entry.name} differs from ${entry.name} ${entry.version} + its patches:`,
         ...differences.map((file) => {
           return `  ${file}`;
         }),
@@ -160,13 +160,13 @@ try {
     }
 
     say(
-      `third_party/gpui/${entry.name} matches ${entry.name} ${entry.version} + ${entry.patches.length} patches`,
+      `src-gpui/${entry.name} matches ${entry.name} ${entry.version} + ${entry.patches.length} patches`,
     );
   } else {
     rmSync(target, { force: true, recursive: true });
     cpSync(built, target, { recursive: true });
     say(
-      `vendored ${entry.name} ${entry.version} with ${entry.patches.length} patches into third_party/gpui/${entry.name}`,
+      `vendored ${entry.name} ${entry.version} with ${entry.patches.length} patches into src-gpui/${entry.name}`,
     );
   }
 } finally {

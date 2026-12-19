@@ -24,7 +24,10 @@ pub mod selftest;
 mod shortcuts;
 mod viewer;
 
-use gpui::{Action, App, DummyKeyboardMapper, KeyBinding, KeyBindingContextPredicate, actions};
+use gpui::{
+    Action, App, DummyKeyboardMapper, KeyBinding, KeyBindingContextPredicate, Keystroke,
+    OperatingSystem, actions,
+};
 use kwikpaste_core::settings::{PanelAction, Shortcuts, effective_panel_keys};
 use kwikpaste_ui::INPUT_KEY_CONTEXT;
 
@@ -106,7 +109,7 @@ pub struct QuickPaste {
 }
 
 /// 从有效设置生成绑定；搜索镜像必须排在组件输入绑定之后。
-fn bindings(shortcuts: &Shortcuts) -> anyhow::Result<Vec<KeyBinding>> {
+fn bindings(shortcuts: &Shortcuts, os: OperatingSystem) -> anyhow::Result<Vec<KeyBinding>> {
     let panel: std::rc::Rc<KeyBindingContextPredicate> =
         KeyBindingContextPredicate::parse(KEY_CONTEXT)?.into();
     let search: std::rc::Rc<KeyBindingContextPredicate> =
@@ -155,13 +158,14 @@ fn bindings(shortcuts: &Shortcuts) -> anyhow::Result<Vec<KeyBinding>> {
                 PanelAction::OpenPreference => Box::new(OpenPreferences),
                 PanelAction::ClosePreviewFilterWindow => Box::new(Dismiss),
             };
-            bindings.push(KeyBinding::load(
+            bindings.push(KeyBinding::load_internal(
                 &key,
                 command.boxed_clone(),
                 Some(panel.clone()),
                 false,
                 None,
                 &DummyKeyboardMapper,
+                |source| Keystroke::parse_with_os(source, os),
             )?);
             if matches!(
                 action,
@@ -172,13 +176,14 @@ fn bindings(shortcuts: &Shortcuts) -> anyhow::Result<Vec<KeyBinding>> {
                     | PanelAction::SwitchCustomGroup
                     | PanelAction::FocusSearch
             ) {
-                bindings.push(KeyBinding::load(
+                bindings.push(KeyBinding::load_internal(
                     &key,
                     command,
                     Some(search.clone()),
                     false,
                     None,
                     &DummyKeyboardMapper,
+                    |source| Keystroke::parse_with_os(source, os),
                 )?);
             }
         }
@@ -201,7 +206,7 @@ fn without_panel_bindings(bindings: impl Iterator<Item = KeyBinding>) -> Vec<Key
 
 /// 构造成功后再重绑；不重复初始化组件、主题或它们的订阅。
 pub fn rebind(shortcuts: &Shortcuts, cx: &mut App) {
-    let bindings = match bindings(shortcuts) {
+    let bindings = match bindings(shortcuts, cx.platform_info().os) {
         Ok(bindings) => bindings,
         Err(error) => {
             log::error!("could not build panel key bindings: {error:#}");
@@ -232,7 +237,7 @@ mod tests {
             FocusSearch,
             Some(INPUT_KEY_CONTEXT),
         )];
-        previous.extend(bindings(&Shortcuts::default()).unwrap());
+        previous.extend(bindings(&Shortcuts::default(), OperatingSystem::Windows).unwrap());
         let mut shortcuts = Shortcuts::default();
         shortcuts.panel.insert("pasteSelected".into(), "f6".into());
         shortcuts
@@ -245,7 +250,7 @@ mod tests {
             rebound[0].predicate().unwrap().to_string(),
             INPUT_KEY_CONTEXT
         );
-        rebound.extend(bindings(&shortcuts).unwrap());
+        rebound.extend(bindings(&shortcuts, OperatingSystem::Windows).unwrap());
         let pastes: Vec<_> = rebound
             .iter()
             .filter(|binding| binding.action().as_any().is::<PasteSelected>())
@@ -254,21 +259,21 @@ mod tests {
         assert!(
             pastes
                 .iter()
-                .all(|binding| binding.keystrokes()[0].unparse() == "f6")
+                .all(|binding| binding.keystrokes()[0].unparse(OperatingSystem::Windows) == "f6")
         );
         assert!(
             !rebound
                 .iter()
                 .any(|binding| binding.action().as_any().is::<CopySelected>())
         );
-        let wanted = gpui::Keystroke::parse("secondary-shift-b")
+        let wanted = gpui::Keystroke::parse_with_os("secondary-shift-b", OperatingSystem::Windows)
             .unwrap()
-            .unparse();
+            .unparse(OperatingSystem::Windows);
         assert_eq!(
             rebound
                 .iter()
                 .filter(|binding| binding.action().as_any().is::<FocusSearch>()
-                    && binding.keystrokes()[0].unparse() == wanted)
+                    && binding.keystrokes()[0].unparse(OperatingSystem::Windows) == wanted)
                 .count(),
             2
         );
@@ -294,7 +299,7 @@ mod tests {
     }
 
     fn assert_hook_bindings(shortcuts: &Shortcuts) {
-        let bound: Vec<String> = bindings(shortcuts)
+        let bound: Vec<String> = bindings(shortcuts, OperatingSystem::Windows)
             .unwrap()
             .iter()
             .filter(|binding| {
@@ -306,7 +311,7 @@ mod tests {
                 binding
                     .keystrokes()
                     .iter()
-                    .map(|keystroke| keystroke.unparse())
+                    .map(|keystroke| keystroke.unparse(OperatingSystem::Windows))
                     .collect::<Vec<_>>()
                     .join(" ")
             })
@@ -321,9 +326,9 @@ mod tests {
                 .strip_prefix("ctrl-")
                 .map(|rest| format!("secondary-{rest}"))
                 .unwrap_or_else(|| combo.clone());
-            let wanted = gpui::Keystroke::parse(&portable)
+            let wanted = gpui::Keystroke::parse_with_os(&portable, OperatingSystem::Windows)
                 .expect("hook combo parses")
-                .unparse();
+                .unparse(OperatingSystem::Windows);
             assert!(
                 bound.contains(&wanted),
                 "{combo} is hooked but not exactly bound"
@@ -333,7 +338,7 @@ mod tests {
 
     #[test]
     fn delete_shortcuts_share_the_panel_action_without_overriding_inputs() {
-        let bindings = bindings(&Shortcuts::default()).unwrap();
+        let bindings = bindings(&Shortcuts::default(), OperatingSystem::Windows).unwrap();
         let delete_bindings: Vec<_> = bindings
             .iter()
             .filter(|binding| binding.action().as_any().is::<DeleteSelected>())
@@ -346,11 +351,12 @@ mod tests {
             );
         }
         for combo in ["delete", "secondary-delete", "secondary-backspace"] {
-            let wanted = gpui::Keystroke::parse(combo)
+            let wanted = gpui::Keystroke::parse_with_os(combo, OperatingSystem::Windows)
                 .expect("delete combo parses")
-                .unparse();
+                .unparse(OperatingSystem::Windows);
             assert!(delete_bindings.iter().any(|binding| {
-                binding.keystrokes().len() == 1 && binding.keystrokes()[0].unparse() == wanted
+                binding.keystrokes().len() == 1
+                    && binding.keystrokes()[0].unparse(OperatingSystem::Windows) == wanted
             }));
         }
     }

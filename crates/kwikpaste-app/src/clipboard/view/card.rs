@@ -652,6 +652,7 @@ pub fn logo() -> Arc<Image> {
     LOGO.clone()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn content(
     env: &CardEnv<'_>,
     item: &ListItem,

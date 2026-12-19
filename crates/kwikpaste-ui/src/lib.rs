@@ -80,7 +80,7 @@ pub fn open_window<V: Render>(
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
 ) -> gpui::Result<(AnyWindowHandle, Entity<V>)> {
     let mut built = None;
-    let window = cx.open_window(options, |window, cx| {
+    let window = cx.open_window_sync(options, |window, cx| {
         let view = build(window, cx);
         built = Some(view.clone());
         cx.new(|cx| {

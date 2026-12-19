@@ -21,7 +21,7 @@ name: Native CI
     paths:
       - "crates/**"
       - "extensions/wetype/**"
-      - "third_party/**"
+      - "src-gpui/**"
       - "scripts/gpui/**"
       - "scripts/ci/**"
       - "tools/platform-probes/**"
@@ -41,7 +41,7 @@ name: Native CI
     paths:
       - "crates/**"
       - "extensions/wetype/**"
-      - "third_party/**"
+      - "src-gpui/**"
       - "scripts/gpui/**"
       - "scripts/ci/**"
       - "tools/platform-probes/**"
@@ -83,9 +83,11 @@ jobs:
       - name: Vendored GPUI matches upstream plus patches
         shell: bash
         run: |
-          node scripts/gpui/vendor.mjs gpui-pre --check
-          node scripts/gpui/vendor.mjs gpui-pre-windows --check
-          node scripts/gpui/vendor.mjs gpui-pre-macos --check
+          node scripts/gpui/vendor.mjs gpui --check
+          node scripts/gpui/vendor.mjs gpui-macros --check
+          node scripts/gpui/vendor.mjs gpui-pre-macros --check
+          node scripts/gpui/vendor.mjs gpui_platform_windows --check
+          node scripts/gpui/vendor.mjs gpui_platform_macos --check
           node scripts/gpui/vendor.mjs gpui-component --check
 
       # 1.x 已发布的 5 个迁移逐字节不能动：存量库里记的是它们的校验和，改了老用户就起不来。
@@ -140,10 +142,10 @@ jobs:
           set -euo pipefail
 
           # 版本对不上时 [patch] 只给一条警告、退出码仍是 0，构建会悄悄换回 crates.io 上没打补丁的版本。
-          for crate in gpui-pre-windows gpui-pre-macos; do
+          for crate in gpui gpui-macros gpui-pre-macros gpui_platform_windows gpui_platform_macos gpui_platform gpui-component; do
             source="$(cargo metadata --locked --format-version 1 | jq -r --arg crate "$crate" '.packages[] | select(.name == $crate) | .source')"
             if [[ "${source}" != "null" ]]; then
-              echo "::error::${crate} resolves to ${source}, not third_party/gpui."
+              echo "::error::${crate} resolves to ${source}, not src-gpui."
               exit 1
             fi
           done
@@ -269,7 +271,7 @@ jobs:
           $length = $env:GITHUB_WORKSPACE.Length
           if ($length -gt 100) { throw "Checkout path '$env:GITHUB_WORKSPACE' is $length characters; the build needs it at most 100." }
 
-      # gpui-pre-windows 的 build.rs 在 release 下用 fxc 编译 HLSL；自己查找时按宿主架构取 SDK，ARM64 交叉编译会找错，这里显式指定 x64 版。
+      # Windows SDK 的 fxc 供 GPUI 平台层在 release 下编译 HLSL；自己查找时按宿主架构取 SDK，ARM64 交叉编译会找错，这里显式指定 x64 版。
       - name: Pin fxc.exe
         if: runner.os == 'Windows'
         shell: pwsh
