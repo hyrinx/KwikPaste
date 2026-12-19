@@ -1,17 +1,17 @@
-//! 头部下方的分组栏（1.x `Group.tsx`）：范围（全部 / 收藏）、分类（文本 / 图片 / 文件 / 链接 / 视频 / 文档）和自定义分组。
+//! 头部下方的分组栏：左侧功能切换（剪贴板 / 表情 / 颜文字）、中间当前功能的分类、右侧自定义分组。
 //!
-//! - 「全部」之后的收藏和分类按偏好 `clipboard.window.groupBar` 显示和排序，相邻的范围与分类之间加分隔线；
-//! - 范围始终有一个选中；分类、自定义分组再点一次取消；
-//! - 隐藏的分组不出现在栏上；放不下的自定义分组收进“更多”菜单；
-//! - 自定义分组右键可以编辑、隐藏、删除；新增、编辑、管理分组的弹框由主窗口打开（`group_dialogs`）；
-//! - 双栏布局拆成两条：左栏只有分类，右栏是「收藏」加自定义分组的页签（始终有一个选中）。
+//! - 单栏一条栏：功能切换 + 剪贴板分类（收藏开关与文本 / 图片等分类）或工具分类页签 + 自定义分组；
+//! - 双栏拆成两条：左栏是剪贴板（收藏、分类与自定义分组），右栏是工具（表情 / 颜文字切换与当前工具页签）；
+//! - 剪贴板的收藏与分类按偏好 `clipboard.window.groupBar` 显示和排序；收藏是独立开关，可与分类、分组叠加；
+//! - 自定义分组只有剪贴板有，右键可以编辑、隐藏、删除；隐藏的分组不出现在栏上，放不下的收进「更多」菜单；
+//! - 工具分类页签放不下时横向滚动（滚轮也映射为横向），选中的页签自动滚进可见区。
 
 use std::sync::Arc;
 
 use gpui::{
     AnyElement, Context, EventEmitter, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _,
+    Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, point, prelude::FluentBuilder as _, px,
 };
 use kwikpaste_core::settings::{GroupBarEntry, SmoothScroll};
 use kwikpaste_emoji::EmojiCategoryId;
@@ -23,7 +23,7 @@ use kwikpaste_ui::{
 
 use crate::{
     clipboard::{
-        model::filter::{Category, ListFilter, Range, bar_categories, entry_category},
+        model::filter::{Category, ListFilter, Range, entry_category},
         source::Group,
     },
     i18n::t,
@@ -37,21 +37,26 @@ const SEPARATOR: f32 = 1. + 2. * 4.;
 const MIN_GAP: f32 = 3.;
 const MAX_GAP: f32 = 5.;
 
+/// 页签按钮的边长与间距（rem），与 [`tab_strip`] 内的按钮一致，用来把选中的页签滚进可见区。
+const TAB_SIDE: f32 = 1.5;
+const TAB_GAP: f32 = 0.25;
+
 /// 分组栏放哪些按钮。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarMode {
-    /// 单栏：范围、分类、自定义分组。
+    /// 单栏：功能切换、当前功能分类与自定义分组。
     Full,
-    /// 双栏的左栏：只有分类。
-    Categories,
-    /// 双栏的右栏：收藏和自定义分组。
-    Side,
+    /// 双栏的左栏：剪贴板的收藏、分类与自定义分组。
+    Clipboard,
+    /// 双栏的右栏：工具切换（表情 / 颜文字）与当前工具的分类页签。
+    Tools,
 }
 
 /// 分组栏发给主窗口的事件。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GroupBarEvent {
-    SelectRange(Range),
+    /// 点击收藏开关：在收藏与全部之间切换。
+    ToggleRange,
     ToggleCategory(Category),
     ToggleGroup(Arc<str>),
     EditGroup(Group),
@@ -59,6 +64,8 @@ pub enum GroupBarEvent {
     DeleteGroup(Group),
     NewGroup,
     ManageGroups,
+    /// 点击「剪贴板」功能按钮：切回剪贴板页面。
+    OpenClipboard,
     /// 点击表情按钮：主窗口在列表与表情页面之间切换。
     OpenEmoji,
     /// 表情模式下点击分类页签。
@@ -83,11 +90,15 @@ pub struct GroupBar {
     range: Range,
     category: Option<Category>,
     group_id: Option<Arc<str>>,
-    /// 选择器模式：`None` 为剪贴板模式；`Some` 时分类区渲染表情或颜文字页签，
+    /// 选择器模式：`None` 为剪贴板；`Some` 时分类区渲染表情或颜文字页签，
     /// 值是当前选中的分类页签。
     picker: Option<PickerMode>,
     /// 表情页签选中块的落位（切换时从旧页签滑到新页签）。
     tabs_slide: TabSlide,
+    /// 工具分类页签的横向滚动位置。
+    tabs_scroll: ScrollHandle,
+    /// 最近一次滚进可见区的页签（工具种类、序号、页签数）：变化时在下一帧对齐滚动。
+    tabs_reveal: Option<(u8, usize, usize)>,
     /// 页签切换动效的档位：跟随剪贴板窗口的平滑滚动设置。
     smooth_scroll: SmoothScroll,
     hints: bool,
@@ -107,6 +118,35 @@ fn bar_layout(width: f32, buttons: usize, separators: usize, groups: usize) -> (
     (inline, gap.clamp(MIN_GAP, MAX_GAP))
 }
 
+/// 把选中的分类页签滚进可见区：只在它落在视口外时移动最少的距离。
+fn reveal_tab(handle: &ScrollHandle, selected: usize, count: usize, rem: gpui::Pixels) {
+    let viewport = handle.bounds().size.width.as_f32();
+    if viewport <= 0. || count == 0 {
+        return;
+    }
+
+    let rem = rem.as_f32();
+    let pitch = (TAB_SIDE + TAB_GAP) * rem;
+    let tab = TAB_SIDE * rem;
+    let content = count as f32 * pitch - TAB_GAP * rem;
+    let max_offset = (content - viewport).max(0.);
+    let left = selected as f32 * pitch;
+    let right = left + tab;
+    let current = (-handle.offset().x.as_f32()).clamp(0., max_offset);
+    let target = if left < current {
+        left
+    } else if right > current + viewport {
+        right - viewport
+    } else {
+        current
+    };
+    let target = target.clamp(0., max_offset);
+
+    if (target - current).abs() > 0.5 {
+        handle.set_offset(point(px(-target), px(0.)));
+    }
+}
+
 /// 内置按钮的图标和文案，偏好设置里的分组栏管理也用。
 pub(crate) fn entry_glyph(entry: GroupBarEntry) -> (IconName, SharedString) {
     let (icon, key) = match entry {
@@ -122,7 +162,7 @@ pub(crate) fn entry_glyph(entry: GroupBarEntry) -> (IconName, SharedString) {
 }
 
 impl GroupBar {
-    /// `entries` 是偏好里显示的内置按钮；右栏页签不用它。
+    /// `entries` 是偏好里显示的内置按钮（收藏开关与各分类）；工具栏不使用它。
     pub fn new(mode: BarMode, entries: Vec<GroupBarEntry>) -> Self {
         Self {
             mode,
@@ -133,6 +173,8 @@ impl GroupBar {
             group_id: None,
             picker: None,
             tabs_slide: TabSlide::new(0),
+            tabs_scroll: ScrollHandle::new(),
+            tabs_reveal: None,
             smooth_scroll: SmoothScroll::default(),
             hints: false,
         }
@@ -150,6 +192,7 @@ impl GroupBar {
     pub fn set_mode(&mut self, mode: BarMode, cx: &mut Context<Self>) {
         if self.mode != mode {
             self.mode = mode;
+            self.tabs_reveal = None;
             cx.notify();
         }
     }
@@ -192,11 +235,6 @@ impl GroupBar {
         }
     }
 
-    /// 当前是否处于选择器页面（表情或颜文字）。
-    fn picker_open(&self) -> bool {
-        self.picker.is_some()
-    }
-
     pub fn set_hints(&mut self, hints: bool, cx: &mut Context<Self>) {
         if self.hints != hints {
             self.hints = hints;
@@ -212,40 +250,44 @@ impl GroupBar {
         }
     }
 
-    fn range_button(&self, range: Range, cx: &mut Context<Self>) -> AnyElement {
-        let (id, (icon, label)) = match range {
-            Range::All => (
-                "group-range-all",
-                (IconName::ClipboardList, t("clipboard:groups.all")),
-            ),
-            Range::Favorite => ("group-range-favorite", entry_glyph(GroupBarEntry::Favorite)),
-        };
-        let (selected, hint) = if self.mode == BarMode::Side {
-            (self.group_id.is_none(), None)
-        } else if self.picker_open() {
-            // 选择器页面选中时，「全部」「收藏」都不高亮；Mod+Q 仍标在会切回的范围上。
-            let hint = self.hints && self.range.toggled() == range;
-            (false, hint.then(|| SharedString::from("Q")))
-        } else {
-            // Mod+Q 的角标标在按下去会切到的那个按钮上。
-            let hint = self.hints && self.range.toggled() == range;
-            (self.range == range, hint.then(|| SharedString::from("Q")))
-        };
-        // 「全部」只在没有分类、分组生效时才高亮：否则一排里会亮起三个同样的选中块，
-        // 读不出当前到底按什么在筛。「收藏」本身就是一个筛选条件，照常高亮。
-        let highlighted = selected
-            && (self.mode == BarMode::Side
-                || range != Range::All
-                || (self.category.is_none() && self.group_id.is_none()));
+    /// 收藏开关：选中时只看收藏，再点取消回到全部。
+    fn favorite_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let selected = self.range == Range::Favorite;
+        let (icon, label) = entry_glyph(GroupBarEntry::Favorite);
+        let hint = self.hints.then(|| SharedString::from("Q"));
 
-        icon_button(cx, id, Glyph::Icon(icon), label, hint, look(highlighted))
-            .role(Role::Tab)
-            .aria_selected(selected)
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(GroupBarEvent::SelectRange(range))))
-            .into_any_element()
+        icon_button(
+            cx,
+            "group-favorite",
+            Glyph::Icon(icon),
+            label,
+            hint,
+            look(selected),
+        )
+        .role(Role::Tab)
+        .aria_selected(selected)
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(GroupBarEvent::ToggleRange)))
+        .into_any_element()
     }
 
-    /// 表情页面的入口按钮：固定在「收藏」右侧（收藏被隐藏时落到按钮行的末尾）。
+    /// 左侧功能切换里的「剪贴板」按钮。
+    fn clipboard_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let selected = self.picker.is_none();
+        icon_button(
+            cx,
+            "group-clipboard",
+            Glyph::Icon(IconName::ClipboardList),
+            t("clipboard:groups.clipboard"),
+            None,
+            look(selected),
+        )
+        .role(Role::Tab)
+        .aria_selected(selected)
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(GroupBarEvent::OpenClipboard)))
+        .into_any_element()
+    }
+
+    /// 表情页面的入口按钮。
     fn emoji_button(&self, cx: &mut Context<Self>) -> AnyElement {
         let open = matches!(self.picker, Some(PickerMode::Emoji(_)));
         icon_button(
@@ -340,6 +382,92 @@ impl GroupBar {
         .into_any_element()
     }
 
+    /// 当前工具的分类页签：放不下时横向滚动，选中页签在下一帧滚进可见区。
+    fn render_tabs(
+        &mut self,
+        picker: PickerMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (strip_id, kind, buttons, selected, count, duration) = match picker {
+            PickerMode::Emoji(current) => {
+                let tabs = kwikpaste_emoji::tabs(cx);
+                let selected = tabs
+                    .iter()
+                    .position(|tab| current == tab.category)
+                    .unwrap_or(0);
+                let count = tabs.len();
+                let mut buttons = Vec::with_capacity(count);
+                for (position, tab) in tabs.into_iter().enumerate() {
+                    buttons.push(self.emoji_tab_button(
+                        position,
+                        tab.icon,
+                        tab.category,
+                        tab.label,
+                        cx,
+                    ));
+                }
+                (
+                    "group-emoji-tabs",
+                    1u8,
+                    buttons,
+                    selected,
+                    count,
+                    kwikpaste_emoji::tab_slide_duration(self.smooth_scroll),
+                )
+            }
+            PickerMode::Kaomoji(current) => {
+                let tabs = kwikpaste_kaomoji::tabs(cx);
+                let selected = tabs
+                    .iter()
+                    .position(|tab| current == tab.category)
+                    .unwrap_or(0);
+                let count = tabs.len();
+                let mut buttons = Vec::with_capacity(count);
+                for (position, tab) in tabs.into_iter().enumerate() {
+                    buttons.push(self.kaomoji_tab_button(
+                        position,
+                        tab.icon,
+                        tab.category,
+                        tab.label,
+                        cx,
+                    ));
+                }
+                (
+                    "group-kaomoji-tabs",
+                    2u8,
+                    buttons,
+                    selected,
+                    count,
+                    kwikpaste_kaomoji::tab_slide_duration(self.smooth_scroll),
+                )
+            }
+        };
+        self.tabs_slide.set_selected(selected);
+
+        let key = (kind, selected, count);
+        if self.tabs_reveal != Some(key) {
+            self.tabs_reveal = Some(key);
+            let handle = self.tabs_scroll.clone();
+            let rem = window.rem_size();
+            window.on_next_frame(move |window, _| {
+                reveal_tab(&handle, selected, count, rem);
+                window.refresh();
+            });
+        }
+
+        let strip = tab_strip(strip_id, buttons, self.tabs_slide, space(1.), duration, cx);
+        div()
+            .id(SharedString::from(format!("{strip_id}-scroll")))
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .overflow_x_scroll()
+            .track_scroll(&self.tabs_scroll)
+            .child(strip)
+            .into_any_element()
+    }
+
     fn category_button(&self, kind: Category, cx: &mut Context<Self>) -> AnyElement {
         let (id, entry) = match kind {
             Category::Text => ("group-text", GroupBarEntry::Text),
@@ -363,6 +491,14 @@ impl GroupBar {
         .role(Role::Tab)
         .aria_selected(self.category == Some(kind))
         .into_any_element()
+    }
+
+    /// 剪贴板分类区的一个偏好按钮：收藏是开关，其余是分类。
+    fn entry_button(&self, entry: GroupBarEntry, cx: &mut Context<Self>) -> AnyElement {
+        match entry_category(entry) {
+            Some(kind) => self.category_button(kind, cx),
+            None => self.favorite_button(cx),
+        }
     }
 
     fn custom_button(&self, group: &Group, cx: &mut Context<Self>) -> AnyElement {
@@ -455,6 +591,15 @@ impl GroupBar {
             ]
         })
     }
+
+    /// 剪贴板分类区：收藏开关与各分类，按偏好顺序。
+    fn clipboard_entries(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        self.entries
+            .iter()
+            .copied()
+            .map(|entry| self.entry_button(entry, cx))
+            .collect()
+    }
 }
 
 fn look(selected: bool) -> Look {
@@ -523,8 +668,9 @@ impl Render for GroupBar {
         }
         let bar = div()
             .id(match self.mode {
-                BarMode::Side => "clipboard-side-group-bar",
-                _ => "clipboard-group-bar",
+                BarMode::Clipboard => "clipboard-clipboard-group-bar",
+                BarMode::Tools => "clipboard-tools-group-bar",
+                BarMode::Full => "clipboard-group-bar",
             })
             .role(Role::TabList)
             .aria_label(t("clipboard:accessibility.groupBar"))
@@ -537,111 +683,48 @@ impl Render for GroupBar {
             .px(space(PADDING / 4.))
             .pb(space(1.5));
         let drag_area = div().flex_1().min_w_0().h(space(7.)).window_drag_area();
-        if self.mode == BarMode::Categories {
-            let categories: Vec<AnyElement> = bar_categories(&self.entries)
-                .into_iter()
-                .map(|kind| self.category_button(kind, cx))
-                .collect();
-            return bar.children(categories).child(drag_area);
-        }
 
-        let side = self.mode == BarMode::Side;
-        let mut leading =
-            vec![self.range_button(if side { Range::Favorite } else { Range::All }, cx)];
-        let mut separators = 0;
-        // 双栏右栏页签也有表情 / 颜文字入口（右栏页签在选择器模式下整体换成对应分类）。
-        if side {
-            leading.push(self.emoji_button(cx));
-            leading.push(self.kaomoji_button(cx));
-        }
-        if !side {
-            // 左侧大分类：全部、收藏（按偏好隐藏）、表情、颜文字；右侧小分类跟随大分类切换。
-            if self
-                .entries
-                .iter()
-                .any(|entry| entry_category(*entry).is_none())
-            {
-                leading.push(self.range_button(Range::Favorite, cx));
-            }
-            leading.push(self.emoji_button(cx));
-            leading.push(self.kaomoji_button(cx));
-
-            // 选择器大分类：小分类区 = 细分页签，与「新增」不适用。
-            if let Some(picker) = self.picker {
-                leading.push(separator(cx).into_any_element());
-                let (strip_id, buttons, selected, duration) = match picker {
-                    PickerMode::Emoji(current) => {
-                        let tabs = kwikpaste_emoji::tabs(cx);
-                        let selected = tabs
-                            .iter()
-                            .position(|tab| current == tab.category)
-                            .unwrap_or(0);
-                        let mut buttons = Vec::with_capacity(tabs.len());
-                        for (position, tab) in tabs.into_iter().enumerate() {
-                            buttons.push(self.emoji_tab_button(
-                                position,
-                                tab.icon,
-                                tab.category,
-                                tab.label,
-                                cx,
-                            ));
-                        }
-                        (
-                            "group-emoji-tabs",
-                            buttons,
-                            selected,
-                            kwikpaste_emoji::tab_slide_duration(self.smooth_scroll),
-                        )
+        let mut leading: Vec<AnyElement>;
+        let mut separators = 0usize;
+        match self.mode {
+            // 双栏右栏：左侧工具切换，中间当前工具分类页签，没有自定义分组。
+            BarMode::Tools => {
+                leading = vec![self.emoji_button(cx), self.kaomoji_button(cx)];
+                match self.picker {
+                    Some(picker) => {
+                        leading.push(separator(cx).into_any_element());
+                        leading.push(self.render_tabs(picker, window, cx));
                     }
-                    PickerMode::Kaomoji(current) => {
-                        let tabs = kwikpaste_kaomoji::tabs(cx);
-                        let selected = tabs
-                            .iter()
-                            .position(|tab| current == tab.category)
-                            .unwrap_or(0);
-                        let mut buttons = Vec::with_capacity(tabs.len());
-                        for (position, tab) in tabs.into_iter().enumerate() {
-                            buttons.push(self.kaomoji_tab_button(
-                                position,
-                                tab.icon,
-                                tab.category,
-                                tab.label,
-                                cx,
-                            ));
-                        }
-                        (
-                            "group-kaomoji-tabs",
-                            buttons,
-                            selected,
-                            kwikpaste_kaomoji::tab_slide_duration(self.smooth_scroll),
-                        )
-                    }
-                };
-                self.tabs_slide.set_selected(selected);
-                leading.push(tab_strip(
-                    strip_id,
-                    buttons,
-                    self.tabs_slide,
-                    space(1.),
-                    duration,
-                    cx,
-                ));
-                return bar.children(leading).child(drag_area);
-            }
-
-            // 剪贴板大分类：小分类区 = 类型（文本 / 图片 / 文件 / 链接）。
-            if self
-                .entries
-                .iter()
-                .any(|entry| entry_category(*entry).is_some())
-            {
-                leading.push(separator(cx).into_any_element());
-                separators += 1;
-            }
-            for entry in &self.entries {
-                if let Some(kind) = entry_category(*entry) {
-                    leading.push(self.category_button(kind, cx));
+                    None => leading.push(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h(space(7.))
+                            .window_drag_area()
+                            .into_any_element(),
+                    ),
                 }
+                return bar.children(leading);
+            }
+            // 单栏：左侧功能切换；选择器页面中间是工具页签，剪贴板页面中间是收藏与分类。
+            BarMode::Full => {
+                leading = vec![
+                    self.clipboard_button(cx),
+                    self.emoji_button(cx),
+                    self.kaomoji_button(cx),
+                ];
+                if let Some(picker) = self.picker {
+                    leading.push(separator(cx).into_any_element());
+                    leading.push(self.render_tabs(picker, window, cx));
+                    return bar.children(leading);
+                }
+                leading.push(separator(cx).into_any_element());
+                separators = 1;
+                leading.extend(self.clipboard_entries(cx));
+            }
+            // 双栏左栏：只有剪贴板的收藏、分类与自定义分组。
+            BarMode::Clipboard => {
+                leading = self.clipboard_entries(cx);
             }
         }
 
@@ -653,7 +736,7 @@ impl Render for GroupBar {
             .collect();
         let (inline, gap) = bar_layout(
             width,
-            leading.len() - separators,
+            leading.len().saturating_sub(separators),
             separators + 1,
             visible.len(),
         );
@@ -684,28 +767,29 @@ impl Render for GroupBar {
 mod tests {
     use super::*;
 
-    /// 360 px 宽的面板放 2 个自定义分组（1.x 同宽放 5 个：表情、颜文字入口各占一格，视频、文档各占一格）；内置按钮都隐藏后放 10 个。
+    /// 按宽度计算可内联的自定义分组数：单栏默认（10 个按钮）与双栏左栏（7 个按钮）。
     #[test]
-    fn the_default_panel_fits_two_custom_groups() {
-        // 全部、收藏、表情、颜文字 | 文本、图片、文件、文档 |
-        assert_eq!(bar_layout(360., 8, 2, 20).0, 2);
-        assert_eq!(bar_layout(200., 8, 2, 20).0, 0);
-        assert_eq!(bar_layout(500., 8, 2, 20).0, 7);
+    fn the_default_panel_fits_custom_groups_by_width() {
+        // 剪贴板、表情、颜文字 | 收藏、文本、图片、文件、链接、视频、文档 |
+        assert_eq!(bar_layout(360., 10, 2, 20).0, 0);
+        assert_eq!(bar_layout(500., 10, 2, 20).0, 5);
+        assert_eq!(bar_layout(510., 10, 2, 20).0, 6);
 
-        // 只剩「全部」，与右栏页签（收藏 |）的起点相同。
-        assert_eq!(bar_layout(360., 1, 1, 20).0, 10);
+        // 双栏左栏：收藏、全部分类 |（没有功能切换）。
+        assert_eq!(bar_layout(360., 7, 1, 20).0, 4);
+        assert_eq!(bar_layout(200., 7, 1, 20).0, 0);
     }
 
     #[test]
     fn group_actions_fit_at_minimum_width_and_when_space_is_tight() {
         // 含链接的完整内置栏。末尾按钮不能被裁切，余量足够时必须展开下一个分组。
-        for width in 291..=600 {
+        for width in 345..=600 {
             let width = width as f32;
-            let (inline, gap) = bar_layout(width, 8, 2, 30);
+            let (inline, gap) = bar_layout(width, 10, 2, 30);
             let used = PADDING * 2.
-                + (9 + inline) as f32 * BUTTON
+                + (11 + inline) as f32 * BUTTON
                 + 2. * SEPARATOR
-                + (11 + inline) as f32 * gap;
+                + (13 + inline) as f32 * gap;
             assert!(used <= width + 0.001);
             assert!(width - used < BUTTON + MIN_GAP);
         }

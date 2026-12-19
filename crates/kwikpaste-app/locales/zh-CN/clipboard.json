@@ -73,6 +73,7 @@
   "groups": {
     "add": "新增分组",
     "all": "全部",
+    "clipboard": "剪贴板",
     "customIcon": "自定义 SVG",
     "delete": "删除分组",
     "deleteConfirmDescription": "删除「{{group}}」后，该分组会从分组栏移除；已有剪贴板记录会保留，并回到未分组状态。",

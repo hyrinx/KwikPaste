@@ -1050,7 +1050,7 @@
         },
         "groupBar": {
           "controlLabel": "管理",
-          "description": "选择「全部」后面显示哪些按钮，拖动调整顺序。",
+          "description": "选择剪贴板分类区显示哪些按钮（收藏开关与各分类），拖动调整顺序。",
           "title": "分组栏按钮"
         },
         "headerRow": {
@@ -1117,7 +1117,7 @@
           "unsupported": "当前系统不支持，将使用纯色背景。"
         },
         "panelLayout": {
-          "description": "双栏同时显示历史记录和常用分组。",
+          "description": "双栏同时显示剪贴板与表情、颜文字等符号工具。",
           "options": {
             "single": "单栏",
             "split": "双栏"

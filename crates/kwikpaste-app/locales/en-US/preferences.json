@@ -1068,7 +1068,7 @@
         },
         "groupBar": {
           "controlLabel": "Manage",
-          "description": "Choose which buttons appear after All, and drag to reorder them.",
+          "description": "Choose which buttons appear in the clipboard category strip (the favorites toggle and categories), and drag to reorder them.",
           "title": "Group Bar Buttons"
         },
         "headerRow": {
@@ -1135,7 +1135,7 @@
           "unsupported": "Not supported on this system; a solid background is used."
         },
         "panelLayout": {
-          "description": "Show history and favorite groups side by side.",
+          "description": "Show the clipboard alongside tools such as emoji and kaomoji.",
           "options": {
             "single": "Single column",
             "split": "Two columns"

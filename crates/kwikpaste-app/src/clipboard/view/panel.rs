@@ -13,7 +13,7 @@ use gpui::{
 use kwikpaste_core::{
     CoreEvent,
     settings::{
-        ListLayout, Settings, WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL,
+        ListLayout, Settings, SmoothScroll, WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL,
         WindowOpenCategorySelection, WindowOpenRangeSelection, paths::LAYOUT,
     },
 };
@@ -74,22 +74,23 @@ pub enum PanelIntent {
 
 pub struct ClipboardPanel {
     source: Arc<dyn ClipboardSource>,
-    host: Rc<dyn ItemHost>,
     list: Entity<ClipboardList>,
     header: Entity<Header>,
     groups: Entity<GroupBar>,
     group_list: Vec<Group>,
     groups_loaded: bool,
     key_hints: bool,
-    /// 当前展示的页面：剪贴板列表、表情或颜文字。
+    /// 单栏当前展示的页面：剪贴板列表、表情或颜文字。
     page: PanelPage,
+    /// 双栏右栏当前显示的工具（表情或颜文字）。
+    tool_page: PanelPage,
     /// 表情视图；首次进入该页面时创建。
     emoji: Option<Entity<EmojiView>>,
     /// 颜文字视图；首次进入该页面时创建。
     kaomoji: Option<Entity<KaomojiView>>,
-    /// 双栏布局的右栏；单栏时为 `None`。
+    /// 双栏布局的右栏工具栏；单栏时为 `None`。
     side: Option<SidePane>,
-    /// 焦点在右栏：按键作用于右栏的列表。
+    /// 焦点在右栏：搜索框作用于右栏的工具。
     side_active: bool,
     /// 已经排了一次切换布局，等它执行。
     layout_pending: bool,
@@ -108,9 +109,9 @@ enum PanelPage {
     Kaomoji,
 }
 
-/// 双栏的右栏：收藏与自定义分组的页签和列表，随布局切回单栏一起释放。
+/// 双栏的右栏：工具栏（功能切换与当前工具的分类页签），内容由表情 / 颜文字视图提供；
+/// 随布局切回单栏一起释放。
 struct SidePane {
-    list: Entity<ClipboardList>,
     bar: Entity<GroupBar>,
     _subscriptions: Vec<Subscription>,
 }
@@ -153,7 +154,6 @@ impl ClipboardPanel {
 
         let mut panel = Self {
             source,
-            host,
             list,
             header,
             groups,
@@ -161,6 +161,7 @@ impl ClipboardPanel {
             groups_loaded: false,
             key_hints: false,
             page: PanelPage::Clipboard,
+            tool_page: PanelPage::Emoji,
             emoji: None,
             kaomoji: None,
             side: None,
@@ -193,31 +194,18 @@ impl ClipboardPanel {
             ListIntent::SplitWords { id } => {
                 list.update(cx, |list, cx| list.split_words(id.clone(), cx));
             }
-            ListIntent::Changed => {
-                let Some(side) = &self.side else {
-                    return;
-                };
-                let other = if *list == self.list {
-                    &side.list
-                } else {
-                    &self.list
-                };
-                other.update(cx, |list, cx| list.refresh(cx));
-            }
+            ListIntent::Changed => {}
             ListIntent::ShowShortcuts => shortcuts::show(window, cx),
             ListIntent::OpenPreferences => self.emit_intent(PanelIntent::OpenPreferences, cx),
             ListIntent::ClearFilters => {
                 self.clear_search(window, cx);
-                // 右栏的分组是它的页签，只清搜索。
-                if *list == self.list {
-                    self.update_filter(
-                        |filter| {
-                            filter.category = None;
-                            filter.group_id = None;
-                        },
-                        cx,
-                    );
-                }
+                self.update_filter(
+                    |filter| {
+                        filter.category = None;
+                        filter.group_id = None;
+                    },
+                    cx,
+                );
             }
             ListIntent::Paste { id, plain } => {
                 log::debug!("paste intent handled by panel host: {id} plain={plain}");
@@ -240,10 +228,6 @@ impl ClipboardPanel {
     pub fn follow_core_events(&mut self, events: &Entity<CoreEvents>, cx: &mut Context<Self>) {
         self.list
             .update(cx, |list, cx| list.follow_core_events(events, cx));
-        if let Some(side) = &self.side {
-            side.list
-                .update(cx, |list, cx| list.follow_core_events(events, cx));
-        }
         self.core_events = Some(events.clone());
         self._subscriptions.push(cx.subscribe(
             events,
@@ -274,6 +258,10 @@ impl ClipboardPanel {
         // 表情页签的切换动效与列表平滑滚动是同一个档位。
         self.groups
             .update(cx, |bar, cx| bar.set_smooth_scroll(speed, cx));
+        if let Some(side) = &self.side {
+            side.bar
+                .update(cx, |bar, cx| bar.set_smooth_scroll(speed, cx));
+        }
         if let Some(view) = &self.emoji {
             let auto_paste = settings.clipboard.content.auto_paste;
             let cell_stroke = settings.symbols.emoji.cell_stroke;
@@ -301,12 +289,9 @@ impl ClipboardPanel {
         self.list.read(cx).settings().clipboard.display.layout == ListLayout::Split
     }
 
-    /// 按键作用的列表：焦点在右栏时是右栏，否则是左栏（单栏时就是唯一的列表）。
+    /// 按键作用的剪贴板列表（双栏右栏是工具，不再有第二条列表）。
     fn current(&self) -> Entity<ClipboardList> {
-        match &self.side {
-            Some(side) if self.side_active => side.list.clone(),
-            _ => self.list.clone(),
-        }
+        self.list.clone()
     }
 
     fn set_side_active(&mut self, active: bool, cx: &mut Context<Self>) {
@@ -315,13 +300,15 @@ impl ClipboardPanel {
         }
 
         self.side_active = active;
-        // 数字角标只标在按键作用的那一栏上。
         if self.key_hints {
             self.list
                 .update(cx, |list, cx| list.set_key_hints(!active, cx));
-            if let Some(side) = &self.side {
-                side.list
-                    .update(cx, |list, cx| list.set_key_hints(active, cx));
+        }
+        if self.side.is_some() {
+            self.sync_search_mode(cx);
+            let keyword = self.header.read(cx).input().value(cx).trim().to_string();
+            if !keyword.is_empty() {
+                self.apply_keyword(Arc::from(keyword), cx);
             }
         }
     }
@@ -339,161 +326,133 @@ impl ClipboardPanel {
         });
     }
 
-    /// 切到双栏：左栏固定看全部、不分组，右栏新建（默认看收藏）；切回单栏：释放右栏。
+    /// 切到双栏：左栏固定剪贴板（收藏、分类与自定义分组），右栏是工具栏；切回单栏：释放右栏并回到剪贴板页。
     fn apply_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let split = self.split(cx);
         if split == self.side.is_some() {
             return;
         }
 
-        let mode = if split {
-            BarMode::Categories
-        } else {
-            BarMode::Full
-        };
-        self.groups.update(cx, |bar, cx| bar.set_mode(mode, cx));
         if !split {
-            if self.side_active {
-                self.focus_list(window, cx);
-            }
-            if let Some(side) = self.side.take() {
-                side.list.update(cx, |list, cx| list.dispose_preview(cx));
-            }
+            let was_side_active = self.side_active;
+            self.side = None;
             self.side_active = false;
-            // 表情 / 颜文字页跟随布局：单栏占满列表区。
-            if self.page == PanelPage::Emoji
-                && let Some(view) = &self.emoji
-            {
-                view.update(cx, |view, cx| view.set_layout(EmojiLayout::Panel, cx));
+            if self.page != PanelPage::Clipboard {
+                self.set_page(PanelPage::Clipboard, window, cx);
+            } else if was_side_active {
+                // 右栏的搜索词跟着搜索框回到左栏，列表与输入框保持一致。
+                let keyword = self.header.read(cx).input().value(cx).trim().to_string();
+                self.apply_keyword(Arc::from(keyword), cx);
             }
-            if self.page == PanelPage::Kaomoji
-                && let Some(view) = &self.kaomoji
-            {
-                view.update(cx, |view, cx| view.set_layout(KaomojiLayout::Panel, cx));
-            }
+            let speed = self.list.read(cx).settings().clipboard.window.smooth_scroll;
+            self.groups.update(cx, |bar, cx| {
+                bar.set_mode(BarMode::Full, cx);
+                bar.set_smooth_scroll(speed, cx);
+            });
+            self.list
+                .update(cx, |list, cx| list.set_key_hints(self.key_hints, cx));
+            self.sync_pickers(cx);
+            self.sync_search_mode(cx);
             cx.notify();
             return;
         }
 
-        self.update_filter(
-            |filter| {
-                filter.range = Range::All;
-                filter.group_id = None;
-            },
-            cx,
-        );
-        self.side = Some(self.open_side(window, cx));
-        // 表情 / 颜文字页跟随布局：双栏时占右栏。
-        if self.page == PanelPage::Emoji
-            && let Some(view) = &self.emoji
-        {
-            view.update(cx, |view, cx| view.set_layout(EmojiLayout::Rail, cx));
+        // 双栏里左栏始终是剪贴板，主栏不再承载工具页；右栏工具记在 `tool_page`。
+        if self.page != PanelPage::Clipboard {
+            match self.page {
+                PanelPage::Emoji => {
+                    if let Some(emoji) = &self.emoji {
+                        emoji.update(cx, |view, cx| view.set_query("", cx));
+                    }
+                }
+                PanelPage::Kaomoji => {
+                    if let Some(kaomoji) = &self.kaomoji {
+                        kaomoji.update(cx, |view, cx| view.set_query("", cx));
+                    }
+                }
+                PanelPage::Clipboard => {}
+            }
+            self.page = PanelPage::Clipboard;
+            let keyword = self.header.read(cx).input().value(cx).trim().to_string();
+            self.apply_keyword(Arc::from(keyword), cx);
         }
-        if self.page == PanelPage::Kaomoji
-            && let Some(view) = &self.kaomoji
-        {
-            view.update(cx, |view, cx| view.set_layout(KaomojiLayout::Rail, cx));
-        }
+        let speed = self.list.read(cx).settings().clipboard.window.smooth_scroll;
+        self.groups.update(cx, |bar, cx| {
+            bar.set_mode(BarMode::Clipboard, cx);
+            bar.set_smooth_scroll(speed, cx);
+            bar.set_emoji_mode(None, cx);
+        });
+        let side = self.open_side(speed, window, cx);
+        self.side = Some(side);
+        self.side_active = false;
+        self.ensure_page_view(self.tool_page, window, cx);
+        self.sync_pickers(cx);
+        self.sync_search_mode(cx);
+        self.list
+            .update(cx, |list, cx| list.set_key_hints(self.key_hints, cx));
         cx.notify();
     }
 
-    fn open_side(&mut self, window: &mut Window, cx: &mut Context<Self>) -> SidePane {
-        let source = self.source.clone();
-        let host = self.host.clone();
-        let shown = self.list.read(cx).visible();
-        let list = cx.new(|cx| {
-            let mut list = ClipboardList::new(source, host, window, cx);
-            list.set_side(cx);
-            if shown {
-                list.mark_shown(window, cx);
-            }
-            list
-        });
-        let bar = cx.new(|_| GroupBar::new(BarMode::Side, Vec::new()));
-        let main = self.list.read(cx).filter();
-        let filter = ListFilter {
-            range: Range::Favorite,
-            keyword: main.keyword.clone(),
-            search: main.search.clone(),
-            ..ListFilter::default()
-        };
-        let groups = self.group_list.clone();
+    /// 建双栏右栏的工具栏：只放工具切换与页签状态，内容由表情 / 颜文字视图提供。
+    fn open_side(
+        &mut self,
+        speed: SmoothScroll,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> SidePane {
+        let hints = self.key_hints;
+        let bar = cx.new(|_| GroupBar::new(BarMode::Tools, Vec::new()));
         bar.update(cx, |bar, cx| {
-            bar.set_groups(groups.clone(), cx);
-            bar.set_filter(&filter, cx);
+            bar.set_smooth_scroll(speed, cx);
+            bar.set_hints(hints, cx);
         });
-        list.update(cx, |list, cx| {
-            list.set_groups(groups, cx);
-            list.set_filter(filter, cx);
-            if let Some(events) = &self.core_events {
-                list.follow_core_events(events, cx);
-            }
-        });
-        let focus = list.read(cx).focus_handle(cx);
+        let subscription = cx.subscribe_in(&bar, window, Self::on_side_group_event);
 
         SidePane {
-            _subscriptions: vec![
-                cx.subscribe_in(&list, window, Self::on_list_intent),
-                cx.subscribe_in(&bar, window, Self::on_side_group_event),
-                cx.on_focus_in(&focus, window, |panel, _, cx| {
-                    panel.set_side_active(true, cx);
-                }),
-            ],
-            list,
             bar,
+            _subscriptions: vec![subscription],
         }
     }
 
-    /// 改右栏的筛选条件：列表重载，页签跟着高亮。
-    fn update_side_filter(&mut self, change: impl FnOnce(&mut ListFilter), cx: &mut Context<Self>) {
-        let Some(side) = &self.side else {
-            return;
-        };
-
-        let mut filter = side.list.read(cx).filter().clone();
-        change(&mut filter);
-        side.bar.update(cx, |bar, cx| bar.set_filter(&filter, cx));
-        side.list.update(cx, |list, cx| list.set_filter(filter, cx));
-    }
-
-    /// 右栏的页签：`None` 是收藏，否则是这个自定义分组。
-    fn select_side_tab(&mut self, group: Option<Arc<str>>, cx: &mut Context<Self>) {
-        self.update_side_filter(
-            |filter| {
-                filter.range = if group.is_some() {
-                    Range::All
-                } else {
-                    Range::Favorite
-                };
-                filter.group_id = group;
-            },
-            cx,
-        );
-    }
-
-    fn side_tab(&self, cx: &App) -> Option<Arc<str>> {
-        self.side
+    /// 同步两条分组栏的选择器状态：单栏主栏按页面显示工具页签；双栏左栏无页签、右栏按 `tool_page`。
+    fn sync_pickers(&mut self, cx: &mut Context<Self>) {
+        let emoji = self
+            .emoji
             .as_ref()
-            .and_then(|side| side.list.read(cx).filter().group_id.clone())
+            .map(|view| view.read(cx).selected_category());
+        let kaomoji = self
+            .kaomoji
+            .as_ref()
+            .map(|view| view.read(cx).selected_category());
+
+        let main_page = if self.side.is_none() {
+            self.page
+        } else {
+            PanelPage::Clipboard
+        };
+        self.groups.update(cx, |bar, cx| {
+            set_bar_picker(bar, main_page, emoji, kaomoji, cx)
+        });
+        if let Some(side) = &self.side {
+            let tool = self.tool_page;
+            side.bar
+                .update(cx, |bar, cx| set_bar_picker(bar, tool, emoji, kaomoji, cx));
+        }
     }
 
-    /// 右栏页签按「收藏、各个可见的自定义分组」循环。
-    fn cycle_side_tab(&mut self, reverse: bool, cx: &mut Context<Self>) {
-        let Some(side) = &self.side else {
-            return;
-        };
+    /// 搜索框当前服务的页面：单栏跟随页面；双栏跟随焦点所在栏（左栏剪贴板，右栏当前工具）。
+    fn search_page(&self) -> PanelPage {
+        match &self.side {
+            Some(_) if self.side_active => self.tool_page,
+            Some(_) => PanelPage::Clipboard,
+            None => self.page,
+        }
+    }
 
-        let mut tabs: Vec<Option<Arc<str>>> = vec![None];
-        tabs.extend(side.bar.read(cx).visible_ids().into_iter().map(Some));
-        let current = self.side_tab(cx);
-        let index = tabs.iter().position(|tab| *tab == current).unwrap_or(0);
-        let next = if reverse {
-            (index + tabs.len() - 1) % tabs.len()
-        } else {
-            (index + 1) % tabs.len()
-        };
-        let tab = tabs.get(next).cloned().flatten();
-        self.select_side_tab(tab, cx);
+    fn sync_search_mode(&mut self, cx: &mut Context<Self>) {
+        let mode = Self::search_mode(self.search_page());
+        self.header
+            .update(cx, |header, cx| header.set_mode(mode, cx));
     }
 
     fn on_side_group_event(
@@ -503,40 +462,89 @@ impl ClipboardPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // 右栏工具栏的任何点击都属于右栏：搜索框随之作用于当前工具。
+        self.set_side_active(true, cx);
         match event {
-            GroupBarEvent::SelectRange(_) => self.select_side_tab(None, cx),
-            // 页签始终有一个选中：再点当前分组不取消。
-            GroupBarEvent::ToggleGroup(id) => self.select_side_tab(Some(id.clone()), cx),
-            GroupBarEvent::ToggleCategory(_) => {}
-            // 双栏右栏页签的表情入口：右栏整体换成表情分类。
-            GroupBarEvent::OpenEmoji => self.open_emoji(window, cx),
-            // 右栏页签没有表情分类，只为枚举完整。
-            GroupBarEvent::SelectEmoji(_) => {}
-            // 双栏右栏页签的颜文字入口：右栏整体换成颜文字分类。
-            GroupBarEvent::OpenKaomoji => self.open_kaomoji(window, cx),
-            // 右栏页签没有颜文字分类，只为枚举完整。
-            GroupBarEvent::SelectKaomoji(_) => {}
-            GroupBarEvent::EditGroup(group) => self.edit_group(Some(group.clone()), window, cx),
-            GroupBarEvent::HideGroup(group) => self.hide_group(group.clone(), window, cx),
-            GroupBarEvent::DeleteGroup(group) => self.delete_group(group.clone(), window, cx),
-            GroupBarEvent::NewGroup => self.edit_group(None, window, cx),
-            GroupBarEvent::ManageGroups => self.manage_groups(window, cx),
+            GroupBarEvent::OpenEmoji => self.open_tool(PanelPage::Emoji, window, cx),
+            GroupBarEvent::OpenKaomoji => self.open_tool(PanelPage::Kaomoji, window, cx),
+            GroupBarEvent::SelectEmoji(category) => self.select_emoji_tab(*category, cx),
+            GroupBarEvent::SelectKaomoji(category) => self.select_kaomoji_tab(*category, cx),
+            // 其余事件只会在剪贴板分组栏上出现。
+            _ => {}
         }
     }
 
-    /// 焦点换到另一栏（双栏的 Mod+Q）。
-    fn switch_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(side) = &self.side else {
+    /// 双栏右栏切换工具（单栏时交给 `set_page`）。
+    fn open_tool(&mut self, page: PanelPage, window: &mut Window, cx: &mut Context<Self>) {
+        if self.side.is_none() {
+            self.set_page(page, window, cx);
             return;
-        };
+        }
+        if self.tool_page == page {
+            return;
+        }
 
-        let target = if self.side_active {
-            self.list.read(cx).focus_handle(cx)
-        } else {
-            side.list.read(cx).focus_handle(cx)
-        };
-        window.focus(&target, cx);
-        self.set_side_active(!self.side_active, cx);
+        let previous = self.tool_page;
+        self.tool_page = page;
+        match previous {
+            PanelPage::Emoji => {
+                if let Some(emoji) = &self.emoji {
+                    emoji.update(cx, |view, cx| view.set_query("", cx));
+                }
+            }
+            PanelPage::Kaomoji => {
+                if let Some(kaomoji) = &self.kaomoji {
+                    kaomoji.update(cx, |view, cx| view.set_query("", cx));
+                }
+            }
+            PanelPage::Clipboard => {}
+        }
+
+        self.ensure_page_view(page, window, cx);
+        let keyword = self.header.read(cx).input().value(cx).trim().to_string();
+        match page {
+            PanelPage::Emoji => {
+                if let Some(emoji) = &self.emoji {
+                    emoji.update(cx, |view, cx| {
+                        view.set_query(&keyword, cx);
+                        view.set_layout(EmojiLayout::Panel, cx);
+                    });
+                }
+            }
+            PanelPage::Kaomoji => {
+                if let Some(kaomoji) = &self.kaomoji {
+                    kaomoji.update(cx, |view, cx| {
+                        view.set_query(&keyword, cx);
+                        view.set_layout(KaomojiLayout::Panel, cx);
+                    });
+                }
+            }
+            PanelPage::Clipboard => {}
+        }
+        self.sync_pickers(cx);
+        if self.side_active {
+            self.sync_search_mode(cx);
+        }
+        cx.notify();
+    }
+
+    /// 按页面创建对应工具视图（剪贴板页不需要）。
+    fn ensure_page_view(&mut self, page: PanelPage, window: &mut Window, cx: &mut Context<Self>) {
+        match page {
+            PanelPage::Clipboard => {}
+            PanelPage::Emoji => self.ensure_emoji(window, cx),
+            PanelPage::Kaomoji => self.ensure_kaomoji(window, cx),
+        }
+    }
+
+    /// 清掉表情 / 颜文字视图的查询词（隐藏重开回到默认页）。
+    fn clear_tool_queries(&mut self, cx: &mut Context<Self>) {
+        if let Some(emoji) = &self.emoji {
+            emoji.update(cx, |view, cx| view.set_query("", cx));
+        }
+        if let Some(kaomoji) = &self.kaomoji {
+            kaomoji.update(cx, |view, cx| view.set_query("", cx));
+        }
     }
 
     // ------------------------------------------------------------ 分组
@@ -564,22 +572,10 @@ impl ClipboardPanel {
         {
             self.update_filter(|filter| filter.group_id = None, cx);
         }
-        if let Some(tab) = self.side_tab(cx)
-            && !groups.iter().any(|group| group.id == tab)
-        {
-            self.select_side_tab(None, cx);
-        }
-
         self.groups_loaded = true;
         self.group_list = groups.clone();
         self.groups
             .update(cx, |bar, cx| bar.set_groups(groups.clone(), cx));
-        if let Some(side) = &self.side {
-            side.bar
-                .update(cx, |bar, cx| bar.set_groups(groups.clone(), cx));
-            side.list
-                .update(cx, |list, cx| list.set_groups(groups.clone(), cx));
-        }
         self.list.update(cx, |list, cx| list.set_groups(groups, cx));
     }
 
@@ -620,6 +616,63 @@ impl ClipboardPanel {
         self.update_filter(|filter| filter.category = Some(kind), cx);
     }
 
+    /// ←/→ 作用于当前栏：剪贴板页循环分类，工具页循环当前工具的分类页签。
+    fn cycle_active_category(&mut self, forward: bool, cx: &mut Context<Self>) {
+        match self.search_page() {
+            PanelPage::Clipboard => self.cycle_category(forward, cx),
+            PanelPage::Emoji => {
+                let Some(current) = self
+                    .emoji
+                    .as_ref()
+                    .map(|view| view.read(cx).selected_category())
+                else {
+                    return;
+                };
+                let tabs = kwikpaste_emoji::tabs(cx);
+                let Some(index) = tabs.iter().position(|tab| tab.category == current) else {
+                    return;
+                };
+                let count = tabs.len();
+                if count == 0 {
+                    return;
+                }
+                let next = if forward {
+                    (index + 1) % count
+                } else {
+                    (index + count - 1) % count
+                };
+                if let Some(tab) = tabs.get(next) {
+                    self.select_emoji_tab(tab.category, cx);
+                }
+            }
+            PanelPage::Kaomoji => {
+                let Some(current) = self
+                    .kaomoji
+                    .as_ref()
+                    .map(|view| view.read(cx).selected_category())
+                else {
+                    return;
+                };
+                let tabs = kwikpaste_kaomoji::tabs(cx);
+                let Some(index) = tabs.iter().position(|tab| tab.category == current) else {
+                    return;
+                };
+                let count = tabs.len();
+                if count == 0 {
+                    return;
+                }
+                let next = if forward {
+                    (index + 1) % count
+                } else {
+                    (index + count - 1) % count
+                };
+                if let Some(tab) = tabs.get(next) {
+                    self.select_kaomoji_tab(tab.category, cx);
+                }
+            }
+        }
+    }
+
     fn toggle_category(&mut self, kind: Category, cx: &mut Context<Self>) {
         self.update_filter(
             |filter| {
@@ -641,13 +694,8 @@ impl ClipboardPanel {
         cx: &mut Context<Self>,
     ) {
         match event {
-            GroupBarEvent::SelectRange(range) => {
-                let range = *range;
-                // 表情 / 颜文字页面下点「全部」「收藏」回到剪贴板列表。
-                if self.page != PanelPage::Clipboard {
-                    self.set_page(PanelPage::Clipboard, window, cx);
-                }
-                self.update_filter(|filter| filter.range = range, cx);
+            GroupBarEvent::ToggleRange => {
+                self.update_filter(|filter| filter.range = filter.range.toggled(), cx);
             }
             GroupBarEvent::ToggleCategory(kind) => self.toggle_category(*kind, cx),
             GroupBarEvent::ToggleGroup(id) => self.toggle_group(id.clone(), cx),
@@ -656,6 +704,11 @@ impl ClipboardPanel {
             GroupBarEvent::DeleteGroup(group) => self.delete_group(group.clone(), window, cx),
             GroupBarEvent::NewGroup => self.edit_group(None, window, cx),
             GroupBarEvent::ManageGroups => self.manage_groups(window, cx),
+            GroupBarEvent::OpenClipboard => {
+                if self.page != PanelPage::Clipboard {
+                    self.set_page(PanelPage::Clipboard, window, cx);
+                }
+            }
             GroupBarEvent::OpenEmoji => self.open_emoji(window, cx),
             GroupBarEvent::SelectEmoji(category) => self.select_emoji_tab(*category, cx),
             GroupBarEvent::OpenKaomoji => self.open_kaomoji(window, cx),
@@ -665,44 +718,28 @@ impl ClipboardPanel {
 
     /// 表情模式下分组栏的分类页签：更新视图选中态并同步页签高亮。
     fn select_emoji_tab(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
-        let Some(emoji) = &self.emoji else {
-            return;
-        };
-        let state = emoji.update(cx, |view, cx| {
-            view.select_category(category, cx);
-            view.selected_category()
-        });
-        self.groups
-            .update(cx, |bar, cx| bar.set_emoji_mode(Some(state), cx));
+        if let Some(emoji) = &self.emoji {
+            emoji.update(cx, |view, cx| view.select_category(category, cx));
+        }
+        self.sync_pickers(cx);
     }
 
     /// 颜文字模式下分组栏的分类页签：更新视图选中态并同步页签高亮。
     fn select_kaomoji_tab(&mut self, category: KaomojiCategoryId, cx: &mut Context<Self>) {
-        let Some(kaomoji) = &self.kaomoji else {
-            return;
-        };
-        let state = kaomoji.update(cx, |view, cx| {
-            view.select_category(category, cx);
-            view.selected_category()
-        });
-        self.groups
-            .update(cx, |bar, cx| bar.set_kaomoji_mode(Some(state), cx));
+        if let Some(kaomoji) = &self.kaomoji {
+            kaomoji.update(cx, |view, cx| view.select_category(category, cx));
+        }
+        self.sync_pickers(cx);
     }
 
-    /// 进入表情页面（大分类切换）；已在表情页时再点无操作，切回靠「全部」「收藏」或 Esc。
+    /// 进入表情页面（大分类切换）；已在表情页时再点无操作，切回靠「剪贴板」功能按钮或 Esc。
     fn open_emoji(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page == PanelPage::Emoji {
-            return;
-        }
-        self.set_page(PanelPage::Emoji, window, cx);
+        self.open_tool(PanelPage::Emoji, window, cx);
     }
 
-    /// 进入颜文字页面；已在颜文字页时再点无操作，切回靠「全部」「收藏」或 Esc。
+    /// 进入颜文字页面；已在颜文字页时再点无操作，切回靠「剪贴板」功能按钮或 Esc。
     fn open_kaomoji(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page == PanelPage::Kaomoji {
-            return;
-        }
-        self.set_page(PanelPage::Kaomoji, window, cx);
+        self.open_tool(PanelPage::Kaomoji, window, cx);
     }
 
     /// 自测与截图：直接进入表情页面并选中一个分类（`KP_PANEL_DEMO=emoji-*` 用）。
@@ -740,13 +777,16 @@ impl ClipboardPanel {
         }
     }
 
-    /// 切换页面：分组栏按钮态、焦点与渲染跟随。表情 / 颜文字视图首次进入时创建。
+    /// 单栏切换页面：分组栏选择器、搜索框模式与焦点跟随；工具视图首次进入时创建。
     fn set_page(&mut self, page: PanelPage, window: &mut Window, cx: &mut Context<Self>) {
         if self.page == page {
             return;
         }
         let previous = self.page;
         self.page = page;
+        if matches!(page, PanelPage::Emoji | PanelPage::Kaomoji) {
+            self.tool_page = page;
+        }
 
         // 离开的页面清掉它自己的查询词（搜索框的文字留给下一个页面）。
         match previous {
@@ -755,23 +795,15 @@ impl ClipboardPanel {
                 if let Some(emoji) = &self.emoji {
                     emoji.update(cx, |view, cx| view.set_query("", cx));
                 }
-                self.groups
-                    .update(cx, |bar, cx| bar.set_emoji_mode(None, cx));
             }
             PanelPage::Kaomoji => {
                 if let Some(kaomoji) = &self.kaomoji {
                     kaomoji.update(cx, |view, cx| view.set_query("", cx));
                 }
-                self.groups
-                    .update(cx, |bar, cx| bar.set_kaomoji_mode(None, cx));
             }
         }
 
         let keyword = self.header.read(cx).input().value(cx).trim().to_string();
-        self.header.update(cx, |header, cx| {
-            header.set_mode(Self::search_mode(page), window, cx)
-        });
-
         match page {
             PanelPage::Clipboard => {
                 // 表情 / 颜文字期间输入的词就是主搜索框里的词，切回列表时当场生效。
@@ -781,42 +813,26 @@ impl ClipboardPanel {
             }
             PanelPage::Emoji => {
                 self.ensure_emoji(window, cx);
-                let layout = if self.side.is_some() {
-                    EmojiLayout::Rail
-                } else {
-                    EmojiLayout::Panel
-                };
-                let mode = self.emoji.as_ref().map(|emoji| {
+                if let Some(emoji) = &self.emoji {
                     emoji.update(cx, |view, cx| {
                         view.set_query(&keyword, cx);
-                        view.set_layout(layout, cx);
-                        view.selected_category()
-                    })
-                });
-                self.groups
-                    .update(cx, |bar, cx| bar.set_emoji_mode(mode, cx));
+                        view.set_layout(EmojiLayout::Panel, cx);
+                    });
+                }
             }
             PanelPage::Kaomoji => {
                 self.ensure_kaomoji(window, cx);
-                let layout = if self.side.is_some() {
-                    KaomojiLayout::Rail
-                } else {
-                    KaomojiLayout::Panel
-                };
-                let mode = self.kaomoji.as_ref().map(|kaomoji| {
+                if let Some(kaomoji) = &self.kaomoji {
                     kaomoji.update(cx, |view, cx| {
                         view.set_query(&keyword, cx);
-                        view.set_layout(layout, cx);
-                        view.selected_category()
-                    })
-                });
-                self.groups
-                    .update(cx, |bar, cx| bar.set_kaomoji_mode(mode, cx));
+                        view.set_layout(KaomojiLayout::Panel, cx);
+                    });
+                }
             }
         }
-        if let Some(side) = &self.side {
-            side.bar
-                .update(cx, |bar, cx| bar.set_kaomoji_mode(None, cx));
+        self.sync_pickers(cx);
+        if self.side.is_none() {
+            self.sync_search_mode(cx);
         }
         cx.notify();
     }
@@ -944,10 +960,7 @@ impl ClipboardPanel {
             // 表情页底栏的设置按钮：打开偏好设置窗口。
             EmojiEvent::OpenSettings => self.emit_intent(PanelIntent::OpenPreferences, cx),
             // 滚动跟随：视口顶部进入新分类，同步分组栏页签高亮。
-            EmojiEvent::CategoryChanged(category) => {
-                self.groups
-                    .update(cx, |bar, cx| bar.set_emoji_mode(Some(category), cx));
-            }
+            EmojiEvent::CategoryChanged(_) => self.sync_pickers(cx),
         }
     }
 
@@ -965,10 +978,7 @@ impl ClipboardPanel {
             }
             KaomojiEvent::CopyKaomoji(text) => self.copy_picker_text(text.to_string(), window, cx),
             KaomojiEvent::OpenSettings => self.emit_intent(PanelIntent::OpenPreferences, cx),
-            KaomojiEvent::CategoryChanged(category) => {
-                self.groups
-                    .update(cx, |bar, cx| bar.set_kaomoji_mode(Some(category), cx));
-            }
+            KaomojiEvent::CategoryChanged(_) => self.sync_pickers(cx),
         }
     }
 
@@ -1123,9 +1133,6 @@ impl ClipboardPanel {
                             if panel.list.read(cx).filter().group_id.as_ref() == Some(&group.id) {
                                 panel.update_filter(|filter| filter.group_id = None, cx);
                             }
-                            if panel.side_tab(cx).as_ref() == Some(&group.id) {
-                                panel.select_side_tab(None, cx);
-                            }
                         }
                         Err(err) => Self::toast_error(
                             "commands:labels.deleteClipboardGroup",
@@ -1172,35 +1179,27 @@ impl ClipboardPanel {
             HeaderEvent::TogglePin => self.toggle_pin(cx),
             HeaderEvent::ToggleLayout => self.toggle_layout(cx),
             HeaderEvent::Filters(search) => {
-                let side_search = search.clone();
                 let search = search.clone();
                 self.update_filter(|filter| filter.search = search, cx);
-                self.update_side_filter(|filter| filter.search = side_search, cx);
             }
         }
     }
 
     fn apply_keyword(&mut self, keyword: Arc<str>, cx: &mut Context<Self>) {
-        // 表情 / 颜文字页面：主搜索框的词只筛当前页面，不进列表过滤器。
-        match self.page {
-            PanelPage::Clipboard => {}
+        // 工具页面：主搜索框的词只筛当前页面，不进列表过滤器。
+        match self.search_page() {
+            PanelPage::Clipboard => self.update_filter(|filter| filter.keyword = keyword, cx),
             PanelPage::Emoji => {
                 if let Some(emoji) = &self.emoji {
                     emoji.update(cx, |view, cx| view.set_query(&keyword, cx));
                 }
-                return;
             }
             PanelPage::Kaomoji => {
                 if let Some(kaomoji) = &self.kaomoji {
                     kaomoji.update(cx, |view, cx| view.set_query(&keyword, cx));
                 }
-                return;
             }
         }
-
-        let side_keyword = keyword.clone();
-        self.update_filter(|filter| filter.keyword = keyword, cx);
-        self.update_side_filter(|filter| filter.keyword = side_keyword, cx);
     }
 
     /// 粘贴类按键之前：搜索词还在防抖就当场应用，列表随即挂起按键，等新结果的第一页落地再执行。
@@ -1321,11 +1320,11 @@ impl ClipboardPanel {
                 self.header
                     .update(cx, |header, cx| header.set_editing(false, cx));
                 editing::clear(cx);
-                // 左栏的列表退出编辑态时会收回焦点；编辑前焦点在右栏就还给右栏。
-                if let Some(side) = self.side.as_ref().filter(|_| self.side_active) {
-                    let focus = side.list.read(cx).focus_handle(cx);
-                    window.focus(&focus, cx);
+                // 退出编辑态回到剪贴板列表，搜索框模式回落左栏用途。
+                if self.side_active {
+                    self.set_side_active(false, cx);
                 }
+                self.focus_list(window, cx);
             }
             PanelEvent::PopupDismissed => {}
         }
@@ -1334,11 +1333,22 @@ impl ClipboardPanel {
     /// 显示时（1.x `handleWindowVisibility`）：清空搜索词，按“打开窗口时选中”的设置切换范围、
     /// 分类、分组；设置了默认聚焦搜索框时请求编辑态。
     fn on_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // 隐藏重开回默认页（1.x 的窗口状态不保留表情页）。
-        self.set_page(PanelPage::Clipboard, window, cx);
+        // 隐藏重开回默认页（1.x 的窗口状态不保留表情页）：单栏回剪贴板，双栏右栏回表情。
+        self.clear_tool_queries(cx);
+        self.tool_page = PanelPage::Emoji;
+        if self.page != PanelPage::Clipboard {
+            self.set_page(PanelPage::Clipboard, window, cx);
+        }
         self.apply_layout(window, cx);
+        if self.side.is_some() {
+            self.ensure_page_view(self.tool_page, window, cx);
+        }
+        self.sync_pickers(cx);
         // 左栏的列表显示时拿焦点（见 `ClipboardList::on_panel_event`），按键回到左栏。
         self.set_side_active(false, cx);
+        if self.side.is_some() {
+            self.sync_search_mode(cx);
+        }
         self.reload_filter_apps(cx);
         let settings = self.list.read(cx).settings().clipboard.clone();
         let window_settings = settings.window;
@@ -1356,30 +1366,7 @@ impl ClipboardPanel {
             &self.group_list,
             self.groups_loaded,
         );
-        // 双栏时「打开时选中的分组」作用于右栏的页签，左栏始终是全部。
-        if split {
-            let group = startup_group.clone();
-            self.update_side_filter(
-                |filter| {
-                    if clear {
-                        filter.keyword = Arc::from("");
-                        filter.search = SearchFilters::default();
-                    }
-                    if window_settings
-                        .select_group_on_open
-                        .starts_with(WINDOW_OPEN_GROUP_PREFIX)
-                    {
-                        filter.range = if group.is_some() {
-                            Range::All
-                        } else {
-                            Range::Favorite
-                        };
-                        filter.group_id = group;
-                    }
-                },
-                cx,
-            );
-        }
+        // 「打开时选中」的范围、分类、自定义分组在单双栏都作用于剪贴板列表。
         self.update_filter(
             |filter| {
                 if clear {
@@ -1404,10 +1391,7 @@ impl ClipboardPanel {
                     }
                 }
                 let group = window_settings.select_group_on_open.as_str();
-                if split {
-                    filter.range = Range::All;
-                    filter.group_id = None;
-                } else if group == WINDOW_OPEN_SELECTION_ALL {
+                if group == WINDOW_OPEN_SELECTION_ALL {
                     filter.group_id = None;
                 } else if group.starts_with(WINDOW_OPEN_GROUP_PREFIX) {
                     filter.group_id = startup_group;
@@ -1429,7 +1413,6 @@ impl ClipboardPanel {
             filter.search = SearchFilters::default();
         };
         self.update_filter(clear, cx);
-        self.update_side_filter(clear, cx);
     }
 
     fn set_key_hints(&mut self, on: bool, cx: &mut Context<Self>) {
@@ -1470,7 +1453,8 @@ impl ClipboardPanel {
             return;
         }
         if self.side_active {
-            self.switch_pane(window, cx);
+            self.set_side_active(false, cx);
+            self.focus_list(window, cx);
             return;
         }
 
@@ -1565,31 +1549,16 @@ impl Render for ClipboardPanel {
             )
             .on_action(cx.listener(unless_menu(Self::dismiss)))
             .on_action(cx.listener(unless_menu(Self::focus_search)))
-            .on_action(
-                cx.listener(unless_menu(|panel, _: &ToggleRange, window, cx| {
-                    // 双栏时收藏常驻右栏：Mod+Q 在两栏之间换焦点。
-                    if panel.side.is_some() {
-                        panel.switch_pane(window, cx);
-                        return;
-                    }
-                    panel.update_filter(|filter| filter.range = filter.range.toggled(), cx);
-                })),
-            )
+            .on_action(cx.listener(unless_menu(|panel, _: &ToggleRange, _, cx| {
+                panel.update_filter(|filter| filter.range = filter.range.toggled(), cx);
+            })))
             .on_action(
                 cx.listener(unless_menu(|panel, _: &PreviousCategory, _, cx| {
-                    if panel.side_active {
-                        panel.cycle_side_tab(true, cx);
-                        return;
-                    }
-                    panel.cycle_category(false, cx);
+                    panel.cycle_active_category(false, cx);
                 })),
             )
             .on_action(cx.listener(unless_menu(|panel, _: &NextCategory, _, cx| {
-                if panel.side_active {
-                    panel.cycle_side_tab(false, cx);
-                    return;
-                }
-                panel.cycle_category(true, cx);
+                panel.cycle_active_category(true, cx);
             })))
             .on_action(cx.listener(unless_menu(|panel, _: &NextGroup, _, cx| {
                 panel.cycle_group(false, cx);
@@ -1707,8 +1676,8 @@ impl Render for ClipboardPanel {
             })))
             .child(self.header.clone());
 
-        // 按下列表区就把按键交给这一栏：Windows 面板从不激活，GPUI 不发焦点事件，`on_focus_in`
-        // 不会触发。
+        // 按下列表区或工具栏就把搜索作用交给这一栏：Windows 面板从不激活，GPUI 不发焦点事件，
+        // `on_focus_in` 不会触发。
         let column = |bar: Entity<GroupBar>, body: AnyElement, side: bool| {
             div()
                 .flex()
@@ -1731,42 +1700,36 @@ impl Render for ClipboardPanel {
                         .child(body),
                 )
         };
-        // 表情 / 颜文字页面：双栏时替换右栏（页签与分组列表暂让位，中间列表保留），单栏时占满列表区。
-        let picker: Option<AnyElement> = match self.page {
-            PanelPage::Emoji => self.emoji.clone().map(IntoElement::into_any_element),
-            PanelPage::Kaomoji => self.kaomoji.clone().map(IntoElement::into_any_element),
-            PanelPage::Clipboard => None,
-        };
-        if let Some(picker) = picker {
-            if self.side.is_some() {
-                let left = column(
-                    self.groups.clone(),
-                    self.list.clone().into_any_element(),
-                    false,
-                );
-                return root.child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .min_h_0()
-                        .child(left)
-                        .child(div().flex_none().w(gpui::px(1.)).bg(tokens.border.divider))
-                        .child(picker),
-                );
-            }
-            return root.child(column(self.groups.clone(), picker, false));
-        }
-        // 视图不可用（core 未启动）：保持列表渲染。
+
         let left = column(
             self.groups.clone(),
             self.list.clone().into_any_element(),
             false,
         );
-        let Some(side) = &self.side else {
-            return root.child(left);
+        let side_bar = self.side.as_ref().map(|side| side.bar.clone());
+        let Some(side_bar) = side_bar else {
+            // 单栏：剪贴板页显示列表；工具页由表情 / 颜文字视图占满列表区。
+            let picker: Option<AnyElement> = match self.page {
+                PanelPage::Emoji => self.emoji.clone().map(IntoElement::into_any_element),
+                PanelPage::Kaomoji => self.kaomoji.clone().map(IntoElement::into_any_element),
+                PanelPage::Clipboard => None,
+            };
+            return root.child(match picker {
+                Some(picker) => column(self.groups.clone(), picker, false),
+                None => left,
+            });
         };
 
-        // 双栏：两列等宽，中间一条分隔线。
+        // 双栏：左栏始终是剪贴板列表，右栏是当前工具的视图（视图不可用时保持空白）。
+        let tool = match self.tool_page {
+            PanelPage::Emoji => self.emoji.clone().map(IntoElement::into_any_element),
+            PanelPage::Kaomoji => self.kaomoji.clone().map(IntoElement::into_any_element),
+            PanelPage::Clipboard => None,
+        };
+        let tool: AnyElement = match tool {
+            Some(tool) => tool,
+            None => div().flex_1().into_any_element(),
+        };
         root.child(
             div()
                 .flex()
@@ -1774,11 +1737,7 @@ impl Render for ClipboardPanel {
                 .min_h_0()
                 .child(left)
                 .child(div().flex_none().w(gpui::px(1.)).bg(tokens.border.divider))
-                .child(column(
-                    side.bar.clone(),
-                    side.list.clone().into_any_element(),
-                    true,
-                )),
+                .child(column(side_bar, tool, true)),
         )
     }
 }
@@ -1786,15 +1745,32 @@ impl Render for ClipboardPanel {
 impl ClipboardPanel {
     /// Tab / Shift+Tab：在可见的自定义分组间循环，落到当前分组上时取消（1.x `toggleCustomGroup`）。
     fn cycle_group(&mut self, reverse: bool, cx: &mut Context<Self>) {
-        if self.side.is_some() {
-            self.cycle_side_tab(reverse, cx);
-            return;
-        }
         let visible = self.groups.read(cx).visible_ids();
         let current = self.list.read(cx).filter().group_id.clone();
         if let Some(next) = adjacent_group(&visible, current.as_deref(), reverse) {
             self.toggle_group(next, cx);
         }
+    }
+}
+
+/// 把页面（剪贴板 / 工具及其选中分类）写进一条分组栏的页签状态。
+fn set_bar_picker(
+    bar: &mut GroupBar,
+    page: PanelPage,
+    emoji: Option<EmojiCategoryId>,
+    kaomoji: Option<KaomojiCategoryId>,
+    cx: &mut Context<GroupBar>,
+) {
+    match page {
+        PanelPage::Emoji => match emoji {
+            Some(category) => bar.set_emoji_mode(Some(category), cx),
+            None => bar.set_emoji_mode(None, cx),
+        },
+        PanelPage::Kaomoji => match kaomoji {
+            Some(category) => bar.set_kaomoji_mode(Some(category), cx),
+            None => bar.set_emoji_mode(None, cx),
+        },
+        PanelPage::Clipboard => bar.set_emoji_mode(None, cx),
     }
 }
 

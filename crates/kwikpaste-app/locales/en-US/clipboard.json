@@ -73,6 +73,7 @@
   "groups": {
     "add": "New group",
     "all": "All",
+    "clipboard": "Clipboard",
     "customIcon": "Custom SVG",
     "delete": "Delete group",
     "deleteConfirmDescription": "After deleting \"{{group}}\", the group will be removed from the group bar. Existing clipboard items will be kept and moved back to an ungrouped state.",

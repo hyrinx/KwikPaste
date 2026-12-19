@@ -271,6 +271,8 @@ pub struct Header {
     editing: bool,
     /// 搜索框当前服务的页面：占位文案切换，非剪贴板页面不显示筛选菜单。
     mode: SearchMode,
+    /// 已经写进输入框的占位文案对应的模式，渲染时据此同步。
+    placeholder_mode: SearchMode,
     /// 这次在搜索框上按下的鼠标要进入编辑态；按在漏斗或标签上时由它们清掉（见 [`Self::press_search`]）。
     edit_press: bool,
     /// 搜索框上一帧的宽度，决定能放下几个筛选标签。
@@ -311,6 +313,7 @@ impl Header {
             split: false,
             editing: false,
             mode: SearchMode::Clipboard,
+            placeholder_mode: SearchMode::Clipboard,
             language: i18n::language(),
             pending_keyword: None,
             debounce: None,
@@ -387,14 +390,12 @@ impl Header {
         cx.notify();
     }
 
-    /// 切换搜索框服务的页面：占位文案与后缀控件（筛选菜单）跟随用途。
-    pub fn set_mode(&mut self, mode: SearchMode, window: &mut Window, cx: &mut Context<Self>) {
+    /// 切换搜索框服务的页面：占位文案与后缀控件（筛选菜单）跟随用途，占位文案在下一帧渲染时同步。
+    pub fn set_mode(&mut self, mode: SearchMode, cx: &mut Context<Self>) {
         if self.mode == mode {
             return;
         }
         self.mode = mode;
-        let placeholder = self.placeholder(cx);
-        self.input.set_placeholder(placeholder, window, cx);
         cx.notify();
     }
 
@@ -711,8 +712,9 @@ fn chip_body(cx: &App) -> gpui::Div {
 
 impl Render for Header {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.language != i18n::language() {
+        if self.language != i18n::language() || self.placeholder_mode != self.mode {
             self.language = i18n::language();
+            self.placeholder_mode = self.mode;
             let placeholder = self.placeholder(cx);
             self.input.set_placeholder(placeholder, window, cx);
         }

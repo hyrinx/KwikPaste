@@ -244,11 +244,10 @@ impl ClipboardList {
             IconName::Inbox
         };
 
-        // 右栏的分组是它的页签，不算筛选。
         let clearable = filter.searching()
             || !filter.search.is_empty()
             || filter.category.is_some()
-            || (filter.group_id.is_some() && !self.side);
+            || filter.group_id.is_some();
 
         div()
             .flex()
@@ -365,40 +364,32 @@ impl ClipboardList {
                             }
                         })),
                     )
-                    // 双栏的右栏只留位置和多选，快捷键、偏好设置按钮在左栏的页脚上。
-                    .when(!self.side, |tools| {
-                        tools
-                            .child(
-                                icon_button(
-                                    cx,
-                                    "footer-shortcuts",
-                                    Glyph::Icon(IconName::Keyboard),
-                                    t("clipboard:footer.shortcuts"),
-                                    hint(PanelAction::ShowShortcuts),
-                                    Look::Text,
-                                )
-                                .on_click(cx.listener(
-                                    |_, _, _, cx| {
-                                        cx.emit(super::ListIntent::ShowShortcuts);
-                                    },
-                                )),
-                            )
-                            .child(
-                                icon_button(
-                                    cx,
-                                    "footer-preferences",
-                                    Glyph::Icon(IconName::SettingLine),
-                                    t("clipboard:footer.preferences"),
-                                    hint(PanelAction::OpenPreference),
-                                    Look::Text,
-                                )
-                                .on_click(cx.listener(
-                                    |_, _, _, cx| {
-                                        cx.emit(super::ListIntent::OpenPreferences);
-                                    },
-                                )),
-                            )
-                    }),
+                    .child(
+                        icon_button(
+                            cx,
+                            "footer-shortcuts",
+                            Glyph::Icon(IconName::Keyboard),
+                            t("clipboard:footer.shortcuts"),
+                            hint(PanelAction::ShowShortcuts),
+                            Look::Text,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            cx.emit(super::ListIntent::ShowShortcuts);
+                        })),
+                    )
+                    .child(
+                        icon_button(
+                            cx,
+                            "footer-preferences",
+                            Glyph::Icon(IconName::SettingLine),
+                            t("clipboard:footer.preferences"),
+                            hint(PanelAction::OpenPreference),
+                            Look::Text,
+                        )
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            cx.emit(super::ListIntent::OpenPreferences);
+                        })),
+                    ),
             )
             .into_any_element()
     }
