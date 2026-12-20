@@ -219,17 +219,23 @@
     }
   },
   "types": {
+    "archive": "Archive",
+    "audio": "Audio",
+    "code": "Code",
     "color": "Color",
+    "design": "Design",
+    "directory": "Folder",
     "document": "Document",
     "email": "Email",
+    "executable": "App",
     "files": "Files",
+    "font": "Font",
     "html": "HTML",
     "image": "Image",
     "path": "Path",
     "rtf": "RTF",
     "text": "Text",
     "url": "Link",
-    "video": "Video",
-    "directory": "Folder"
+    "video": "Video"
   }
 }

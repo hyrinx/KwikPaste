@@ -69,7 +69,7 @@ pub(crate) const PUBLISHED: [(i64, &str, &str); 18] = [
     (15, "ce22747591325e099e9a0c4c75b034364888df715924787cb44e76563cf7a8edd1614e06d287b2b4785045258b3383a3", "92fa35da4b948f9a15742602e6820007d7edf34156626610a14d0de458622a90575d14a60d3b7b1c5240a6b7e873510a"),
     (16, "7d7c4a74f8f158dc22579465ac135d177a6da3b923e10e4119e2f9345fbbf0a84b2653b9c99f643c9918d3035f85eafe", "62b519fd120608eead12b8b165c7d941d11044e6e28753c4d84ffe3e8245e2be9c862acdfd35e344146d9bca30181a8a"),
     (17, "76c453d4179f3d4b1afc0f905fb933885031a5c946a3f57ba7c415ecc403d268c433234da11f1cba8d8e3098d6172aa6", "06a008fbc8f4d0df8e5c4dee5da5701821399333d14b0b6b73824c76a5637ee326fbab769e4e4f935698fcd298ab3338"),
-    (18, "3d3eb3f659f8baf94817d61ee13cc66a360cdb8e7d591ac194bebdc391e50c578c86ce8c315ce9c3f977f020113c4e7a", "f059ca31d4ef22a018907c697da4181fc29a06172aeb7c3c615fd4bac3493848f86ef23ed49428efe1936ad4c31e71c9"),
+    (18, "7ea5c2428ce52c6ab202c781b8917c002315c5082b332f70de170260fcf2967fc4b47267a83c3e0314083cfc7ee8b6af", "37492dbcc08e1d0c6e5469546695201c94331a70974b27261a91850767a2ed732084a71e71a51141d86e7c232d6b80fe"),
 ];
 
 /// 把另一个平台写下的已发布迁移校验和改成本平台的值，返回改了几条。
@@ -436,7 +436,10 @@ mod tests {
         for (id, kind, content, file_types) in [
             ("multi", "files", "/a/b.png\n/c/d.txt", Some("f,f")),
             ("directory", "files", "/a/folder.mp4", Some("d")),
-            ("single-other", "files", "/a/archive.zip", Some("f")),
+            ("single-archive", "files", "/a/archive.zip", Some("f")),
+            ("single-audio", "files", "/a/song.MP3", Some("f")),
+            ("single-code", "files", "/a/main.rs", Some("f")),
+            ("single-unknown", "files", "/a/data.xyz", Some("f")),
             ("image", "image", "abc.png", None),
         ] {
             sqlx::query(
@@ -457,7 +460,10 @@ mod tests {
         for (id, expected) in [
             ("multi", Some("files")),
             ("directory", Some("directory")),
-            ("single-other", None),
+            ("single-archive", Some("archive")),
+            ("single-audio", Some("audio")),
+            ("single-code", Some("code")),
+            ("single-unknown", None),
             ("image", Some("image")),
         ] {
             let sub_kind: Option<String> =

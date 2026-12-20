@@ -989,6 +989,9 @@
       },
       "window": {
         "title": "窗口行为"
+      },
+      "categoryTags": {
+        "title": "分类标签"
       }
     },
     "settings": {
@@ -1151,6 +1154,11 @@
             "light": "浅色"
           },
           "title": "主题"
+        },
+        "categoryTags": {
+          "title": "分类标签",
+          "description": "卡片上的分类标签默认显示，文件分类以表情展示；隐藏不需要的标签，或为每个标签设置自定义颜色（留空恢复主题默认色）。",
+          "colorPlaceholder": "#RRGGBB"
         }
       },
       "autoGroupRules": {

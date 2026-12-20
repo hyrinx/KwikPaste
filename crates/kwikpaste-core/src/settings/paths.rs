@@ -27,6 +27,8 @@ pub const FILE_MAX_COUNT: &str = "clipboard.display.fileMaxCount";
 pub const QUICK_SNIPPETS: &str = "clipboard.display.quickSnippets";
 /// 快捷信息及预览文字按类型着色（`Display::quick_snippet_colors`）。
 pub const QUICK_SNIPPET_COLORS: &str = "clipboard.display.quickSnippetColors";
+/// 卡片分类标签的显隐与自定义颜色（`Clipboard::category_tags`）。
+pub const CATEGORY_TAGS: &str = "clipboard.categoryTags";
 /// 打开剪贴板窗口时回到列表顶部（`Window::scroll_to_top_on_open`）。
 pub const SCROLL_TO_TOP_ON_OPEN: &str = "clipboard.window.scrollToTopOnOpen";
 /// 点击列表项时的自动粘贴行为（`Content::auto_paste`）。
@@ -53,7 +55,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, SettingsDelta};
 
-    const ALL: [&str; 12] = [
+    const ALL: [&str; 13] = [
         CUSTOM_RULES,
         LAYOUT,
         TEXT_MAX_LINES,
@@ -63,6 +65,7 @@ mod tests {
         CUSTOM_LAYOUT,
         FILE_MAX_COUNT,
         QUICK_SNIPPETS,
+        CATEGORY_TAGS,
         SCROLL_TO_TOP_ON_OPEN,
         AUTO_PASTE,
         SORT,

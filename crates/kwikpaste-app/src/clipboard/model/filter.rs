@@ -68,7 +68,16 @@ impl Category {
                 item.kind == ItemKind::Files
                     && matches!(
                         item.sub_kind,
-                        None | Some(SubKind::Files | SubKind::Directory)
+                        None | Some(
+                            SubKind::Files
+                                | SubKind::Directory
+                                | SubKind::Audio
+                                | SubKind::Archive
+                                | SubKind::Code
+                                | SubKind::Executable
+                                | SubKind::Font
+                                | SubKind::Design
+                        )
                     )
             }
             Self::Text => item.kind.is_text(),

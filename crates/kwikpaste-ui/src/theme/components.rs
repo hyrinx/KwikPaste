@@ -112,13 +112,24 @@ pub struct KindTag {
     pub foreground: Hsla,
 }
 
-/// 链接、邮箱、颜色、路径四种类型标签。
+/// 各类识别标签（文本语义与文件分类）的默认颜色。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KindTagTokens {
     pub link: KindTag,
     pub email: KindTag,
     pub color: KindTag,
     pub path: KindTag,
+    pub image: KindTag,
+    pub video: KindTag,
+    pub audio: KindTag,
+    pub document: KindTag,
+    pub archive: KindTag,
+    pub code: KindTag,
+    pub executable: KindTag,
+    pub font: KindTag,
+    pub design: KindTag,
+    pub files: KindTag,
+    pub directory: KindTag,
 }
 
 /// 快捷信息按类型的颜色：卡片和预览里的圆点、预览正文里的淡色底。
@@ -362,6 +373,17 @@ impl ComponentTokens {
                 email: kind_tag(s.kinds.email),
                 color: kind_tag(s.kinds.color),
                 path: kind_tag(s.kinds.path),
+                image: kind_tag(s.kinds.image),
+                video: kind_tag(s.kinds.video),
+                audio: kind_tag(s.kinds.audio),
+                document: kind_tag(s.kinds.document),
+                archive: kind_tag(s.kinds.archive),
+                code: kind_tag(s.kinds.code),
+                executable: kind_tag(s.kinds.executable),
+                font: kind_tag(s.kinds.font),
+                design: kind_tag(s.kinds.design),
+                files: kind_tag(s.kinds.files),
+                directory: kind_tag(s.kinds.directory),
             },
             // 链接、邮箱与类型标签同色；手机号、时间借用路径的绿和颜色的橙，与官网一致。
             snippet: SnippetTokens {

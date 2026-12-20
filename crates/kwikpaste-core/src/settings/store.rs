@@ -312,6 +312,7 @@ fn validate_settings(settings: &Settings) -> Result<()> {
         AppError::Other(anyhow::anyhow!(error.message(settings.appearance.language)))
     })?;
     validate_lan_sync(&settings.sync.lan)?;
+    validate_category_tags(&settings.clipboard.category_tags)?;
     super::panel::validate_panel_shortcuts(&settings.shortcuts)?;
 
     let mut shortcuts = std::collections::HashSet::new();
@@ -386,6 +387,42 @@ fn validate_lan_sync(lan: &LanSync) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// 校验分类标签设置：只允许已知标签键、隐藏列表不重复、颜色为 `#RRGGBB`。
+fn validate_category_tags(tags: &super::CategoryTags) -> Result<()> {
+    let mut seen = std::collections::HashSet::new();
+    for key in &tags.hidden {
+        if crate::clipboard::TagKind::parse(key).is_none() {
+            return Err(AppError::Other(anyhow::anyhow!(
+                "unknown category tag: {key}"
+            )));
+        }
+        if !seen.insert(key.as_str()) {
+            return Err(AppError::Other(anyhow::anyhow!(
+                "duplicate hidden category tag: {key}"
+            )));
+        }
+    }
+    for (key, color) in &tags.colors {
+        if crate::clipboard::TagKind::parse(key).is_none() {
+            return Err(AppError::Other(anyhow::anyhow!(
+                "unknown category tag: {key}"
+            )));
+        }
+        if !is_hex_color(color) {
+            return Err(AppError::Other(anyhow::anyhow!(
+                "category tag color must be #RRGGBB: {color}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].chars().all(|ch| ch.is_ascii_hexdigit())
 }
 
 /// 归一化快捷键字面量，供跨字段校验忽略大小写和多余空白。

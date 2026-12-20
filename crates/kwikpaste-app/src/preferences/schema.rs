@@ -166,6 +166,8 @@ pub enum Control {
     ShortcutRecorder,
     /// 剪贴板窗口内的按键表，点按键重新录制。
     PanelShortcuts,
+    /// 卡片分类标签的显隐与颜色列表。
+    CategoryTags,
 }
 
 impl Control {
@@ -182,6 +184,7 @@ impl Control {
                 | Self::LanSync
                 | Self::Extensions
                 | Self::PanelShortcuts
+                | Self::CategoryTags
         )
     }
 }
@@ -897,6 +900,17 @@ fn appearance_sections() -> Vec<Section> {
                 .keywords(&["density", "file", "count", "array"]),
             ],
         },
+        Section {
+            id: "categoryTags",
+            settings: vec![
+                Setting::new("appearance.categoryTags", Control::CategoryTags)
+                    .path(kwikpaste_core::settings::paths::CATEGORY_TAGS)
+                    .keywords(&[
+                        "tag", "badge", "category", "color", "hide", "文件", "分类", "标签",
+                        "颜色", "隐藏",
+                    ]),
+            ],
+        },
     ]
 }
 
@@ -1571,7 +1585,7 @@ mod tests {
         for (sections, names) in [
             (
                 appearance_sections(),
-                &["appearance", "layout", "cards"][..],
+                &["appearance", "layout", "cards", "categoryTags"][..],
             ),
             (
                 shortcut_sections(),

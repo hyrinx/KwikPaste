@@ -159,7 +159,13 @@ impl WireSubKind {
                 // 文件子分类不跨机传输，接收端按内容重新识别。
                 ClipboardSubKind::Image
                 | ClipboardSubKind::Video
+                | ClipboardSubKind::Audio
                 | ClipboardSubKind::Document
+                | ClipboardSubKind::Archive
+                | ClipboardSubKind::Code
+                | ClipboardSubKind::Executable
+                | ClipboardSubKind::Font
+                | ClipboardSubKind::Design
                 | ClipboardSubKind::Files
                 | ClipboardSubKind::Directory => None,
             }),

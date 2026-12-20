@@ -1822,6 +1822,7 @@ impl ClipboardList {
             now: self.now,
             reduce_motion: self.reduce_motion(cx),
             translations: self.settings.extensions.translate.show_on_cards,
+            category_tags: self.settings.clipboard.category_tags.clone(),
         };
         let index = ix;
         let placeholder = self.model.get(index).is_none();
@@ -1925,6 +1926,7 @@ impl Render for ClipboardList {
             now: self.now,
             reduce_motion: self.reduce_motion(cx),
             translations: self.settings.extensions.translate.show_on_cards,
+            category_tags: self.settings.clipboard.category_tags.clone(),
         };
 
         let empty = self.model.loaded_initial() && self.model.total() == 0;

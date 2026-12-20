@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::clipboard::TagKind;
 use crate::db::models::ClipboardItemSort;
 use crate::db::overview::ContentCategory;
 
@@ -333,6 +334,31 @@ pub struct Clipboard {
     pub preview: Preview,
     pub feedback: Feedback,
     pub filters: Filters,
+    /// 卡片分类标签的显隐与自定义颜色。
+    pub category_tags: CategoryTags,
+}
+
+/// 卡片分类标签的外观覆盖；未配置的标签跟随主题默认颜色并保持显示。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CategoryTags {
+    /// 隐藏的标签键（[`TagKind::as_str`]）；用于减少卡片上同时出现的分类。
+    pub hidden: Vec<String>,
+    /// 自定义标签前景色，键为标签键，值为 `#RRGGBB`。
+    pub colors: BTreeMap<String, String>,
+}
+
+impl CategoryTags {
+    /// 该标签是否被用户隐藏；未知键不会生效。
+    pub fn is_hidden(&self, kind: TagKind) -> bool {
+        let key = kind.as_str();
+        self.hidden.iter().any(|hidden| hidden == key)
+    }
+
+    /// 该标签的自定义颜色（已校验的 `#RRGGBB`）。
+    pub fn color(&self, kind: TagKind) -> Option<&str> {
+        self.colors.get(kind.as_str()).map(String::as_str)
+    }
 }
 
 /// 将指定来源应用的内容自动放入分组；第一个启用且匹配的规则生效。

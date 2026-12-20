@@ -903,11 +903,24 @@ fn push_filter_clauses(
         Some(ClipboardGroupFilter::Files) => {
             // 文件分组包含多文件（files）、单目录（directory）与未细分的单文件（NULL），
             // 与图片 / 视频 / 文档分组按 sub_kind 互斥。
-            qb.push(" AND clipboard_items.kind = 'files' AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind IN (")
-                .push_bind(ClipboardSubKind::Files)
-                .push(", ")
-                .push_bind(ClipboardSubKind::Directory)
-                .push("))");
+            const FILE_GROUP_SUB_KINDS: [ClipboardSubKind; 8] = [
+                ClipboardSubKind::Files,
+                ClipboardSubKind::Directory,
+                ClipboardSubKind::Audio,
+                ClipboardSubKind::Archive,
+                ClipboardSubKind::Code,
+                ClipboardSubKind::Executable,
+                ClipboardSubKind::Font,
+                ClipboardSubKind::Design,
+            ];
+            qb.push(" AND clipboard_items.kind = 'files' AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind IN (");
+            for (index, sub_kind) in FILE_GROUP_SUB_KINDS.into_iter().enumerate() {
+                if index > 0 {
+                    qb.push(", ");
+                }
+                qb.push_bind(sub_kind);
+            }
+            qb.push("))");
             None
         }
         Some(ClipboardGroupFilter::Video) => {

@@ -174,7 +174,13 @@ fn sub_kind_text(kind: ClipboardSubKind) -> &'static str {
         ClipboardSubKind::Path => "path",
         ClipboardSubKind::Image => "image",
         ClipboardSubKind::Video => "video",
+        ClipboardSubKind::Audio => "audio",
         ClipboardSubKind::Document => "document",
+        ClipboardSubKind::Archive => "archive",
+        ClipboardSubKind::Code => "code",
+        ClipboardSubKind::Executable => "executable",
+        ClipboardSubKind::Font => "font",
+        ClipboardSubKind::Design => "design",
         ClipboardSubKind::Files => "files",
         ClipboardSubKind::Directory => "directory",
     }

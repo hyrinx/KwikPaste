@@ -7,6 +7,7 @@
 
 pub mod bench;
 mod card;
+pub use card::tag_emoji;
 mod editing;
 mod editor;
 mod frame;

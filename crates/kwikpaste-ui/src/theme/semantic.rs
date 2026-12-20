@@ -98,13 +98,24 @@ pub struct HueTokens {
     pub purple_6: Hsla,
     pub gold_3: Hsla,
 }
-/// 识别出的文本子类型（链接、邮箱、颜色、路径）的标识色。
+/// 各类识别标签（文本语义与文件分类）的默认标识色。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KindTokens {
     pub link: Hsla,
     pub email: Hsla,
     pub color: Hsla,
     pub path: Hsla,
+    pub image: Hsla,
+    pub video: Hsla,
+    pub audio: Hsla,
+    pub document: Hsla,
+    pub archive: Hsla,
+    pub code: Hsla,
+    pub executable: Hsla,
+    pub font: Hsla,
+    pub design: Hsla,
+    pub files: Hsla,
+    pub directory: Hsla,
 }
 /// 成功、警告、危险和信息语义。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -251,6 +262,17 @@ impl SemanticTokens {
                 email: p.kinds.email.hsla(),
                 color: p.kinds.color.hsla(),
                 path: p.kinds.path.hsla(),
+                image: p.kinds.image.hsla(),
+                video: p.kinds.video.hsla(),
+                audio: p.kinds.audio.hsla(),
+                document: p.kinds.document.hsla(),
+                archive: p.kinds.archive.hsla(),
+                code: p.kinds.code.hsla(),
+                executable: p.kinds.executable.hsla(),
+                font: p.kinds.font.hsla(),
+                design: p.kinds.design.hsla(),
+                files: p.kinds.files.hsla(),
+                directory: p.kinds.directory.hsla(),
             },
             shadow: ShadowTokens {
                 overlay_ring: p.shadows.overlay_ring.hsla(),

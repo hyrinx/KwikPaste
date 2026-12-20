@@ -513,7 +513,13 @@ fn files_sub_kind(rows: &[FileRow]) -> Option<SubKind> {
     match row.file_category {
         Some(FileCategory::Image) => Some(SubKind::Image),
         Some(FileCategory::Video) => Some(SubKind::Video),
+        Some(FileCategory::Audio) => Some(SubKind::Audio),
         Some(FileCategory::Document) => Some(SubKind::Document),
+        Some(FileCategory::Archive) => Some(SubKind::Archive),
+        Some(FileCategory::Code) => Some(SubKind::Code),
+        Some(FileCategory::Executable) => Some(SubKind::Executable),
+        Some(FileCategory::Font) => Some(SubKind::Font),
+        Some(FileCategory::Design) => Some(SubKind::Design),
         None => None,
     }
 }

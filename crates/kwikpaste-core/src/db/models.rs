@@ -41,7 +41,13 @@ pub enum ClipboardSubKind {
     Path,
     Image,
     Video,
+    Audio,
     Document,
+    Archive,
+    Code,
+    Executable,
+    Font,
+    Design,
     /// 多文件记录（`kind = 'files'` 且复制了多个路径）。
     Files,
     /// 单个目录记录（`kind = 'files'` 且唯一路径是目录）。
@@ -59,7 +65,13 @@ impl ClipboardSubKind {
             Self::Path => "path",
             Self::Image => "image",
             Self::Video => "video",
+            Self::Audio => "audio",
             Self::Document => "document",
+            Self::Archive => "archive",
+            Self::Code => "code",
+            Self::Executable => "executable",
+            Self::Font => "font",
+            Self::Design => "design",
             Self::Files => "files",
             Self::Directory => "directory",
         }

@@ -66,7 +66,16 @@ impl ContentCategory {
             Some(ClipboardSubKind::Image) => Self::Image,
             Some(ClipboardSubKind::Video) => Self::Video,
             Some(ClipboardSubKind::Document) => Self::Document,
-            Some(ClipboardSubKind::Files | ClipboardSubKind::Directory) => Self::Files,
+            Some(
+                ClipboardSubKind::Files
+                | ClipboardSubKind::Directory
+                | ClipboardSubKind::Audio
+                | ClipboardSubKind::Archive
+                | ClipboardSubKind::Code
+                | ClipboardSubKind::Executable
+                | ClipboardSubKind::Font
+                | ClipboardSubKind::Design,
+            ) => Self::Files,
             None => match kind {
                 ClipboardKind::Text => Self::Text,
                 ClipboardKind::Html => Self::Html,
@@ -93,7 +102,7 @@ impl ContentCategory {
             Self::Video => "kind = 'files' AND sub_kind = 'video'",
             Self::Document => "kind = 'files' AND sub_kind = 'document'",
             Self::Files => {
-                "kind = 'files' AND (sub_kind IS NULL OR sub_kind IN ('files', 'directory'))"
+                "kind = 'files' AND (sub_kind IS NULL OR sub_kind IN ('files', 'directory', 'audio', 'archive', 'code', 'executable', 'font', 'design'))"
             }
         }
     }

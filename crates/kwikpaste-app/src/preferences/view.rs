@@ -8,6 +8,7 @@ use gpui::{
 use kwikpaste_core::{
     CoreEvent, StorageLocation, app_ids,
     backup::{self, BackupContainerMode, BackupExportMode, BackupImportStrategy, BackupScope},
+    clipboard::TagKind,
     db::overview::{ClearScope, ContentCategory},
     ops::{PreferenceDirectory, StorageOverview},
     readable_export::{ExportFormat, ExportOptions, ExportPreview},
@@ -22,7 +23,7 @@ use kwikpaste_ui::{
     Button, Checkbox, ConfirmSpec, DialogSpec, Icon, IconName, Input, KpStyled as _, NumberInput,
     NumberInputState, ScrollArea, Select, SelectOption, SelectState, Slider, SliderState, Switch,
     TextInput, TooltipExt as _, form_dialog,
-    theme::{self, SemanticTokens, TextSize, px_rems, space},
+    theme::{self, SemanticTokens, TextSize, px_rems, radius, space},
     toast::{self, Toast},
 };
 use serde_json::json;
@@ -369,6 +370,8 @@ struct Preferences {
     all_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
     pause_apps_search: TextInput,
     _pause_apps_search_subscription: Subscription,
+    /// 分类标签颜色输入框，按标签种类索引。
+    tag_colors: std::collections::HashMap<TagKind, TextInput>,
 }
 
 impl Preferences {
@@ -619,6 +622,22 @@ impl Preferences {
                 }
             }
         }
+        let mut tag_colors = std::collections::HashMap::new();
+        for kind in TagKind::ALL {
+            let input = TextInput::new(
+                i18n::t("preferences:schema.settings.appearance.categoryTags.colorPlaceholder"),
+                window,
+                cx,
+            );
+            if let Some(color) = settings.clipboard.category_tags.color(kind) {
+                input.set_value(color.to_owned(), window, cx);
+            }
+            let subscription = input.on_commit(window, cx, move |this, value, window, cx| {
+                this.commit_tag_color(kind, value.as_ref(), window, cx);
+            });
+            setting_subscriptions.push(subscription);
+            tag_colors.insert(kind, input);
+        }
         let retention_value = NumberInputState::new(
             u64::from(settings.clipboard.history.retention.value),
             0,
@@ -857,6 +876,7 @@ impl Preferences {
             all_apps: Vec::new(),
             pause_apps_search,
             _pause_apps_search_subscription: pause_apps_search_subscription,
+            tag_colors,
         };
         preferences.refresh_startup_groups(window, cx);
         preferences.refresh_auto_group_apps(window, cx);
@@ -1017,6 +1037,20 @@ impl Preferences {
         if delta.touches("clipboard.history.retention") {
             self.sync_retention(window, cx);
         }
+        if delta.touches("clipboard.categoryTags") {
+            for (kind, input) in &self.tag_colors {
+                input.set_value(
+                    self.settings
+                        .clipboard
+                        .category_tags
+                        .color(*kind)
+                        .unwrap_or("")
+                        .to_owned(),
+                    window,
+                    cx,
+                );
+            }
+        }
         if delta.touches("extensions.translate") {
             self.translate.sync(&self.settings, window, cx);
         }
@@ -1085,6 +1119,9 @@ impl Preferences {
             state.commit_if_focused(window, cx);
         }
         self.lan_name.commit_if_focused(window, cx);
+        for input in self.tag_colors.values() {
+            input.commit_if_focused(window, cx);
+        }
         self.translate.commit_if_focused(window, cx);
         self.remote.commit_if_focused(window, cx);
     }
@@ -2160,6 +2197,173 @@ impl Preferences {
         .into_any_element()
     }
 
+    fn commit_tag_color(
+        &mut self,
+        kind: TagKind,
+        raw: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let normalized = raw.trim().to_ascii_lowercase();
+        let current = self
+            .settings
+            .clipboard
+            .category_tags
+            .color(kind)
+            .map(str::to_owned);
+        if normalized.is_empty() {
+            if current.is_some() {
+                let patch = values::patch(
+                    "clipboard.categoryTags.colors",
+                    json!({ kind.as_str(): serde_json::Value::Null }),
+                );
+                self.apply_patch(patch, cx);
+            }
+            return;
+        }
+        if !is_hex_color(&normalized) {
+            if let Some(input) = self.tag_colors.get(&kind) {
+                input.set_value(current.unwrap_or_default(), window, cx);
+            }
+            cx.notify();
+            return;
+        }
+        if current.as_deref() == Some(normalized.as_str()) {
+            return;
+        }
+        let patch = values::patch(
+            "clipboard.categoryTags.colors",
+            json!({ kind.as_str(): normalized }),
+        );
+        self.apply_patch(patch, cx);
+    }
+
+    fn set_tag_visible(&mut self, kind: TagKind, visible: bool, cx: &mut Context<Self>) {
+        let key = kind.as_str();
+        let mut hidden = self.settings.clipboard.category_tags.hidden.clone();
+        if visible {
+            hidden.retain(|entry| entry != key);
+        } else if !hidden.iter().any(|entry| entry == key) {
+            hidden.push(key.to_owned());
+        }
+        self.update("clipboard.categoryTags.hidden", json!(hidden), cx);
+    }
+
+    fn render_category_tags(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let tokens = theme::semantic(cx);
+        let components = theme::components(cx);
+        let mut rows = Vec::with_capacity(TagKind::ALL.len());
+        for kind in TagKind::ALL {
+            let default = match kind {
+                TagKind::Link => components.kind_tag.link,
+                TagKind::Email => components.kind_tag.email,
+                TagKind::Color => components.kind_tag.color,
+                TagKind::Path => components.kind_tag.path,
+                TagKind::Image => components.kind_tag.image,
+                TagKind::Video => components.kind_tag.video,
+                TagKind::Audio => components.kind_tag.audio,
+                TagKind::Document => components.kind_tag.document,
+                TagKind::Archive => components.kind_tag.archive,
+                TagKind::Code => components.kind_tag.code,
+                TagKind::Executable => components.kind_tag.executable,
+                TagKind::Font => components.kind_tag.font,
+                TagKind::Design => components.kind_tag.design,
+                TagKind::Files => components.kind_tag.files,
+                TagKind::Directory => components.kind_tag.directory,
+            };
+            let fg = self
+                .settings
+                .clipboard
+                .category_tags
+                .color(kind)
+                .and_then(theme::css_color)
+                .unwrap_or(default.foreground);
+            let label = i18n::t(&format!("clipboard:types.{}", tag_type_key(kind)));
+            let emoji = crate::clipboard::view::tag_emoji(kind).unwrap_or("");
+            let hidden = self.settings.clipboard.category_tags.is_hidden(kind);
+            let entity = cx.entity().downgrade();
+            let row_id = format!("category-tag-{}", kind.as_str());
+            let switch_id = format!("category-tag-visible-{}", kind.as_str());
+
+            rows.push(
+                div()
+                    .id(row_id)
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(space(2.))
+                    .py(space(1.25))
+                    .border_b_1()
+                    .border_color(tokens.border.subtle)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(space(1.5))
+                            .min_w_0()
+                            .when(!emoji.is_empty(), |left| {
+                                left.child(
+                                    div()
+                                        .flex_none()
+                                        .kp_text(TextSize::Sm)
+                                        .child(SharedString::from(emoji)),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .truncate()
+                                    .kp_text(TextSize::Sm)
+                                    .text_color(tokens.text.primary)
+                                    .child(label.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(space(1.5))
+                            .child(
+                                div()
+                                    .size(space(3.))
+                                    .flex_none()
+                                    .rounded(radius::SM)
+                                    .bg(fg)
+                                    .border_1()
+                                    .border_color(tokens.border.default),
+                            )
+                            .when_some(self.tag_colors.get(&kind), |right, input| {
+                                right.child(
+                                    Input::new(input)
+                                        .small()
+                                        .width(rems(5.5))
+                                        .accessibility_label(label.clone()),
+                                )
+                            })
+                            .child(
+                                Switch::new(switch_id)
+                                    .accessibility_label(label)
+                                    .checked(!hidden)
+                                    .on_change(move |visible, _, cx| {
+                                        if let Some(entity) = entity.upgrade() {
+                                            entity.update(cx, |this, cx| {
+                                                this.set_tag_visible(kind, visible, cx);
+                                            });
+                                        }
+                                    }),
+                            ),
+                    ),
+            );
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .children(rows)
+            .into_any_element()
+    }
+
     /// 采集类型使用与 1.x 相同的五项多选控件，并一次性提交对象补丁。
     fn render_capture_kinds(
         &self,
@@ -2937,6 +3141,7 @@ impl Preferences {
             Control::RetentionRules => self.render_retention_rules(cx),
             Control::CustomRules => self.render_custom_rules(cx),
             Control::AutoGroupRules => self.render_auto_group_rules(cx),
+            Control::CategoryTags => self.render_category_tags(cx),
             Control::PanelShortcuts => self.render_panel_shortcuts(cx),
             Control::AppExclusion => self.render_app_exclusion(setting.id, value, window, cx),
             Control::Action { danger } => self.render_action(setting.id, danger, cx),
@@ -5705,4 +5910,31 @@ mod tests {
         assert_eq!(order.last(), Some(&CaptureKind::Files));
         assert!(!reorder_capture_kinds(&mut order, CaptureKind::Files, last));
     }
+}
+
+/// 分类标签在剪贴板文案里的类型键（链接标签共用 `types.url`）。
+fn tag_type_key(kind: TagKind) -> &'static str {
+    match kind {
+        TagKind::Link => "url",
+        TagKind::Email => "email",
+        TagKind::Color => "color",
+        TagKind::Path => "path",
+        TagKind::Image => "image",
+        TagKind::Video => "video",
+        TagKind::Audio => "audio",
+        TagKind::Document => "document",
+        TagKind::Archive => "archive",
+        TagKind::Code => "code",
+        TagKind::Executable => "executable",
+        TagKind::Font => "font",
+        TagKind::Design => "design",
+        TagKind::Files => "files",
+        TagKind::Directory => "directory",
+    }
+}
+
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].chars().all(|ch| ch.is_ascii_hexdigit())
 }

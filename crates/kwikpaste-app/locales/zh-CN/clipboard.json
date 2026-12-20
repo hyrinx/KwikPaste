@@ -219,17 +219,23 @@
     }
   },
   "types": {
+    "archive": "压缩包",
+    "audio": "音频",
+    "code": "代码",
     "color": "颜色",
+    "design": "设计",
+    "directory": "文件夹",
     "document": "文档",
     "email": "邮箱",
+    "executable": "程序",
     "files": "文件",
+    "font": "字体",
     "html": "HTML",
     "image": "图片",
     "path": "路径",
     "rtf": "RTF",
     "text": "文本",
     "url": "链接",
-    "video": "视频",
-    "directory": "文件夹"
+    "video": "视频"
   }
 }

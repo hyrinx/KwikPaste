@@ -298,12 +298,17 @@ pub fn build_item_with_settings(
                     if is_dir {
                         Some(ClipboardSubKind::Directory)
                     } else {
-                        match FileCategory::of_path(only, false) {
-                            Some(FileCategory::Image) => Some(ClipboardSubKind::Image),
-                            Some(FileCategory::Video) => Some(ClipboardSubKind::Video),
-                            Some(FileCategory::Document) => Some(ClipboardSubKind::Document),
-                            None => None,
-                        }
+                        FileCategory::of_path(only, false).map(|category| match category {
+                            FileCategory::Image => ClipboardSubKind::Image,
+                            FileCategory::Video => ClipboardSubKind::Video,
+                            FileCategory::Audio => ClipboardSubKind::Audio,
+                            FileCategory::Document => ClipboardSubKind::Document,
+                            FileCategory::Archive => ClipboardSubKind::Archive,
+                            FileCategory::Code => ClipboardSubKind::Code,
+                            FileCategory::Executable => ClipboardSubKind::Executable,
+                            FileCategory::Font => ClipboardSubKind::Font,
+                            FileCategory::Design => ClipboardSubKind::Design,
+                        })
                     }
                 };
 
@@ -884,7 +889,19 @@ mod tests {
                 vec!["C:////pics////a.PNG".to_owned()],
                 Some(ClipboardSubKind::Image),
             ),
-            (vec!["C:////docs////a.zip".to_owned()], None),
+            (
+                vec!["C:////docs////a.zip".to_owned()],
+                Some(ClipboardSubKind::Archive),
+            ),
+            (vec!["C:////docs////data.xyz".to_owned()], None),
+            (
+                vec!["C:////music////song.flac".to_owned()],
+                Some(ClipboardSubKind::Audio),
+            ),
+            (
+                vec!["C:////src////main.rs".to_owned()],
+                Some(ClipboardSubKind::Code),
+            ),
             (
                 vec!["C:////videos////a.MP4".to_owned()],
                 Some(ClipboardSubKind::Video),
