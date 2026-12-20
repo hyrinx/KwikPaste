@@ -1210,6 +1210,7 @@ fn category_icon(category: ContentCategory) -> PrefIcon {
         ContentCategory::Html => PrefIcon::FileCode,
         ContentCategory::Rtf => PrefIcon::FileType,
         ContentCategory::Url => PrefIcon::Link,
+        ContentCategory::Cloud => PrefIcon::Cloud,
         ContentCategory::Email => PrefIcon::Mail,
         ContentCategory::Color => PrefIcon::Palette,
         ContentCategory::Path => PrefIcon::FolderOpen,

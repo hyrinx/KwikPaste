@@ -167,6 +167,7 @@ fn backup_database(path: &Path) -> Result<PathBuf> {
 /// `ClipboardSubKind` 的线格式值与数据库 `sub_kind` 列一致（小写）。
 fn sub_kind_text(kind: ClipboardSubKind) -> &'static str {
     match kind {
+        ClipboardSubKind::Cloud => "cloud",
         ClipboardSubKind::Url => "url",
         ClipboardSubKind::Email => "email",
         ClipboardSubKind::Color => "color",

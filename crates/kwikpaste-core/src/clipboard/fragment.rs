@@ -198,7 +198,8 @@ fn can_extract_snippets(item: &ClipboardItem) -> bool {
     if matches!(
         item.sub_kind,
         Some(
-            ClipboardSubKind::Url
+            ClipboardSubKind::Cloud
+                | ClipboardSubKind::Url
                 | ClipboardSubKind::Email
                 | ClipboardSubKind::Color
                 | ClipboardSubKind::Path

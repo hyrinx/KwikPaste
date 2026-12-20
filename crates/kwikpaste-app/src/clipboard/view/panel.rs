@@ -1385,6 +1385,7 @@ impl ClipboardPanel {
                     WindowOpenCategorySelection::Image => filter.category = Some(Category::Image),
                     WindowOpenCategorySelection::Files => filter.category = Some(Category::Files),
                     WindowOpenCategorySelection::Link => filter.category = Some(Category::Link),
+                    WindowOpenCategorySelection::Cloud => filter.category = Some(Category::Cloud),
                     WindowOpenCategorySelection::Video => filter.category = Some(Category::Video),
                     WindowOpenCategorySelection::Document => {
                         filter.category = Some(Category::Document)

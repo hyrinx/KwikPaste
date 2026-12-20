@@ -34,6 +34,7 @@ pub enum Category {
     Image,
     Files,
     Link,
+    Cloud,
     Video,
     Document,
 }
@@ -42,7 +43,7 @@ impl Category {
     /// 分类里记录的类型。
     pub fn kind(self) -> ItemKind {
         match self {
-            Self::Text | Self::Link => ItemKind::Text,
+            Self::Text | Self::Link | Self::Cloud => ItemKind::Text,
             Self::Image => ItemKind::Image,
             Self::Files | Self::Video | Self::Document => ItemKind::Files,
         }
@@ -59,6 +60,7 @@ impl Category {
             Self::Link => item
                 .sub_kind
                 .is_some_and(|sub| TextKind::Link.sub_kinds().contains(&sub)),
+            Self::Cloud => item.sub_kind == Some(SubKind::Cloud),
             Self::Image => is_image_item(item),
             Self::Video => is_video_item(item),
             Self::Document => is_document_item(item),
@@ -136,6 +138,7 @@ pub fn entry_category(entry: GroupBarEntry) -> Option<Category> {
         GroupBarEntry::Image => Some(Category::Image),
         GroupBarEntry::Files => Some(Category::Files),
         GroupBarEntry::Link => Some(Category::Link),
+        GroupBarEntry::Cloud => Some(Category::Cloud),
         GroupBarEntry::Video => Some(Category::Video),
         GroupBarEntry::Document => Some(Category::Document),
     }
@@ -190,7 +193,7 @@ impl TextKind {
     /// 语义子类型；富文本按格式筛选，不占这一维。
     pub fn sub_kinds(self) -> &'static [SubKind] {
         match self {
-            Self::Link => &[SubKind::Url],
+            Self::Link => &[SubKind::Url, SubKind::Cloud],
             Self::Email => &[SubKind::Email],
             Self::Color => &[SubKind::Color],
             Self::Path => &[SubKind::Path],
@@ -425,10 +428,7 @@ mod tests {
         let all = bar_categories(&GroupBarEntry::ALL);
         let none = ListFilter::default();
         assert_eq!(none.adjacent_category(true, &all), Some(Category::Text));
-        assert_eq!(
-            none.adjacent_category(false, &all),
-            Some(Category::Document)
-        );
+        assert_eq!(none.adjacent_category(false, &all), Some(Category::Cloud));
 
         let image = ListFilter {
             category: Some(Category::Image),
@@ -443,12 +443,12 @@ mod tests {
         };
         assert_eq!(link.adjacent_category(true, &all), Some(Category::Video));
 
-        let document = ListFilter {
-            category: Some(Category::Document),
+        let cloud = ListFilter {
+            category: Some(Category::Cloud),
             ..ListFilter::default()
         };
         assert_eq!(
-            document.adjacent_category(true, &all),
+            cloud.adjacent_category(true, &all),
             Some(Category::Text),
             "wraps"
         );
@@ -465,9 +465,9 @@ mod tests {
         assert_eq!(none.adjacent_category(true, &[]), None);
     }
 
-    /// 文档在分类顺序末尾：链接往右是视频，视频往右是文档，文档往右回到文本。
+    /// 网盘在分类顺序末尾：链接往右是视频，视频往右是文档，文档往右是网盘，网盘往右回到文本。
     #[test]
-    fn document_category_is_at_the_end_of_the_cycle() {
+    fn cloud_category_is_at_the_end_of_the_cycle() {
         let all = bar_categories(&GroupBarEntry::ALL);
         let files = ListFilter {
             category: Some(Category::Files),
@@ -492,10 +492,22 @@ mod tests {
             category: Some(Category::Document),
             ..ListFilter::default()
         };
-        assert_eq!(document.adjacent_category(true, &all), Some(Category::Text));
+        assert_eq!(
+            document.adjacent_category(true, &all),
+            Some(Category::Cloud)
+        );
         assert_eq!(
             document.adjacent_category(false, &all),
             Some(Category::Video)
+        );
+        let cloud = ListFilter {
+            category: Some(Category::Cloud),
+            ..ListFilter::default()
+        };
+        assert_eq!(cloud.adjacent_category(true, &all), Some(Category::Text));
+        assert_eq!(
+            cloud.adjacent_category(false, &all),
+            Some(Category::Document)
         );
     }
 

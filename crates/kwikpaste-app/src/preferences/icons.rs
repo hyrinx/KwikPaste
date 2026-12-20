@@ -72,6 +72,7 @@ pub enum PrefIcon {
     Languages,
     Crop,
     Smile,
+    Cloud,
 }
 
 impl PrefIcon {
@@ -141,6 +142,7 @@ impl PrefIcon {
             Self::Languages => include_str!("icons/lucide-languages.svg"),
             Self::Crop => include_str!("icons/lucide-crop.svg"),
             Self::Smile => include_str!("icons/lucide-smile.svg"),
+            Self::Cloud => include_str!("icons/lucide-cloud.svg"),
         }
     }
 

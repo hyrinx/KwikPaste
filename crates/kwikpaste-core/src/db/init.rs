@@ -23,7 +23,7 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 /// 已发布（含 2.0 新增）迁移的 sha384：LF 是 macOS 检出的字节，CRLF 是 Windows 检出的字节。
 /// 用户库的 `_sqlx_migrations` 里存的就是这两种之一，对不上的话存量用户启动即失败；
 /// 跨平台覆盖导入备份时按这张表换算（[`adopt_published_checksums`]）。新增迁移要在这里补上两种值。
-pub(crate) const PUBLISHED: [(i64, &str, &str); 16] = [
+pub(crate) const PUBLISHED: [(i64, &str, &str); 17] = [
     (
         1,
         "bfa656aa68eed66f8dab5bacb9efa4bafeb11713fd417239e05f7b4c5757330fae5eafeeb138771c6d18785670c44b05",
@@ -68,6 +68,7 @@ pub(crate) const PUBLISHED: [(i64, &str, &str); 16] = [
     (14, "3ee71789075bbd36d4e84ffcfa3f758a012bfc12505275d67a335216feff5d4a4b592a53d0f730eeb05f25c0f749a62b", "42db7fa8d38eb27d122e55a806f3825bab0c189bc51a07375af7e3419753e0632e4c189958466cc5c0a280cabb50bb17"),
     (15, "ce22747591325e099e9a0c4c75b034364888df715924787cb44e76563cf7a8edd1614e06d287b2b4785045258b3383a3", "92fa35da4b948f9a15742602e6820007d7edf34156626610a14d0de458622a90575d14a60d3b7b1c5240a6b7e873510a"),
     (16, "7d7c4a74f8f158dc22579465ac135d177a6da3b923e10e4119e2f9345fbbf0a84b2653b9c99f643c9918d3035f85eafe", "62b519fd120608eead12b8b165c7d941d11044e6e28753c4d84ffe3e8245e2be9c862acdfd35e344146d9bca30181a8a"),
+    (17, "76c453d4179f3d4b1afc0f905fb933885031a5c946a3f57ba7c415ecc403d268c433234da11f1cba8d8e3098d6172aa6", "06a008fbc8f4d0df8e5c4dee5da5701821399333d14b0b6b73824c76a5637ee326fbab769e4e4f935698fcd298ab3338"),
 ];
 
 /// 把另一个平台写下的已发布迁移校验和改成本平台的值，返回改了几条。
@@ -335,6 +336,81 @@ mod tests {
             "SELECT COUNT(*) FROM clipboard_items_fts WHERE clipboard_items_fts MATCH 'originalneedle'",
         ).fetch_one(&pool).await.unwrap();
         assert_eq!(hits, 1);
+    }
+
+    /// 旧库里的网盘分享链接（纯链接、富文本里的纯文本、整段分享文案）在迁移 0017 时标成 cloud。
+    #[tokio::test]
+    async fn cloud_sub_kind_migration_marks_existing_cloud_links() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let old = Migrator {
+            migrations: std::borrow::Cow::Owned(
+                MIGRATOR
+                    .iter()
+                    .filter(|migration| migration.version <= 16)
+                    .cloned()
+                    .collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        old.run(&pool).await.unwrap();
+        for (id, kind, sub_kind, content, search_text) in [
+            (
+                "text-share",
+                "text",
+                None,
+                "链接：https://pan.baidu.com/s/1abc 提取码：1234",
+                Some("链接：https://pan.baidu.com/s/1abc 提取码：1234"),
+            ),
+            (
+                "html-link",
+                "html",
+                Some("url"),
+                "<a href=\"https://www.lanzoui.com/i123\">x</a>",
+                Some("https://www.lanzoui.com/i123"),
+            ),
+            (
+                "text-url",
+                "text",
+                Some("url"),
+                "https://example.com/a",
+                Some("https://example.com/a"),
+            ),
+            ("text-plain", "text", None, "hello", Some("hello")),
+        ] {
+            sqlx::query(
+                "INSERT INTO clipboard_items (id, kind, sub_kind, content, content_hash, search_text, platform, created_at, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, 'hash', ?5, 'windows', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            )
+            .bind(id)
+            .bind(kind)
+            .bind(sub_kind)
+            .bind(content)
+            .bind(search_text)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        MIGRATOR.run(&pool).await.unwrap();
+
+        for (id, expected) in [
+            ("text-share", Some("cloud")),
+            ("html-link", Some("cloud")),
+            ("text-url", Some("url")),
+            ("text-plain", None),
+        ] {
+            let sub_kind: Option<String> =
+                sqlx::query_scalar("SELECT sub_kind FROM clipboard_items WHERE id = ?")
+                    .bind(id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(sub_kind.as_deref(), expected, "{id}");
+        }
     }
 
     #[tokio::test]

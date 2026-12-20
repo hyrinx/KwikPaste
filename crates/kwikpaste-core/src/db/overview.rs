@@ -27,6 +27,8 @@ pub enum ContentCategory {
     Html,
     Rtf,
     Url,
+    /// 网盘分享链接（百度 / 夸克 / 123 云盘 / Google Drive 等）。
+    Cloud,
     Email,
     Color,
     Path,
@@ -37,11 +39,12 @@ pub enum ContentCategory {
 }
 
 impl ContentCategory {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Text,
         Self::Html,
         Self::Rtf,
         Self::Url,
+        Self::Cloud,
         Self::Email,
         Self::Color,
         Self::Path,
@@ -53,6 +56,7 @@ impl ContentCategory {
 
     fn from_kind(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> Self {
         match sub_kind {
+            Some(ClipboardSubKind::Cloud) => Self::Cloud,
             Some(ClipboardSubKind::Url) => Self::Url,
             Some(ClipboardSubKind::Email) => Self::Email,
             Some(ClipboardSubKind::Color) => Self::Color,
@@ -78,6 +82,7 @@ impl ContentCategory {
             Self::Html => "kind = 'html' AND sub_kind IS NULL",
             Self::Rtf => "kind = 'rtf' AND sub_kind IS NULL",
             Self::Url => "sub_kind = 'url'",
+            Self::Cloud => "sub_kind = 'cloud'",
             Self::Email => "sub_kind = 'email'",
             Self::Color => "sub_kind = 'color'",
             Self::Path => "sub_kind = 'path'",

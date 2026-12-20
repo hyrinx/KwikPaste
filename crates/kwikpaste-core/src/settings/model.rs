@@ -991,6 +991,10 @@ pub struct Window {
     /// 见 [`Window::add_document_to_released_group_bar`]。
     #[serde(default)]
     pub group_bar_knows_document: bool,
+    /// `group_bar` 由认识「网盘」的版本保存过。旧版本写的文件没有这个字段，读入时补一次网盘，
+    /// 见 [`Window::add_cloud_to_released_group_bar`]。
+    #[serde(default)]
+    pub group_bar_knows_cloud: bool,
     /// 隐藏窗口轻量化：剪贴板窗口隐藏后进入 dormant，非剪贴板窗口空闲后释放 WebView。
     pub lightweight_mode: bool,
     /// 非剪贴板窗口隐藏后释放 WebView 的空闲秒数。
@@ -1011,6 +1015,7 @@ impl Default for Window {
             group_bar_knows_link: true,
             group_bar_knows_video: true,
             group_bar_knows_document: true,
+            group_bar_knows_cloud: true,
             lightweight_mode: true,
             idle_destroy_seconds: 60,
         }
@@ -1059,6 +1064,20 @@ impl Window {
         }
         self.group_bar_knows_document = true;
     }
+
+    /// 认识「网盘」之前的版本保存的分组栏没有网盘：列表仍是当时的默认时补到末尾，改过的留给用户在
+    /// 外观页勾选。只补这一次，之后用户隐藏网盘不会再补回来。
+    pub(crate) fn add_cloud_to_released_group_bar(&mut self) {
+        if self.group_bar_knows_cloud {
+            return;
+        }
+
+        use GroupBarEntry::{Cloud, Document, Favorite, Files, Image, Link, Text, Video};
+        if self.group_bar == [Favorite, Text, Image, Files, Link, Video, Document] {
+            self.group_bar.push(Cloud);
+        }
+        self.group_bar_knows_cloud = true;
+    }
 }
 
 /// 鼠标滚轮的平滑滚动：关闭时每格直接跳到位，其余档位越慢过渡越长。
@@ -1093,6 +1112,7 @@ pub enum WindowOpenCategorySelection {
     Link,
     Video,
     Document,
+    Cloud,
 }
 
 /// 分组栏上可以隐藏和排序的内置按钮；「全部」始终显示，不在其中。
@@ -1103,17 +1123,19 @@ pub enum GroupBarEntry {
     Text,
     Image,
     Files,
-    /// 网址文本，与搜索筛选的「链接」同一判定。
+    /// 网址文本，与搜索筛选的「链接」同一判定（含网盘分享链接）。
     Link,
     /// 视频文件（单文件视频记录，按扩展名判定）。
     Video,
     /// 文档文件（单文件文档记录，按扩展名判定）。
     Document,
+    /// 网盘分享链接（文本里含百度 / 夸克 / 123 云盘 / Google Drive 等分享链接）。
+    Cloud,
 }
 
 impl GroupBarEntry {
     /// 默认顺序。
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Favorite,
         Self::Text,
         Self::Image,
@@ -1121,6 +1143,7 @@ impl GroupBarEntry {
         Self::Link,
         Self::Video,
         Self::Document,
+        Self::Cloud,
     ];
 }
 

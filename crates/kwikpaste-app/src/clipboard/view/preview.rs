@@ -882,7 +882,7 @@ impl PreviewPanel {
 
         let link = match preview.payload.sub_kind {
             _ if self.image_text.is_some() => None,
-            Some(ClipboardSubKind::Url) => Some(OpenTarget::Link),
+            Some(ClipboardSubKind::Cloud | ClipboardSubKind::Url) => Some(OpenTarget::Link),
             Some(ClipboardSubKind::Email) => Some(OpenTarget::Email),
             _ => None,
         };
@@ -1595,7 +1595,7 @@ fn document_runs(runs: &[PreviewInline], cx: &App) -> StyledText {
 
 fn type_key(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> &'static str {
     match (sub_kind, kind) {
-        (Some(ClipboardSubKind::Url), _) => "clipboard:types.url",
+        (Some(ClipboardSubKind::Cloud | ClipboardSubKind::Url), _) => "clipboard:types.url",
         (Some(ClipboardSubKind::Email), _) => "clipboard:types.email",
         (Some(ClipboardSubKind::Color), _) => "clipboard:types.color",
         (Some(ClipboardSubKind::Path), _) => "clipboard:types.path",

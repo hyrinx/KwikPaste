@@ -164,6 +164,7 @@ pub fn plain_paste_decision(payload: &ClipboardPayload) -> Option<String> {
 }
 
 /// 打开链接的目标：富文本用原始纯文本，`mailto` 时补 `mailto:`，`www.` 开头补 `https://`。
+/// 网盘分享链接可能是「链接：… 提取码：…」整段文案，打开时只取其中的网盘链接。
 /// 目标为空返回 `None`，绝不把 HTML/RTF 源交给系统打开。
 fn link_target(item: &ClipboardItem, mailto: bool) -> Option<String> {
     let value = if item.kind.is_rich() {
@@ -174,6 +175,10 @@ fn link_target(item: &ClipboardItem, mailto: bool) -> Option<String> {
     .trim();
     if value.is_empty() {
         return None;
+    }
+
+    if !mailto && item.sub_kind == Some(crate::db::models::ClipboardSubKind::Cloud) {
+        return crate::clipboard::extract_cloud_drive_url(value);
     }
 
     Some(if mailto {
@@ -1244,6 +1249,16 @@ mod tests {
         item.content = "https://a.b/c".to_owned();
         assert_eq!(link_target(&item, false).as_deref(), Some("https://a.b/c"));
         item.content = "   ".to_owned();
+        assert_eq!(link_target(&item, false), None);
+
+        // 网盘分享文案只打开其中的网盘链接，不把整段文案交给浏览器。
+        item.sub_kind = Some(crate::db::models::ClipboardSubKind::Cloud);
+        item.content = "链接：https://pan.baidu.com/s/1abc 提取码：x123".to_owned();
+        assert_eq!(
+            link_target(&item, false).as_deref(),
+            Some("https://pan.baidu.com/s/1abc")
+        );
+        item.content = "没有链接的网盘说明".to_owned();
         assert_eq!(link_target(&item, false), None);
     }
 

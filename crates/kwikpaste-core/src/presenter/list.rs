@@ -343,7 +343,9 @@ pub(crate) fn compute_available_actions(
     }
 
     match item.sub_kind {
-        Some(ClipboardSubKind::Url) => actions.push(ClipboardAction::OpenLink),
+        Some(ClipboardSubKind::Cloud | ClipboardSubKind::Url) => {
+            actions.push(ClipboardAction::OpenLink)
+        }
         Some(ClipboardSubKind::Email) => actions.push(ClipboardAction::SendEmail),
         _ => {}
     }

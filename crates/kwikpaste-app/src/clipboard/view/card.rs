@@ -802,7 +802,7 @@ fn text_body(
         });
     if is_email {
         row = row.child(favicon_badge(env, favicon, IconName::Mail));
-    } else if item.sub_kind == Some(SubKind::Url) {
+    } else if matches!(item.sub_kind, Some(SubKind::Cloud | SubKind::Url)) {
         row = row.child(favicon_badge(env, favicon, IconName::Globe));
     }
     row.child(text).into_any_element()

@@ -308,7 +308,8 @@ pub fn item(assets: &AssetSet, index: usize, options: GenerateOptions) -> ListIt
 
     let (kind, sub_kind) = match r % 100 {
         0..=54 => (ItemKind::Text, None),
-        55..=61 => (ItemKind::Text, Some(SubKind::Url)),
+        55..=60 => (ItemKind::Text, Some(SubKind::Url)),
+        61 => (ItemKind::Text, Some(SubKind::Cloud)),
         62..=63 => (ItemKind::Text, Some(SubKind::Email)),
         64..=67 => (ItemKind::Text, Some(SubKind::Color)),
         68..=69 => (ItemKind::Text, Some(SubKind::Path)),
@@ -327,6 +328,10 @@ pub fn item(assets: &AssetSet, index: usize, options: GenerateOptions) -> ListIt
         (ItemKind::Text, Some(SubKind::Url)) => Some(format!(
             "https://example.com/items/{index}?ref=clipboard&page={}",
             r2 % 97
+        )),
+        (ItemKind::Text, Some(SubKind::Cloud)) => Some(format!(
+            "链接：https://pan.baidu.com/s/1{index} 提取码：{:04}",
+            r2 % 10000
         )),
         (ItemKind::Text, Some(SubKind::Email)) => Some(format!("user{}@example.com", r2 % 1000)),
         (ItemKind::Text, Some(SubKind::Color)) => pick(COLORS, r2).map(str::to_owned),
@@ -507,7 +512,7 @@ fn actions(kind: ItemKind, sub_kind: Option<SubKind>, is_sensitive: bool) -> Vec
         actions.push(ItemAction::SplitWords);
     }
     match sub_kind {
-        Some(SubKind::Url) => actions.push(ItemAction::OpenLink),
+        Some(SubKind::Cloud | SubKind::Url) => actions.push(ItemAction::OpenLink),
         Some(SubKind::Email) => actions.push(ItemAction::SendEmail),
         Some(SubKind::Path) => actions.push(ItemAction::RevealInExplorer),
         _ if kind == ItemKind::Files => actions.push(ItemAction::RevealInExplorer),

@@ -5082,6 +5082,7 @@ fn category_label(category: ContentCategory) -> gpui::SharedString {
         ContentCategory::Html => "html",
         ContentCategory::Rtf => "rtf",
         ContentCategory::Url => "url",
+        ContentCategory::Cloud => "cloud",
         ContentCategory::Email => "email",
         ContentCategory::Color => "color",
         ContentCategory::Path => "path",

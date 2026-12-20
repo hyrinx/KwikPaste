@@ -26,12 +26,14 @@ impl ClipboardKind {
 }
 
 /// 语义子类型；格式（HTML / RTF）由 [`ClipboardKind`] 表示。
-/// 文本用 url/email/color/path；`Image` / `Video` / `Document` 标记图片记录以及「只复制了一个图片 / 视频 / 文档文件」的文件记录，
+/// 文本用 cloud（网盘分享链接）/url/email/color/path；`Image` / `Video` / `Document` 标记图片记录以及「只复制了一个图片 / 视频 / 文档文件」的文件记录，
 /// 也是「图片」「视频」「文档」分组与后续文件子分类（音频等）的扩展位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum ClipboardSubKind {
+    /// 网盘分享链接（文本里含百度 / 夸克 / 123 云盘 / Google Drive 等分享链接）。
+    Cloud,
     Url,
     Email,
     Color,
@@ -45,6 +47,7 @@ impl ClipboardSubKind {
     /// 数据库 `sub_kind` 列的线格式（小写），用于迁移旧数据时写回。
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Cloud => "cloud",
             Self::Url => "url",
             Self::Email => "email",
             Self::Color => "color",
@@ -209,8 +212,10 @@ pub enum ClipboardGroupFilter {
     Text,
     Image,
     Files,
-    /// 网址文本（`sub_kind = url`）。
+    /// 网址文本（`sub_kind = url` 或 `cloud`；网盘分享也属于链接）。
     Link,
+    /// 网盘分享链接（`sub_kind = cloud`）。
+    Cloud,
     /// 视频文件（单文件视频记录，`sub_kind = video`）。
     Video,
     /// 文档文件（单文件文档记录，`sub_kind = document`）。

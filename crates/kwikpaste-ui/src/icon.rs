@@ -69,6 +69,8 @@ pub enum IconName {
     GroupFiles,
     /// `lucide:file-text`：分组栏“文档”。
     GroupDocument,
+    /// `lucide:cloud`：分组栏“网盘”。
+    GroupCloud,
     /// 1.x `i-lets-icons:img-box`：分组栏“图片”。
     GroupImage,
     GroupVideo,
@@ -217,6 +219,7 @@ impl IconName {
             Self::GroupFavorite => "lets-icons-star.svg",
             Self::GroupFiles => "lets-icons-folder-file-alt.svg",
             Self::GroupDocument => "lucide-file-text.svg",
+            Self::GroupCloud => "lucide-cloud.svg",
             Self::GroupImage => "lets-icons-img-box.svg",
             Self::GroupVideo => "lets-icons-video.svg",
             Self::GroupText => "lets-icons-file-dock.svg",
@@ -376,6 +379,7 @@ mod tests {
             IconName::GroupFavorite,
             IconName::GroupFiles,
             IconName::GroupDocument,
+            IconName::GroupCloud,
             IconName::GroupImage,
             IconName::GroupVideo,
             IconName::GroupText,

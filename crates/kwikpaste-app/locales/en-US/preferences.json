@@ -545,6 +545,7 @@
       "byCount": "Count",
       "bytesNote": "Measured by the content itself, without the search index or thumbnails.",
       "names": {
+        "cloud": "Cloud Drives",
         "color": "Colors",
         "document": "Documents",
         "email": "Emails",
@@ -1719,6 +1720,7 @@
         "selectCategoryOnOpen": {
           "options": {
             "all": "All",
+            "cloud": "Cloud Drives",
             "document": "Documents",
             "files": "Files",
             "image": "Image",

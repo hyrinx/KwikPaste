@@ -96,6 +96,7 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             Some(Category::Link) => kwikpaste_core::db::models::ClipboardGroupFilter::Link,
             Some(Category::Video) => kwikpaste_core::db::models::ClipboardGroupFilter::Video,
             Some(Category::Document) => kwikpaste_core::db::models::ClipboardGroupFilter::Document,
+            Some(Category::Cloud) => kwikpaste_core::db::models::ClipboardGroupFilter::Cloud,
             None => kwikpaste_core::db::models::ClipboardGroupFilter::All,
         }),
         keyword: (!keyword.is_empty()).then(|| keyword.to_string()),
@@ -125,6 +126,7 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
 
 fn core_sub_kind(sub: SubKind) -> ClipboardSubKind {
     match sub {
+        SubKind::Cloud => ClipboardSubKind::Cloud,
         SubKind::Url => ClipboardSubKind::Url,
         SubKind::Email => ClipboardSubKind::Email,
         SubKind::Color => ClipboardSubKind::Color,
@@ -638,6 +640,7 @@ impl From<ClipboardItemView> for ListItem {
             kind: item_kind(item.kind),
             // 文件子分类（图片等）不参与 app 侧的文本语义筛选；展示用的类型由 type_key 按 kind 决定。
             sub_kind: item.sub_kind.and_then(|sub_kind| match sub_kind {
+                ClipboardSubKind::Cloud => Some(SubKind::Cloud),
                 ClipboardSubKind::Url => Some(SubKind::Url),
                 ClipboardSubKind::Email => Some(SubKind::Email),
                 ClipboardSubKind::Color => Some(SubKind::Color),

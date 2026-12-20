@@ -537,6 +537,7 @@
       "byCount": "条数",
       "bytesNote": "按内容本身的大小统计，不含搜索索引与缩略图。",
       "names": {
+        "cloud": "网盘",
         "color": "颜色",
         "document": "文档",
         "email": "邮箱",
@@ -1700,6 +1701,7 @@
         "selectCategoryOnOpen": {
           "options": {
             "all": "全部",
+            "cloud": "网盘",
             "document": "文档",
             "files": "文件",
             "image": "图片",

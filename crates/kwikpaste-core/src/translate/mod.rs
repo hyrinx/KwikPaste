@@ -203,7 +203,8 @@ pub(crate) fn eligible(item: &ClipboardItem) -> bool {
     !matches!(
         item.sub_kind,
         Some(
-            ClipboardSubKind::Url
+            ClipboardSubKind::Cloud
+                | ClipboardSubKind::Url
                 | ClipboardSubKind::Email
                 | ClipboardSubKind::Color
                 | ClipboardSubKind::Path

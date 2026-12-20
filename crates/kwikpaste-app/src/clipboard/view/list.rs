@@ -1499,6 +1499,9 @@ impl ClipboardList {
         cx: &mut Context<Self>,
     ) -> Option<Visual> {
         let url: Arc<str> = match item.sub_kind {
+            Some(SubKind::Cloud) => Arc::from(kwikpaste_core::clipboard::extract_cloud_drive_url(
+                item.summary.as_deref()?,
+            )?),
             Some(SubKind::Url) => item.summary.clone()?,
             Some(SubKind::Email) => Arc::from(email_icon_url(item.summary.as_deref()?)?),
             _ => return None,
@@ -1679,17 +1682,18 @@ impl ClipboardList {
             handler
         });
         // 链接卡片的正文始终可点；邮箱卡片仍只在按住修饰键时可点（1.x `isLinkActive`）。
-        let on_link =
-            (!selecting && (self.key_hints || item.sub_kind == Some(SubKind::Url))).then(|| {
-                let entity = cx.entity().downgrade();
-                let target = item.clone();
-                let handler: LinkHandler = Rc::new(move |window, cx| {
-                    entity
-                        .update(cx, |list, cx| list.open_link(&target, window, cx))
-                        .ok();
-                });
-                handler
+        let on_link = (!selecting
+            && (self.key_hints || matches!(item.sub_kind, Some(SubKind::Cloud | SubKind::Url))))
+        .then(|| {
+            let entity = cx.entity().downgrade();
+            let target = item.clone();
+            let handler: LinkHandler = Rc::new(move |window, cx| {
+                entity
+                    .update(cx, |list, cx| list.open_link(&target, window, cx))
+                    .ok();
             });
+            handler
+        });
         let favicon = self.favicon_visual(&item, window, cx);
         let after_highlight = index
             .checked_sub(1)

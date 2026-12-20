@@ -68,6 +68,7 @@ pub fn category_key(kind: Category) -> &'static str {
         Category::Image => "clipboard:empty.categories.image",
         Category::Files => "clipboard:empty.categories.files",
         Category::Link => "clipboard:empty.categories.link",
+        Category::Cloud => "clipboard:empty.categories.cloud",
         Category::Video => "clipboard:empty.categories.video",
         Category::Document => "clipboard:empty.categories.document",
     }

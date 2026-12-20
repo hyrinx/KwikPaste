@@ -151,7 +151,8 @@ impl WireSubKind {
             ClipboardKind::Html => Some(Self::Html),
             ClipboardKind::Rtf => Some(Self::Rtf),
             ClipboardKind::Text => sub_kind.and_then(|sub| match sub {
-                ClipboardSubKind::Url => Some(Self::Url),
+                // 协议 v2 保持六值：网盘分享链接按普通链接传输，接收端从纯文本重新识别出 cloud。
+                ClipboardSubKind::Cloud | ClipboardSubKind::Url => Some(Self::Url),
                 ClipboardSubKind::Email => Some(Self::Email),
                 ClipboardSubKind::Color => Some(Self::Color),
                 ClipboardSubKind::Path => Some(Self::Path),

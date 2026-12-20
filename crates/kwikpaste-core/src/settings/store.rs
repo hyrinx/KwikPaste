@@ -257,6 +257,7 @@ fn load_from_disk(path: &Path) -> Option<(Settings, SettingsLoadReport)> {
                 .clipboard
                 .window
                 .add_document_to_released_group_bar();
+            settings.clipboard.window.add_cloud_to_released_group_bar();
             Some((settings, report))
         }
         Err(err) => {
@@ -297,6 +298,7 @@ pub(crate) fn read_replacement(path: &Path) -> Result<Settings> {
     next.clipboard.window.add_link_to_released_group_bar();
     next.clipboard.window.add_video_to_released_group_bar();
     next.clipboard.window.add_document_to_released_group_bar();
+    next.clipboard.window.add_cloud_to_released_group_bar();
 
     validate_settings(&next)?;
     Ok(next)
@@ -590,7 +592,8 @@ mod tests {
                 Files,
                 Link,
                 crate::settings::GroupBarEntry::Video,
-                crate::settings::GroupBarEntry::Document
+                crate::settings::GroupBarEntry::Document,
+                crate::settings::GroupBarEntry::Cloud
             ]
         );
         store.update(serde_json::json!({"clipboard": {"window": {"groupBar": ["favorite", "text", "image", "files"]}}}))?;

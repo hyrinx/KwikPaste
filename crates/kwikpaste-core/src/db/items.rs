@@ -919,8 +919,17 @@ fn push_filter_clauses(
             None
         }
         Some(ClipboardGroupFilter::Link) => {
+            // 网盘分享链接（cloud）同时也是链接，两个子类型都归「链接」分组。
+            qb.push(" AND clipboard_items.sub_kind IN (")
+                .push_bind(ClipboardSubKind::Url)
+                .push(", ")
+                .push_bind(ClipboardSubKind::Cloud)
+                .push(")");
+            Some(text_kind_clause)
+        }
+        Some(ClipboardGroupFilter::Cloud) => {
             qb.push(" AND clipboard_items.sub_kind = ")
-                .push_bind(ClipboardSubKind::Url);
+                .push_bind(ClipboardSubKind::Cloud);
             Some(text_kind_clause)
         }
         Some(ClipboardGroupFilter::Favorite) => None,
@@ -1363,6 +1372,38 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(ids(&documents), ["report"]);
+    }
+
+    #[tokio::test]
+    async fn cloud_group_lists_only_cloud_and_link_group_keeps_them() {
+        let pool = memory_pool().await;
+        for (id, sub_kind) in [
+            ("cloud", Some(ClipboardSubKind::Cloud)),
+            ("url", Some(ClipboardSubKind::Url)),
+            ("mail", Some(ClipboardSubKind::Email)),
+            ("plain", None),
+        ] {
+            let mut item = sample_item(id);
+            item.kind = ClipboardKind::Text;
+            item.sub_kind = sub_kind;
+            insert_item(&pool, &item).await.unwrap();
+        }
+
+        let q = |group| ClipboardItemQuery {
+            group: Some(group),
+            ..Default::default()
+        };
+        let cloud = query_items(&pool, &q(ClipboardGroupFilter::Cloud))
+            .await
+            .unwrap();
+        assert_eq!(ids(&cloud), ["cloud"]);
+
+        let link = query_items(&pool, &q(ClipboardGroupFilter::Link))
+            .await
+            .unwrap();
+        let mut link_ids = ids(&link);
+        link_ids.sort_unstable();
+        assert_eq!(link_ids, ["cloud", "url"]);
     }
 
     #[tokio::test]

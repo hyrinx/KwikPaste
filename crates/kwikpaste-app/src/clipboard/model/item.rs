@@ -40,6 +40,8 @@ impl ItemKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SubKind {
+    /// 网盘分享链接（core `ClipboardSubKind::Cloud`）。
+    Cloud,
     Url,
     Email,
     Color,
@@ -212,7 +214,7 @@ impl ListItem {
     /// 链接交互用的语义子类型：入库时已从完整纯文本识别并落库，直接读即可。
     pub fn link_sub_kind(&self) -> Option<SubKind> {
         match self.sub_kind {
-            Some(SubKind::Url | SubKind::Email) => self.sub_kind,
+            Some(SubKind::Cloud | SubKind::Url | SubKind::Email) => self.sub_kind,
             _ => None,
         }
     }
@@ -220,7 +222,7 @@ impl ListItem {
     /// 头部类型标签用的类型：语义子类型优先，否则按格式（1.x `types.{subKind ?? kind}`）。
     pub fn type_key(&self) -> TypeKey {
         match (self.sub_kind, self.kind) {
-            (Some(SubKind::Url), _) => TypeKey::Url,
+            (Some(SubKind::Cloud | SubKind::Url), _) => TypeKey::Url,
             (Some(SubKind::Email), _) => TypeKey::Email,
             (Some(SubKind::Color), _) => TypeKey::Color,
             (Some(SubKind::Path), _) => TypeKey::Path,

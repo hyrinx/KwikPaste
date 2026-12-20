@@ -389,6 +389,7 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
                 ItemKind::Files => ClipboardKind::Files,
             },
             sub_kind: item.sub_kind.map(|sub_kind| match sub_kind {
+                SubKind::Cloud => ClipboardSubKind::Cloud,
                 SubKind::Url => ClipboardSubKind::Url,
                 SubKind::Email => ClipboardSubKind::Email,
                 SubKind::Color => ClipboardSubKind::Color,
