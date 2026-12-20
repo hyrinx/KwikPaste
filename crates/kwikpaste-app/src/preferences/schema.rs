@@ -1187,6 +1187,41 @@ fn organize_sections() -> Vec<Section> {
                     ]),
             ],
         },
+        Section {
+            id: "deleteProtection",
+            settings: vec![
+                Setting::new("actions.deleteConfirm", Control::Switch)
+                    .path("clipboard.content.deleteConfirm")
+                    .keywords(&["delete", "confirm"]),
+                Setting::new("actions.deleteFavoriteItems", Control::Switch)
+                    .path("clipboard.content.deleteFavoriteItems")
+                    .keywords(&["delete", "favorite", "allow"]),
+                Setting::new("actions.deleteFavoriteConfirm", Control::Switch)
+                    .path("clipboard.content.deleteFavoriteConfirm")
+                    .keywords(&["delete", "favorite", "confirm"])
+                    .child_of("actions.deleteFavoriteItems", |settings| {
+                        !settings.clipboard.content.delete_favorite_items
+                    }),
+                Setting::new(
+                    "actions.deleteFavoriteItemsOnlyInFavoriteGroup",
+                    Control::Switch,
+                )
+                .path("clipboard.content.deleteFavoriteItemsOnlyInFavoriteGroup")
+                .keywords(&["delete", "favorite", "group"])
+                .child_of("actions.deleteFavoriteItems", |settings| {
+                    !settings.clipboard.content.delete_favorite_items
+                }),
+                Setting::new("actions.deletePinnedItems", Control::Switch)
+                    .path("clipboard.content.deletePinnedItems")
+                    .keywords(&["delete", "pinned", "pin", "allow"]),
+                Setting::new("actions.deletePinnedConfirm", Control::Switch)
+                    .path("clipboard.content.deletePinnedConfirm")
+                    .keywords(&["delete", "pinned", "pin", "confirm"])
+                    .child_of("actions.deletePinnedItems", |settings| {
+                        !settings.clipboard.content.delete_pinned_items
+                    }),
+            ],
+        },
     ]
 }
 
@@ -1235,11 +1270,6 @@ fn data_sections() -> Vec<Section> {
                         "size",
                         "sensitive",
                     ]),
-            ],
-        },
-        Section {
-            id: "cleanup",
-            settings: vec![
                 Setting::new(
                     "localData.storageLimit",
                     Control::Number {
@@ -1262,52 +1292,12 @@ fn data_sections() -> Vec<Section> {
                     "protected",
                     "now",
                 ]),
-            ],
-        },
-        Section {
-            id: "deleteProtection",
-            settings: vec![
-                Setting::new("actions.deleteConfirm", Control::Switch)
-                    .path("clipboard.content.deleteConfirm")
-                    .keywords(&["delete", "confirm"]),
-                Setting::new("actions.deleteFavoriteItems", Control::Switch)
-                    .path("clipboard.content.deleteFavoriteItems")
-                    .keywords(&["delete", "favorite", "allow"]),
-                Setting::new("actions.deleteFavoriteConfirm", Control::Switch)
-                    .path("clipboard.content.deleteFavoriteConfirm")
-                    .keywords(&["delete", "favorite", "confirm"])
-                    .child_of("actions.deleteFavoriteItems", |settings| {
-                        !settings.clipboard.content.delete_favorite_items
-                    }),
-                Setting::new(
-                    "actions.deleteFavoriteItemsOnlyInFavoriteGroup",
-                    Control::Switch,
-                )
-                .path("clipboard.content.deleteFavoriteItemsOnlyInFavoriteGroup")
-                .keywords(&["delete", "favorite", "group"])
-                .child_of("actions.deleteFavoriteItems", |settings| {
-                    !settings.clipboard.content.delete_favorite_items
-                }),
-                Setting::new("actions.deletePinnedItems", Control::Switch)
-                    .path("clipboard.content.deletePinnedItems")
-                    .keywords(&["delete", "pinned", "pin", "allow"]),
-                Setting::new("actions.deletePinnedConfirm", Control::Switch)
-                    .path("clipboard.content.deletePinnedConfirm")
-                    .keywords(&["delete", "pinned", "pin", "confirm"])
-                    .child_of("actions.deletePinnedItems", |settings| {
-                        !settings.clipboard.content.delete_pinned_items
-                    }),
-            ],
-        },
-        Section {
-            id: "localData",
-            settings: vec![
-                Setting::new("localData.dataDirectory", Control::Action { danger: false })
-                    .keywords(&["database", "sqlite", "local", "cache", "image", "icon"]),
                 Setting::new("localData.cleanCache", Control::Action { danger: false })
                     .keywords(&["cache", "clean", "storage"]),
                 Setting::new("localData.missingFiles", Control::Action { danger: false })
                     .keywords(&["missing files", "broken links", "失效文件", "清理"]),
+                Setting::new("localData.clearHistory", Control::Action { danger: true })
+                    .keywords(&["clear", "history", "records", "delete"]),
             ],
         },
         Section {
@@ -1325,13 +1315,8 @@ fn data_sections() -> Vec<Section> {
                 ]),
                 Setting::new("backup.importHistory", Control::Action { danger: false })
                     .keywords(&["import", "backup", "history"]),
-            ],
-        },
-        Section {
-            id: "clearHistory",
-            settings: vec![
-                Setting::new("localData.clearHistory", Control::Action { danger: true })
-                    .keywords(&["clear", "history", "records", "delete"]),
+                Setting::new("localData.dataDirectory", Control::Action { danger: false })
+                    .keywords(&["database", "sqlite", "local", "cache", "image", "icon"]),
             ],
         },
     ]
@@ -1545,14 +1530,22 @@ mod tests {
         assert_eq!(find("copy.updateOnReuse"), (TabId::Organize, "sort", false));
         assert_eq!(
             find("actions.deleteConfirm"),
-            (TabId::Data, "deleteProtection", false)
+            (TabId::Organize, "deleteProtection", false)
         );
         for id in ["history.retention", "history.maxCount", "history.rules"] {
             assert_eq!(find(id), (TabId::Data, "retention", false));
         }
         assert_eq!(
             find("localData.storageLimit"),
-            (TabId::Data, "cleanup", false)
+            (TabId::Data, "retention", false)
+        );
+        assert_eq!(
+            find("localData.cleanCache"),
+            (TabId::Data, "retention", false)
+        );
+        assert_eq!(
+            find("localData.dataDirectory"),
+            (TabId::Data, "backup", false)
         );
         assert_eq!(
             find("control.reopenOnboarding"),
@@ -1643,8 +1636,15 @@ mod tests {
     }
 
     #[test]
-    fn keep_rules_visible_and_offer_backup_before_clear() {
+    fn keep_rules_visible_and_keep_clear_at_retention_bottom() {
         let sections = data_sections();
+        assert_eq!(
+            sections
+                .iter()
+                .map(|section| section.id)
+                .collect::<Vec<_>>(),
+            ["overview", "retention", "backup"]
+        );
         let rule = sections
             .iter()
             .flat_map(|section| &section.settings)
@@ -1652,10 +1652,23 @@ mod tests {
             .unwrap();
         assert!(!rule.advanced);
         assert_eq!(
-            sections.last().unwrap().settings[0].id,
-            "localData.clearHistory"
+            sections[1]
+                .settings
+                .iter()
+                .map(|setting| setting.id)
+                .collect::<Vec<_>>(),
+            [
+                "history.retention",
+                "history.maxCount",
+                "history.rules",
+                "localData.storageLimit",
+                "localData.storageLimitAction",
+                "history.cleanupStatus",
+                "localData.cleanCache",
+                "localData.missingFiles",
+                "localData.clearHistory",
+            ]
         );
-        assert_eq!(sections[sections.len() - 2].id, "backup");
         assert!(
             sections
                 .iter()

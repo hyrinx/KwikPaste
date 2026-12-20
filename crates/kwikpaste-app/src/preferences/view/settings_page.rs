@@ -399,24 +399,34 @@ impl Preferences {
             title = None;
         }
         let mut rows = Vec::new();
-        let mut first_group = None;
+        let mut blocks = Vec::new();
         // 展开后按钮保持原位，用户可以在同一处收起。
         for setting in visible {
-            // 同一页签内只有第二组出现时才需要局部标题。
+            // 同一页签里进入下一组时先收束上一张卡片，再用组名作新卡片标题。
             let group = match setting.id {
                 "appearance.textMaxLines" => Some(i18n::t("preferences:navigation.cardLimits")),
                 "shortcuts.screenshot" => Some(extensions::name("screenshot")),
+                "history.retention" => Some(i18n::t("preferences:navigation.dataGroups.retention")),
+                "localData.storageLimit" => {
+                    Some(i18n::t("preferences:navigation.dataGroups.storage"))
+                }
+                "localData.cleanCache" => {
+                    Some(i18n::t("preferences:navigation.dataGroups.maintenance"))
+                }
+                "localData.clearHistory" => {
+                    Some(i18n::t("preferences:navigation.dataGroups.danger"))
+                }
                 _ => None,
             };
-            if let Some(group) = group
-                && !rows.is_empty()
-            {
-                first_group = Some(section_block(
-                    title.take(),
-                    None,
-                    std::mem::take(&mut rows),
-                    tokens,
-                ));
+            if let Some(group) = group {
+                if !rows.is_empty() {
+                    blocks.push(section_block(
+                        title.take(),
+                        None,
+                        std::mem::take(&mut rows),
+                        tokens,
+                    ));
+                }
                 title = Some(group);
             }
             let first = rows.is_empty() || (advanced && setting.advanced);
@@ -450,18 +460,20 @@ impl Preferences {
         if advanced {
             rows.push(self.more_options(section, expanded, cx));
         }
-        let section = section_block(title, None, rows, tokens);
-        Some(if let Some(first_group) = first_group {
+        if !rows.is_empty() || blocks.is_empty() {
+            blocks.push(section_block(title, None, rows, tokens));
+        }
+        if blocks.len() == 1 {
+            return blocks.pop();
+        }
+        Some(
             div()
                 .flex()
                 .flex_col()
                 .gap(space(5.))
-                .child(first_group)
-                .child(section)
-                .into_any_element()
-        } else {
-            section
-        })
+                .children(blocks)
+                .into_any_element(),
+        )
     }
 
     /// 密度由预设控制时在原位置解锁，显式切换后继续使用已有自定义尺寸。
@@ -557,9 +569,7 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         let id = section.id;
         let label = match id {
-            "window" | "capture" | "deleteProtection" => {
-                i18n::t(&format!("preferences:navigation.options.{id}"))
-            }
+            "window" | "capture" => i18n::t(&format!("preferences:navigation.options.{id}")),
             _ => i18n::t_args(
                 "preferences:navigation.more",
                 &[("section", &text::section_title(section))],

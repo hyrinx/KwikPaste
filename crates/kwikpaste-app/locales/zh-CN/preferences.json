@@ -476,13 +476,18 @@
     "back": "返回{{page}}",
     "cardLimits": "内容显示上限",
     "customDensity": "切换到自定义",
+    "dataGroups": {
+      "danger": "危险区",
+      "maintenance": "数据维护",
+      "retention": "自动保留",
+      "storage": "存储上限"
+    },
     "details": "查看详情",
     "headerHint": "由「{{density}}」密度控制。",
     "more": "更多{{section}}选项",
     "off": "未设置",
     "options": {
       "capture": "收录大小与换行处理",
-      "deleteProtection": "收藏与置顶保护",
       "window": "打开时的默认范围"
     },
     "rules": "{{count}} 条规则"
@@ -893,19 +898,13 @@
       },
       "backup": {
         "description": "导出或导入快贴备份包。",
-        "title": "备份迁移"
+        "title": "备份与迁移"
       },
       "capture": {
         "title": "收录"
       },
       "cards": {
         "title": "卡片内容"
-      },
-      "cleanup": {
-        "title": "存储上限与清理"
-      },
-      "clearHistory": {
-        "title": "清空记录"
       },
       "click": {
         "title": "点击行为"
@@ -943,9 +942,6 @@
       "layout": {
         "title": "列表布局"
       },
-      "localData": {
-        "title": "数据管理"
-      },
       "network": {
         "title": "网络"
       },
@@ -956,7 +952,7 @@
         "title": "收藏与分组"
       },
       "overview": {
-        "title": "数据概览"
+        "title": "概览"
       },
       "panelShortcuts": {
         "title": "剪贴板窗口内"
@@ -968,7 +964,7 @@
         "title": "内容预览"
       },
       "retention": {
-        "title": "记录保留"
+        "title": "保留与清理"
       },
       "search": {
         "title": "搜索"

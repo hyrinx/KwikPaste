@@ -484,13 +484,18 @@
     "back": "Back to {{page}}",
     "cardLimits": "Display Limits",
     "customDensity": "Switch to custom",
+    "dataGroups": {
+      "danger": "Danger zone",
+      "maintenance": "Maintenance",
+      "retention": "Auto retention",
+      "storage": "Storage limit"
+    },
     "details": "View details",
     "headerHint": "Controlled by the {{density}} density preset.",
     "more": "More options for {{section}}",
     "off": "Not set",
     "options": {
       "capture": "Size limits and line breaks",
-      "deleteProtection": "Favorite and pin protection",
       "window": "Default scope on open"
     },
     "rules": "{{count}} rules"
@@ -919,12 +924,6 @@
       "cards": {
         "title": "Cards"
       },
-      "cleanup": {
-        "title": "Storage Limit & Cleanup"
-      },
-      "clearHistory": {
-        "title": "Clear history"
-      },
       "click": {
         "title": "Click Actions"
       },
@@ -961,9 +960,6 @@
       "layout": {
         "title": "Layout"
       },
-      "localData": {
-        "title": "Data Management"
-      },
       "network": {
         "title": "Network"
       },
@@ -986,7 +982,7 @@
         "title": "Content Preview"
       },
       "retention": {
-        "title": "History Retention"
+        "title": "Retention & Cleanup"
       },
       "search": {
         "title": "Search"
