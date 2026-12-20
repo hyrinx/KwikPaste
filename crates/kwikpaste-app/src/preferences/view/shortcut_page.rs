@@ -1439,17 +1439,22 @@ impl Preferences {
         )
     }
 
-    /// 「在这些应用中停用快捷键」：把应用列表直接摊在设置页里，勾选或点名称即写回
-    /// `shortcuts.pauseAppIds`，不再弹窗；搜索框按名称或路径过滤。
-    pub(super) fn render_pause_apps(
+    /// 内嵌应用选择：把应用列表直接摊在设置页里，勾选或点名称即写回对应的设置路径，
+    /// 不再弹窗。快捷键停用、收录换行合并、来源排除三处共用；搜索框按名称或路径过滤。
+    pub(super) fn render_inline_apps(
         &self,
+        setting_id: &'static str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let tokens = theme::semantic(cx);
         let adder = cx.entity().downgrade();
         let query = self.pause_apps_search.value(cx);
-        let selected = &self.settings.shortcuts.pause_app_ids;
+        let selected = match setting_id {
+            "capture.mergeLinesApps" => &self.settings.clipboard.capture.merge_lines_app_ids,
+            "source.excludedApps" => &self.settings.clipboard.filters.excluded_app_ids,
+            _ => &self.settings.shortcuts.pause_app_ids,
+        };
         let filtered: Vec<_> = self
             .all_apps
             .iter()
@@ -1485,7 +1490,7 @@ impl Preferences {
                             move |checked, _, cx| {
                                 if let Some(entity) = entity.upgrade() {
                                     entity.update(cx, |this, cx| {
-                                        this.set_pause_app(&id, checked, cx)
+                                        this.set_app_exclusion(setting_id, &id, checked, cx)
                                     });
                                 }
                             }
@@ -1506,11 +1511,17 @@ impl Preferences {
                             move |_, _, cx| {
                                 if let Some(entity) = entity.upgrade() {
                                     entity.update(cx, |this, cx| {
-                                        let checked = !app_ids::contains_app(
-                                            &this.settings.shortcuts.pause_app_ids,
-                                            &id,
-                                        );
-                                        this.set_pause_app(&id, checked, cx)
+                                        let selected = match setting_id {
+                                            "capture.mergeLinesApps" => {
+                                                &this.settings.clipboard.capture.merge_lines_app_ids
+                                            }
+                                            "source.excludedApps" => {
+                                                &this.settings.clipboard.filters.excluded_app_ids
+                                            }
+                                            _ => &this.settings.shortcuts.pause_app_ids,
+                                        };
+                                        let checked = !app_ids::contains_app(selected, &id);
+                                        this.set_app_exclusion(setting_id, &id, checked, cx)
                                     });
                                 }
                             }
@@ -1592,7 +1603,7 @@ impl Preferences {
                             } else {
                                 this.all_apps.push(app.clone());
                             }
-                            this.set_pause_app(&app.id, true, cx);
+                            this.set_app_exclusion(setting_id, &app.id, true, cx);
                             cx.notify();
                         });
                     }
@@ -1623,12 +1634,32 @@ impl Preferences {
             .into_any_element()
     }
 
-    /// 勾选/取消一个应用，写回停用列表；取消是移除该应用的所有安装版本。
+    /// 勾选/取消一个应用，写回该设置对应的应用列表；取消是移除该应用的所有安装版本。
     /// 先改本地状态让列表立即响应，再异步提交设置。
-    fn set_pause_app(&mut self, id: &str, listed: bool, cx: &mut Context<Self>) {
-        app_ids::set_app_listed(&mut self.settings.shortcuts.pause_app_ids, id, listed);
-        let ids = self.settings.shortcuts.pause_app_ids.clone();
-        self.update("shortcuts.pauseAppIds", json!(ids), cx);
+    fn set_app_exclusion(
+        &mut self,
+        setting_id: &'static str,
+        id: &str,
+        listed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let (ids, path) = match setting_id {
+            "capture.mergeLinesApps" => (
+                &mut self.settings.clipboard.capture.merge_lines_app_ids,
+                "clipboard.capture.mergeLinesAppIds",
+            ),
+            "source.excludedApps" => (
+                &mut self.settings.clipboard.filters.excluded_app_ids,
+                "clipboard.filters.excludedAppIds",
+            ),
+            _ => (
+                &mut self.settings.shortcuts.pause_app_ids,
+                "shortcuts.pauseAppIds",
+            ),
+        };
+        app_ids::set_app_listed(ids, id, listed);
+        let ids = ids.clone();
+        self.update(path, json!(ids), cx);
     }
 }
 

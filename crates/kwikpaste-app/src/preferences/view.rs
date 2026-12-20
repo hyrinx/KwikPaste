@@ -296,6 +296,9 @@ struct Preferences {
     /// 每个分组的更多选项展开状态，仅在此窗口存活期间保留。
     advanced_expanded: std::collections::HashSet<&'static str>,
     appearance_section: usize,
+    window_section: usize,
+    organize_section: usize,
+    capture_section: usize,
     shortcut_section: usize,
     data_section: usize,
     row_focus: RefCell<std::collections::HashMap<&'static str, Rc<RowFocus>>>,
@@ -815,6 +818,21 @@ impl Preferences {
             tab,
             advanced_expanded: Default::default(),
             appearance_section: 0,
+            window_section: if tab == TabId::Window {
+                initial_section()
+            } else {
+                0
+            },
+            organize_section: if tab == TabId::Organize {
+                initial_section()
+            } else {
+                0
+            },
+            capture_section: if tab == TabId::Capture {
+                initial_section()
+            } else {
+                0
+            },
             shortcut_section: if tab == TabId::Shortcuts {
                 initial_section()
             } else {
@@ -1710,12 +1728,6 @@ impl Preferences {
                     "localData.dataDirectory" => this.open_directory(PreferenceDirectory::Data, cx),
                     "localData.logDirectory" => this.open_directory(PreferenceDirectory::Logs, cx),
                     "organizing.customGroups" => this.open_group_manager(window, cx),
-                    "source.excludedApps" => {
-                        this.open_source_apps_for("source.excludedApps", window, cx)
-                    }
-                    "capture.mergeLinesApps" => {
-                        this.open_source_apps_for("capture.mergeLinesApps", window, cx)
-                    }
                     "actions.visible" => {
                         this.open_action_visibility(window, cx);
                         cx.notify();
@@ -2162,39 +2174,15 @@ impl Preferences {
             .into_any_element()
     }
 
+    /// 应用选择统一内嵌展示：停用快捷键、换行合并、来源排除共用同一套列表，不再弹窗。
     fn render_app_exclusion(
         &self,
         setting_id: &'static str,
-        value: Option<serde_json::Value>,
+        _value: Option<serde_json::Value>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        if setting_id == "shortcuts.pauseApps" {
-            return self.render_pause_apps(window, cx);
-        }
-        let count = value
-            .and_then(|value| {
-                value.as_array().map(|items| {
-                    app_ids::count_apps(items.iter().filter_map(serde_json::Value::as_str))
-                })
-            })
-            .unwrap_or_default();
-        let entity = cx.entity().downgrade();
-        Button::new(
-            setting_id,
-            i18n::t_args(
-                "preferences:schema.settings.source.excludedApps.count",
-                &[("count", &count.to_string())],
-            ),
-        )
-        .on_click(move |_, window, cx| {
-            if let Some(entity) = entity.upgrade() {
-                entity.update(cx, |this, cx| {
-                    this.open_source_apps_for(setting_id, window, cx)
-                });
-            }
-        })
-        .into_any_element()
+        self.render_inline_apps(setting_id, window, cx)
     }
 
     fn commit_tag_color(
@@ -2858,6 +2846,9 @@ impl Preferences {
             {
                 match tab {
                     TabId::Appearance => self.appearance_section = index,
+                    TabId::Window => self.window_section = index,
+                    TabId::Organize => self.organize_section = index,
+                    TabId::Capture => self.capture_section = index,
                     TabId::Shortcuts => self.shortcut_section = index,
                     TabId::Data => self.data_section = index,
                     _ => {}
@@ -3209,8 +3200,8 @@ impl Preferences {
             Control::Tiles(
                 schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke,
             ) => true,
-            // 停用快捷键的应用列表内嵌整块应用选择器，与其它自定义规则行一样占满整行。
-            Control::AppExclusion => setting.id == "shortcuts.pauseApps",
+            // 应用选择内嵌整块应用选择器，与其它自定义规则行一样占满整行。
+            Control::AppExclusion => true,
             Control::Tiles(_)
             | Control::Segmented(_)
             | Control::Slider { .. }

@@ -102,9 +102,20 @@ impl Preferences {
                     ))
                     .into_any_element(),
                 );
-            } else if matches!(self.tab, TabId::Appearance | TabId::Shortcuts | TabId::Data) {
+            } else if matches!(
+                self.tab,
+                TabId::Appearance
+                    | TabId::Window
+                    | TabId::Organize
+                    | TabId::Capture
+                    | TabId::Shortcuts
+                    | TabId::Data
+            ) {
                 let current = match self.tab {
                     TabId::Appearance => self.appearance_section,
+                    TabId::Window => self.window_section,
+                    TabId::Organize => self.organize_section,
+                    TabId::Capture => self.capture_section,
                     TabId::Shortcuts => self.shortcut_section,
                     _ => self.data_section,
                 };
@@ -144,7 +155,10 @@ impl Preferences {
             .pb(space(6.))
             .gap(if searching {
                 space(0.)
-            } else if self.tab == TabId::Appearance {
+            } else if matches!(
+                self.tab,
+                TabId::Appearance | TabId::Window | TabId::Organize | TabId::Capture
+            ) {
                 space(3.5)
             } else {
                 space(6.)
@@ -250,7 +264,7 @@ impl Preferences {
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))
     }
 
-    /// 同步、外观和快捷键的子页面都使用同一种导航。
+    /// 同步、外观、窗口、分组、收录、快捷键和数据的子页面都使用同一种导航。
     fn section_tabs(&self, tab: &schema::Tab, current: usize, cx: &mut Context<Self>) -> gpui::Div {
         self.page_tabs(
             tab.sections
@@ -311,6 +325,15 @@ impl Preferences {
                         match this.tab {
                             TabId::Appearance => {
                                 this.appearance_section = index;
+                            }
+                            TabId::Window => {
+                                this.window_section = index;
+                            }
+                            TabId::Organize => {
+                                this.organize_section = index;
+                            }
+                            TabId::Capture => {
+                                this.capture_section = index;
                             }
                             TabId::Shortcuts => {
                                 this.shortcut_section = index;

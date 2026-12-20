@@ -961,7 +961,7 @@
         "title": "系统权限"
       },
       "preview": {
-        "title": "内容预览"
+        "title": "预览"
       },
       "retention": {
         "title": "保留与清理"
@@ -1011,7 +1011,7 @@
       },
       "actions": {
         "deleteConfirm": {
-          "description": "可在下方单独设置收藏与置顶记录的删除保护。",
+          "description": "可在「删除保护」页签单独设置收藏与置顶记录的删除保护。",
           "title": "删除普通记录前确认"
         },
         "deleteFavoriteConfirm": {
@@ -1785,7 +1785,7 @@
   "search": {
     "count": "找到 {{count}} 项设置",
     "empty": "没有找到相关设置",
-    "group": "{{tab}} · {{section}}",
+    "group": "{{tab}} > {{section}}",
     "lanRequired": "需先开启局域网同步",
     "noGap": "卡片风格和自定义密度下可调",
     "openTab": "打开{{tab}}",

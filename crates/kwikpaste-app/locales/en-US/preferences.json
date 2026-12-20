@@ -979,7 +979,7 @@
         "title": "System Permissions"
       },
       "preview": {
-        "title": "Content Preview"
+        "title": "Preview"
       },
       "retention": {
         "title": "Retention & Cleanup"
@@ -1029,7 +1029,7 @@
       },
       "actions": {
         "deleteConfirm": {
-          "description": "Adjust protection for favorites and pinned items separately below.",
+          "description": "Adjust protection for favorites and pinned items separately in the Deletion Protection tab.",
           "title": "Confirm Regular Deletes"
         },
         "deleteFavoriteConfirm": {
@@ -1804,7 +1804,7 @@
   "search": {
     "count": "Results ({{count}})",
     "empty": "No matching settings",
-    "group": "{{tab}} · {{section}}",
+    "group": "{{tab}} > {{section}}",
     "lanRequired": "Enable LAN sync first",
     "noGap": "Use Cards with Custom density",
     "openTab": "Open {{tab}}",
