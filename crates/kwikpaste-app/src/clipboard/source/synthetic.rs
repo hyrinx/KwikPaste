@@ -10,7 +10,7 @@ use std::{
 
 use anyhow::Context as _;
 use chrono::{DateTime, Duration, TimeZone as _, Utc};
-use kwikpaste_core::clipboard::{QuickSnippet, SnippetKind};
+use kwikpaste_core::clipboard::{FileCategory, QuickSnippet, SnippetKind};
 
 use crate::clipboard::model::item::{
     FileRow, FilesPreview, ItemAction, ItemKind, ListItem, Platform, SubKind,
@@ -315,7 +315,7 @@ pub fn item(assets: &AssetSet, index: usize, options: GenerateOptions) -> ListIt
         68..=69 => (ItemKind::Text, Some(SubKind::Path)),
         70..=72 => (ItemKind::Html, None),
         73..=74 => (ItemKind::Rtf, None),
-        75..=87 => (ItemKind::Image, None),
+        75..=87 => (ItemKind::Image, Some(SubKind::Image)),
         _ => (ItemKind::Files, None),
     };
     let is_sensitive = kind == ItemKind::Text && sub_kind.is_none() && r3.is_multiple_of(40);
@@ -363,6 +363,11 @@ pub fn item(assets: &AssetSet, index: usize, options: GenerateOptions) -> ListIt
         files(assets, r2, r3)
     } else {
         (None, None)
+    };
+    let sub_kind = if kind == ItemKind::Files {
+        files_sub_kind(file_entries.as_deref().unwrap_or_default())
+    } else {
+        sub_kind
     };
 
     let synced = !pinned && r3.is_multiple_of(23);
@@ -458,9 +463,7 @@ fn files(assets: &AssetSet, r2: u64, r3: u64) -> (Option<Vec<FileRow>>, Option<F
             path: original.thumbnail.clone(),
             name: original.file_name.clone(),
             is_dir: false,
-            is_image: true,
-            is_video: false,
-            is_document: false,
+            file_category: Some(FileCategory::Image),
             exists: true,
             modified: None,
             icon_path: pick(&assets.file_icons, r2),
@@ -475,13 +478,13 @@ fn files(assets: &AssetSet, r2: u64, r3: u64) -> (Option<Vec<FileRow>>, Option<F
         .map(|k| {
             let seed = mix(r2 ^ k as u64);
             let name = pick(FILE_NAMES, seed).unwrap_or_default();
+            let is_dir = name == "安装包";
+            let path = format!("C:/Users/demo/Desktop/{name}");
             FileRow {
-                path: Arc::from(format!("C:/Users/demo/Desktop/{name}")),
+                file_category: FileCategory::of_path(&path, is_dir),
+                path: Arc::from(path),
                 name: Arc::from(name),
-                is_dir: name == "安装包",
-                is_image: name.ends_with(".png"),
-                is_video: crate::clipboard::model::filter::path_is_video(name),
-                is_document: crate::clipboard::model::filter::path_is_document(name),
+                is_dir,
                 exists: !(seed >> 4).is_multiple_of(7),
                 modified: None,
                 icon_path: pick(&assets.file_icons, seed),
@@ -492,6 +495,27 @@ fn files(assets: &AssetSet, r2: u64, r3: u64) -> (Option<Vec<FileRow>>, Option<F
         .collect();
 
     (Some(rows), Some(FilesPreview::List))
+}
+
+/// 文件记录的子类型：多文件记 files，单目录记 directory；单文件按类别归图片 / 视频 / 文档，
+/// 其他单文件保持为空。
+fn files_sub_kind(rows: &[FileRow]) -> Option<SubKind> {
+    if rows.len() > 1 {
+        return Some(SubKind::Files);
+    }
+    let [row] = rows else {
+        return Some(SubKind::Files);
+    };
+    if row.is_dir {
+        return Some(SubKind::Directory);
+    }
+
+    match row.file_category {
+        Some(FileCategory::Image) => Some(SubKind::Image),
+        Some(FileCategory::Video) => Some(SubKind::Video),
+        Some(FileCategory::Document) => Some(SubKind::Document),
+        None => None,
+    }
 }
 
 /// 与 core `compute_available_actions` 同样的取舍（不含平台差异的细节）。

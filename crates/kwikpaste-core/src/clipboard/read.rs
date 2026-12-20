@@ -9,9 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use super::backend::{ClipboardBackend, ClipboardFormat, SystemClipboard};
+use super::file_category::FileCategory;
 use super::payload::{ClipboardPayload, ImagePayload, TextPayload};
 use crate::error::Result;
-use crate::presenter::is_image_path;
 use crate::settings::{Capture, CaptureKind};
 
 /// 持有一个剪贴板后端的读取器。轻量，可按需创建；监听线程会持有一个长生命周期实例复用。
@@ -223,7 +223,8 @@ pub fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
 
 /// `path` 是否是放在 `roots` 某个目录下的图片文件（按扩展名判断）。
 fn is_app_cache_image(path: &str, roots: &[PathBuf]) -> bool {
-    is_image_path(path) && roots.iter().any(|root| Path::new(path).starts_with(root))
+    FileCategory::of_path(path, false) == Some(FileCategory::Image)
+        && roots.iter().any(|root| Path::new(path).starts_with(root))
 }
 
 /// `path` 是否是别的应用缓存的图片：macOS 看私有存储根目录，Windows 看系统临时目录和微信数据目录。
@@ -237,7 +238,7 @@ fn is_app_cache_file(path: &str, temp_dir: Option<&Path>) -> bool {
 /// 官方微信输入法把手机传来的图片放在 `WeType\ClipboardTmp`，收到下一张就删掉上一张。
 /// 动图（GIF、APNG，如微信表情）照常按文件收录：转成图片记录只剩第一帧。
 fn is_windows_app_image(path: &str, temp_dir: Option<&Path>) -> bool {
-    if !is_image_path(path) {
+    if FileCategory::of_path(path, false) != Some(FileCategory::Image) {
         return false;
     }
     let path = Path::new(path);

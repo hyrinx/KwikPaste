@@ -8,6 +8,7 @@ mod backend;
 pub(crate) mod cleanup;
 mod detect;
 mod favicon;
+mod file_category;
 mod file_icon_store;
 mod fragment;
 mod guard;
@@ -34,6 +35,7 @@ pub use backend::{
 pub use cleanup::{CleanupPreview, CleanupReport, CleanupStatus, RulePreview, StorageCheck};
 pub use detect::{detect_text_sub_kind, extract_cloud_drive_url, sanitize_css_color};
 pub use favicon::{email_icon_url, favicon_key, FaviconService};
+pub use file_category::FileCategory;
 pub use file_icon_store::FileIconStore;
 pub(crate) use fragment::select_words;
 pub use fragment::{

@@ -229,6 +229,7 @@
     "rtf": "RTF",
     "text": "文本",
     "url": "链接",
-    "video": "视频"
+    "video": "视频",
+    "directory": "文件夹"
   }
 }

@@ -7,16 +7,16 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use super::files::{
-    count_file_paths, is_image_path, path_to_string, resolve_file_icon_path,
-    resolve_preview_file_is_dir, resolve_preview_file_size, single_image_file,
+    count_file_paths, path_to_string, resolve_file_icon_path, resolve_preview_file_is_dir,
+    resolve_preview_file_size, single_image_file,
 };
 use super::text::{
     count_preview_text_rows, is_armored_block, preview_sub_kind, preview_text, preview_text_source,
 };
 use super::{parse_preview_html, PreviewDocument};
 use crate::clipboard::{
-    preview_quick_snippets, split_words, validate_image_file_name, word_spans, FileIconStore,
-    ImageStore, PreviewSnippet, WordSpan,
+    preview_quick_snippets, split_words, validate_image_file_name, word_spans, FileCategory,
+    FileIconStore, ImageStore, PreviewSnippet, WordSpan,
 };
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
@@ -71,11 +71,8 @@ pub struct ClipboardPreviewFileEntry {
     pub path: String,
     pub name: String,
     pub is_dir: bool,
-    pub is_image: bool,
-    /// 视频文件（按扩展名判定，与入库的 `sub_kind = video` 同一份扩展名表）。
-    pub is_video: bool,
-    /// 文档文件（按扩展名判定，与入库的 `sub_kind = document` 同一份扩展名表）。
-    pub is_document: bool,
+    /// 文件类别（图片 / 视频 / 文档）；目录或未知扩展名为 `None`。
+    pub file_category: Option<FileCategory>,
     pub exists: bool,
     pub size: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -372,9 +369,7 @@ async fn build_preview_file_entries(
             resolve_file_icon_path(pool, store, path, item.file_types.as_deref(), index).await?;
         let path_obj = Path::new(path);
         let is_dir = resolve_preview_file_is_dir(path_obj, item.file_types.as_deref(), index);
-        let is_image = !is_dir && is_image_path(path);
-        let is_video = !is_dir && crate::presenter::is_video_path(path);
-        let is_document = !is_dir && crate::presenter::is_document_path(path);
+        let file_category = FileCategory::of_path(path, is_dir);
         let size = resolve_preview_file_size(path_obj, is_dir);
         let name = path_obj
             .file_name()
@@ -386,9 +381,7 @@ async fn build_preview_file_entries(
             path: (*path).to_owned(),
             name,
             is_dir,
-            is_image,
-            is_video,
-            is_document,
+            file_category,
             exists,
             size,
             icon_path,

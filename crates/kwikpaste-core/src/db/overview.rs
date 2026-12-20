@@ -61,10 +61,13 @@ impl ContentCategory {
             Some(ClipboardSubKind::Email) => Self::Email,
             Some(ClipboardSubKind::Color) => Self::Color,
             Some(ClipboardSubKind::Path) => Self::Path,
-            // 视频 / 文档文件记录分别归 Video / Document；其余按 kind 划分：图片记录归 Image、单文件图片归 Files，与 sql_condition 一致。
+            // 图片记录与单文件图片都写 sub_kind='image'；多文件（files）、单目录（directory）与
+            // 未细分的单文件（NULL）都归 Files，与 sql_condition 一致。
+            Some(ClipboardSubKind::Image) => Self::Image,
             Some(ClipboardSubKind::Video) => Self::Video,
             Some(ClipboardSubKind::Document) => Self::Document,
-            None | Some(ClipboardSubKind::Image) => match kind {
+            Some(ClipboardSubKind::Files | ClipboardSubKind::Directory) => Self::Files,
+            None => match kind {
                 ClipboardKind::Text => Self::Text,
                 ClipboardKind::Html => Self::Html,
                 ClipboardKind::Rtf => Self::Rtf,
@@ -86,10 +89,12 @@ impl ContentCategory {
             Self::Email => "sub_kind = 'email'",
             Self::Color => "sub_kind = 'color'",
             Self::Path => "sub_kind = 'path'",
-            Self::Image => "kind = 'image'",
+            Self::Image => "sub_kind = 'image'",
             Self::Video => "kind = 'files' AND sub_kind = 'video'",
             Self::Document => "kind = 'files' AND sub_kind = 'document'",
-            Self::Files => "kind = 'files' AND (sub_kind IS NULL OR sub_kind NOT IN ('image', 'video', 'document'))",
+            Self::Files => {
+                "kind = 'files' AND (sub_kind IS NULL OR sub_kind IN ('files', 'directory'))"
+            }
         }
     }
 }
@@ -531,6 +536,14 @@ mod tests {
         }
     }
 
+    /// 与 `db::items::insert_item` 一样，图片记录缺省补上子类型；文件记录的空值表示未细分的单文件。
+    fn normalized_sub_kind<'a>(kind: &'a str, sub_kind: Option<&'a str>) -> Option<&'a str> {
+        match (kind, sub_kind) {
+            ("image", None) => Some("image"),
+            (_, sub_kind) => sub_kind,
+        }
+    }
+
     async fn insert(pool: &SqlitePool, row: Row<'_>) {
         sqlx::query(
             "INSERT INTO clipboard_items \
@@ -540,7 +553,7 @@ mod tests {
         )
         .bind(row.id)
         .bind(row.kind)
-        .bind(row.sub_kind)
+        .bind(normalized_sub_kind(row.kind, row.sub_kind))
         .bind(row.source_app_id)
         .bind(format!("{}.png", row.id))
         .bind(row.id)

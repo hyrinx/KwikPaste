@@ -5,12 +5,12 @@ use anyhow::Context as _;
 use chrono::{DateTime, Datelike, Offset as _, TimeZone};
 use sqlx::SqlitePool;
 
-use super::files::{is_image_path, resolve_file_icon_path};
+use super::files::resolve_file_icon_path;
 use super::image_display_size;
 use super::view::{ClipboardAction, ClipboardItemView, FileEntry, FilesPreviewKind};
 use crate::clipboard::{
     image_file_dimensions, quick_snippets, sanitize_css_color, validate_image_file_name,
-    AppIconStore, FileIconStore, ImageStore, SUMMARY_MAX_CHARS,
+    AppIconStore, FileCategory, FileIconStore, ImageStore, SUMMARY_MAX_CHARS,
 };
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
@@ -409,13 +409,13 @@ async fn attach_file_entries(
             .and_then(|n| n.to_str())
             .map(str::to_owned)
             .unwrap_or_else(|| (*path).to_owned());
-        let is_image = !is_dir && is_image_path(path);
+        let file_category = FileCategory::of_path(path, is_dir);
 
         entries.push(FileEntry {
             path: (*path).to_owned(),
             name,
             is_dir,
-            is_image,
+            file_category,
             exists,
             modified,
             icon_path,
@@ -424,7 +424,9 @@ async fn attach_file_entries(
 
     view.file_entries = Some(entries);
     view.files_preview_kind = Some(match view.file_entries.as_deref() {
-        Some([only]) if single_file && only.is_image && only.exists => {
+        Some([only])
+            if single_file && only.file_category == Some(FileCategory::Image) && only.exists =>
+        {
             FilesPreviewKind::ImagePreview
         }
         _ => FilesPreviewKind::List,

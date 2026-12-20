@@ -27,7 +27,8 @@ impl ClipboardKind {
 
 /// 语义子类型；格式（HTML / RTF）由 [`ClipboardKind`] 表示。
 /// 文本用 cloud（网盘分享链接）/url/email/color/path；`Image` / `Video` / `Document` 标记图片记录以及「只复制了一个图片 / 视频 / 文档文件」的文件记录，
-/// 也是「图片」「视频」「文档」分组与后续文件子分类（音频等）的扩展位。
+/// `Files` 标记多文件记录，`Directory` 标记单个目录记录；其他单文件保持为空，留给后续扩展。
+/// 「文件」分组包含 `files`、`directory` 与这些空值文件记录。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
@@ -41,6 +42,10 @@ pub enum ClipboardSubKind {
     Image,
     Video,
     Document,
+    /// 多文件记录（`kind = 'files'` 且复制了多个路径）。
+    Files,
+    /// 单个目录记录（`kind = 'files'` 且唯一路径是目录）。
+    Directory,
 }
 
 impl ClipboardSubKind {
@@ -55,6 +60,8 @@ impl ClipboardSubKind {
             Self::Image => "image",
             Self::Video => "video",
             Self::Document => "document",
+            Self::Files => "files",
+            Self::Directory => "directory",
         }
     }
 }

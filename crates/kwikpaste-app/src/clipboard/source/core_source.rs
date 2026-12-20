@@ -131,6 +131,11 @@ fn core_sub_kind(sub: SubKind) -> ClipboardSubKind {
         SubKind::Email => ClipboardSubKind::Email,
         SubKind::Color => ClipboardSubKind::Color,
         SubKind::Path => ClipboardSubKind::Path,
+        SubKind::Image => ClipboardSubKind::Image,
+        SubKind::Video => ClipboardSubKind::Video,
+        SubKind::Document => ClipboardSubKind::Document,
+        SubKind::Files => ClipboardSubKind::Files,
+        SubKind::Directory => ClipboardSubKind::Directory,
     }
 }
 
@@ -638,16 +643,17 @@ impl From<ClipboardItemView> for ListItem {
         Self {
             id: shared(item.id),
             kind: item_kind(item.kind),
-            // 文件子分类（图片等）不参与 app 侧的文本语义筛选；展示用的类型由 type_key 按 kind 决定。
-            sub_kind: item.sub_kind.and_then(|sub_kind| match sub_kind {
-                ClipboardSubKind::Cloud => Some(SubKind::Cloud),
-                ClipboardSubKind::Url => Some(SubKind::Url),
-                ClipboardSubKind::Email => Some(SubKind::Email),
-                ClipboardSubKind::Color => Some(SubKind::Color),
-                ClipboardSubKind::Path => Some(SubKind::Path),
-                ClipboardSubKind::Image | ClipboardSubKind::Video | ClipboardSubKind::Document => {
-                    None
-                }
+            sub_kind: item.sub_kind.map(|sub_kind| match sub_kind {
+                ClipboardSubKind::Cloud => SubKind::Cloud,
+                ClipboardSubKind::Url => SubKind::Url,
+                ClipboardSubKind::Email => SubKind::Email,
+                ClipboardSubKind::Color => SubKind::Color,
+                ClipboardSubKind::Path => SubKind::Path,
+                ClipboardSubKind::Image => SubKind::Image,
+                ClipboardSubKind::Video => SubKind::Video,
+                ClipboardSubKind::Document => SubKind::Document,
+                ClipboardSubKind::Files => SubKind::Files,
+                ClipboardSubKind::Directory => SubKind::Directory,
             }),
             group_id: item.group_id.map(shared),
             content: shared(item.content),
@@ -700,15 +706,11 @@ impl From<ClipboardItemView> for ListItem {
 
 impl From<FileEntry> for FileRow {
     fn from(entry: FileEntry) -> Self {
-        let is_video = crate::clipboard::model::filter::path_is_video(&entry.path);
-        let is_document = crate::clipboard::model::filter::path_is_document(&entry.path);
         Self {
             path: shared(entry.path),
             name: shared(entry.name),
             is_dir: entry.is_dir,
-            is_image: entry.is_image,
-            is_video,
-            is_document,
+            file_category: entry.file_category,
             exists: entry.exists,
             modified: entry.modified,
             icon_path: entry.icon_path.map(shared),

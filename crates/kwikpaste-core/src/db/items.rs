@@ -134,8 +134,21 @@ pub async fn find_item_by_content_hash(pool: &SqlitePool, hash: &str) -> Result<
     Ok(id)
 }
 
+/// 图片记录恒有 `sub_kind = image`（历史或导入数据缺失时补齐）；文件记录的空值表示未细分的单文件，原样保留。
+fn normalized_sub_kind(
+    kind: ClipboardKind,
+    sub_kind: Option<ClipboardSubKind>,
+) -> Option<ClipboardSubKind> {
+    match (kind, sub_kind) {
+        (ClipboardKind::Image, None) => Some(ClipboardSubKind::Image),
+        (_, sub_kind) => sub_kind,
+    }
+}
+
 /// 插入一条剪贴板记录（不做去重；去重请走 [`upsert_item`]）。最后使用时间取 `updated_at`。
 pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> {
+    let sub_kind = normalized_sub_kind(item.kind, item.sub_kind);
+
     sqlx::query(
         "INSERT INTO clipboard_items \
          (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
@@ -148,7 +161,7 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
     )
     .bind(item.id.as_str())
     .bind(item.kind)
-    .bind(item.sub_kind)
+    .bind(sub_kind)
     .bind(item.group_id.as_deref())
     .bind(item.source_app_id.as_deref())
     .bind(item.content.as_str())
@@ -838,24 +851,6 @@ async fn fetch_items_count(
     Ok(row.0)
 }
 
-/// 按扩展名（小写）认作图片的文件格式，列表的图片文件预览与「图片」分组共用。
-pub const IMAGE_FILE_EXTENSIONS: [&str; 13] = [
-    "jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "ico", "tif", "tiff", "heic", "apng",
-];
-
-/// 视频文件的扩展名（小写，大小写不敏感比对）：「视频」分组与单文件视频的 `sub_kind = video`。
-pub const VIDEO_FILE_EXTENSIONS: [&str; 26] = [
-    "mp4", "m4v", "mov", "mkv", "avi", "wmv", "flv", "f4v", "webm", "mpg", "mpeg", "mpe", "m2v",
-    "ts", "mts", "m2ts", "3gp", "3g2", "rm", "rmvb", "vob", "asf", "ogv", "dv", "divx", "mod",
-];
-
-/// 文档文件的扩展名（小写，大小写不敏感比对）：「文档」分组与单文件文档的 `sub_kind = document`。
-pub const DOCUMENT_FILE_EXTENSIONS: [&str; 35] = [
-    "pdf", "doc", "docx", "docm", "dot", "dotx", "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx",
-    "ppt", "pptx", "pptm", "pot", "potx", "pps", "ppsx", "odt", "ods", "odp", "rtf", "txt", "md",
-    "markdown", "csv", "tsv", "wps", "et", "dps", "pages", "numbers", "key", "epub",
-];
-
 /// 把当前查询的过滤条件追加到 `qb`（不含 ORDER BY / LIMIT / OFFSET），供列表查询与计数共用。
 fn push_filter_clauses(
     qb: &mut QueryBuilder<Sqlite>,
@@ -905,7 +900,16 @@ fn push_filter_clauses(
                 .push_bind(ClipboardSubKind::Image);
             None
         }
-        Some(ClipboardGroupFilter::Files) => Some("clipboard_items.kind = 'files'"),
+        Some(ClipboardGroupFilter::Files) => {
+            // 文件分组包含多文件（files）、单目录（directory）与未细分的单文件（NULL），
+            // 与图片 / 视频 / 文档分组按 sub_kind 互斥。
+            qb.push(" AND clipboard_items.kind = 'files' AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind IN (")
+                .push_bind(ClipboardSubKind::Files)
+                .push(", ")
+                .push_bind(ClipboardSubKind::Directory)
+                .push("))");
+            None
+        }
         Some(ClipboardGroupFilter::Video) => {
             // 视频文件与单文件图片同一套：入库时写 sub_kind='video'，按语义值走 sub_kind 索引。
             qb.push(" AND clipboard_items.sub_kind = ")
@@ -1345,7 +1349,9 @@ mod tests {
         let files = query_items(&pool, &q(ClipboardGroupFilter::Files))
             .await
             .unwrap();
-        assert_eq!(files.len(), 3);
+        let mut file_ids = ids(&files);
+        file_ids.sort_unstable();
+        assert_eq!(file_ids, ["doc", "many"]);
     }
 
     #[tokio::test]

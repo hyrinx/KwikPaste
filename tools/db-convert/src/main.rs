@@ -175,6 +175,8 @@ fn sub_kind_text(kind: ClipboardSubKind) -> &'static str {
         ClipboardSubKind::Image => "image",
         ClipboardSubKind::Video => "video",
         ClipboardSubKind::Document => "document",
+        ClipboardSubKind::Files => "files",
+        ClipboardSubKind::Directory => "directory",
     }
 }
 

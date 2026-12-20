@@ -15,7 +15,7 @@ use tokio::task::JoinHandle;
 use crate::clipboard::{
     self, AppIconStore, AppsRegistry, CleanupPreview, CleanupReport, CleanupStatus,
     ClipboardBackend, ClipboardPayload, ClipboardProvider, ClipboardReader, FaviconService,
-    FileIconStore, ImageStore, WatcherPause, WritebackGuard,
+    FileCategory, FileIconStore, ImageStore, WatcherPause, WritebackGuard,
 };
 use crate::db::items::UpsertResult;
 use crate::db::models::{ClipboardApp, ClipboardItem, ClipboardItemQuery, ClipboardKind};
@@ -455,7 +455,10 @@ impl Core {
     /// `path` 是记录里那个文件的路径；只接受存在的图片文件。
     pub async fn ensure_file_thumbnail(&self, path: &str) -> Result<PathBuf> {
         let source = PathBuf::from(path);
-        if !source.is_absolute() || !presenter::is_image_path(path) || !source.is_file() {
+        if !source.is_absolute()
+            || FileCategory::of_path(path, false) != Some(FileCategory::Image)
+            || !source.is_file()
+        {
             return Err(crate::error::AppError::Clipboard(format!(
                 "not an image file: {path:?}"
             )));

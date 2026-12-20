@@ -251,6 +251,7 @@ async fn scene() -> Scene {
         "C:/Missing/docs\nC:/Missing/readme.txt\nC:/Missing/photo.PNG",
         at(2025, 6, 1, 10, 0),
     );
+    files.sub_kind = Some(ClipboardSubKind::Files);
     files.file_types = Some("d,f,f".to_owned());
     files.search_text = Some("docs\nreadme.txt\nphoto.PNG".to_owned());
     items.push(files);
@@ -264,6 +265,7 @@ async fn scene() -> Scene {
         photo.to_str().unwrap(),
         at(2025, 6, 2, 10, 0),
     );
+    single.sub_kind = Some(ClipboardSubKind::Image);
     single.file_types = Some("f".to_owned());
     single.search_text = Some("cat.png".to_owned());
     // 路径在临时目录下，每次不同；指纹固定下来，夹具才稳定。

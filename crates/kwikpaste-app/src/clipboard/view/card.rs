@@ -570,6 +570,9 @@ fn type_label(key: TypeKey) -> SharedString {
         TypeKey::Color => t("clipboard:types.color"),
         TypeKey::Path => t("clipboard:types.path"),
         TypeKey::Image => t("clipboard:types.image"),
+        TypeKey::Video => t("clipboard:types.video"),
+        TypeKey::Document => t("clipboard:types.document"),
+        TypeKey::Directory => t("clipboard:types.directory"),
         TypeKey::Files => t("clipboard:types.files"),
     }
 }
@@ -700,7 +703,7 @@ fn content(
         ItemKind::Files if item.files_preview_kind == Some(FilesPreview::ImagePreview) => {
             image_body(env, item, index, image)
         }
-        ItemKind::Files => files_body(env, item.file_rows(), file_icons),
+        ItemKind::Files => files_body(env, item, item.file_rows(), file_icons),
     }
 }
 
@@ -1031,8 +1034,19 @@ fn image_text_line(env: &CardEnv<'_>, snippet: &TextSnippet) -> AnyElement {
         .into_any_element()
 }
 
-fn files_body(env: &CardEnv<'_>, rows: &[FileRow], file_icons: &[Option<Visual>]) -> AnyElement {
+fn files_body(
+    env: &CardEnv<'_>,
+    item: &ListItem,
+    rows: &[FileRow],
+    file_icons: &[Option<Visual>],
+) -> AnyElement {
     let tokens = env.tokens;
+    // 单文件记录的类型标签直接取入库时的 sub_kind，与分组归属、预览面板标题一致。
+    let badge_key = match item.sub_kind {
+        Some(SubKind::Video) if rows.len() == 1 => Some("clipboard:types.video"),
+        Some(SubKind::Document) if rows.len() == 1 => Some("clipboard:types.document"),
+        _ => None,
+    };
 
     div()
         .flex()
@@ -1068,22 +1082,13 @@ fn files_body(env: &CardEnv<'_>, rows: &[FileRow], file_icons: &[Option<Visual>]
                         .child(shared(&row.name)),
                 )
                 // 视频 / 文档文件在文件名后带一个类型标签，和「图片」卡片一眼区分。
-                .when(row.is_video && rows.len() == 1, |line| {
+                .when_some(badge_key, |line, key| {
                     line.child(
                         div()
                             .flex_none()
                             .kp_text(TextSize::Xs)
                             .text_color(tokens.text.muted)
-                            .child(t("clipboard:types.video")),
-                    )
-                })
-                .when(row.is_document && rows.len() == 1, |line| {
-                    line.child(
-                        div()
-                            .flex_none()
-                            .kp_text(TextSize::Xs)
-                            .text_color(tokens.text.muted)
-                            .child(t("clipboard:types.document")),
+                            .child(t(key)),
                     )
                 })
         }))

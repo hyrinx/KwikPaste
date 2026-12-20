@@ -12,6 +12,7 @@
 use chrono::Utc;
 
 use super::detect::detect_text_sub_kind;
+use super::file_category::FileCategory;
 use super::payload::{ClipboardPayload, TextPayload};
 use super::secrets::contains_secret;
 use super::storage::ImageStore;
@@ -288,20 +289,22 @@ pub fn build_item_with_settings(
                     .collect::<Vec<_>>()
                     .join("\n");
 
-                // 只复制了一个图片 / 视频 / 文档文件时，语义上就是「图片」「视频」「文档」；多文件或其它类型保持 None。
-                let sub_kind = if files.len() == 1 {
-                    let only = files.first().map(String::as_str).unwrap_or("");
-                    if crate::presenter::is_image_path(only) {
-                        Some(ClipboardSubKind::Image)
-                    } else if crate::presenter::is_video_path(only) {
-                        Some(ClipboardSubKind::Video)
-                    } else if crate::presenter::is_document_path(only) {
-                        Some(ClipboardSubKind::Document)
-                    } else {
-                        None
-                    }
+                // 多文件记 files，单目录记 directory；单文件按类别归图片 / 视频 / 文档，其他单文件留空。
+                let sub_kind = if files.len() > 1 {
+                    Some(ClipboardSubKind::Files)
                 } else {
-                    None
+                    let only = files.first().map(String::as_str).unwrap_or("");
+                    let is_dir = file_types.first().copied() == Some("d");
+                    if is_dir {
+                        Some(ClipboardSubKind::Directory)
+                    } else {
+                        match FileCategory::of_path(only, false) {
+                            Some(FileCategory::Image) => Some(ClipboardSubKind::Image),
+                            Some(FileCategory::Video) => Some(ClipboardSubKind::Video),
+                            Some(FileCategory::Document) => Some(ClipboardSubKind::Document),
+                            None => None,
+                        }
+                    }
                 };
 
                 Some(Draft {
@@ -865,7 +868,7 @@ mod tests {
         let payload = ClipboardPayload::Files(vec!["/a/b.txt".to_owned(), "/c/d".to_owned()]);
         let item = build_item(&s, &payload).unwrap().unwrap();
         assert_eq!(item.kind, ClipboardKind::Files);
-        assert_eq!(item.sub_kind, None);
+        assert_eq!(item.sub_kind, Some(ClipboardSubKind::Files));
         assert_eq!(item.content, "/a/b.txt\n/c/d");
         assert_eq!(
             item.content_hash,
@@ -903,21 +906,21 @@ mod tests {
                     "C:////pics////a.png".to_owned(),
                     "C:////pics////b.png".to_owned(),
                 ],
-                None,
+                Some(ClipboardSubKind::Files),
             ),
             (
                 vec![
                     "C:////videos////a.mp4".to_owned(),
                     "C:////videos////b.mp4".to_owned(),
                 ],
-                None,
+                Some(ClipboardSubKind::Files),
             ),
             (
                 vec![
                     "C:////docs////a.docx".to_owned(),
                     "C:////docs////b.docx".to_owned(),
                 ],
-                None,
+                Some(ClipboardSubKind::Files),
             ),
         ] {
             let payload = ClipboardPayload::Files(files);
@@ -925,6 +928,18 @@ mod tests {
             assert_eq!(item.kind, ClipboardKind::Files);
             assert_eq!(item.sub_kind, expected);
         }
+    }
+
+    #[test]
+    fn single_directory_gets_directory_sub_kind() {
+        let (dir, s) = store();
+        let folder = dir.path().join("folder.mp4");
+        std::fs::create_dir_all(&folder).unwrap();
+        let payload = ClipboardPayload::Files(vec![folder.to_string_lossy().into_owned()]);
+        let item = build_item(&s, &payload).unwrap().unwrap();
+
+        assert_eq!(item.kind, ClipboardKind::Files);
+        assert_eq!(item.sub_kind, Some(ClipboardSubKind::Directory));
     }
 
     #[test]

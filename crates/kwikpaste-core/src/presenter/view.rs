@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ImageDisplaySize;
-use crate::clipboard::QuickSnippet;
+use crate::clipboard::{FileCategory, QuickSnippet};
 use crate::db::models::ClipboardItem;
 
 #[derive(Debug, Clone, Serialize)]
@@ -147,7 +147,8 @@ pub struct FileEntry {
     pub path: String,
     pub name: String,
     pub is_dir: bool,
-    pub is_image: bool,
+    /// 文件类别（图片 / 视频 / 文档）；目录或未知扩展名为 `None`。
+    pub file_category: Option<FileCategory>,
     /// 组装时实时检测：路径是否仍存在于磁盘，界面据此对失效条目划删除线并回退预览。
     pub exists: bool,
     /// 文件修改时间（Unix 毫秒）；无法读取时为空，供原文件缩略图识别内容变化。

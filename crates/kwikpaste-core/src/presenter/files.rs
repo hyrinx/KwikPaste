@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use sqlx::SqlitePool;
 
+use crate::clipboard::FileCategory;
 use crate::clipboard::{get_icon_cache_key, icon_png, FileIconStore, DIR_CACHE_KEY};
-use crate::db::items::{DOCUMENT_FILE_EXTENSIONS, IMAGE_FILE_EXTENSIONS, VIDEO_FILE_EXTENSIONS};
 use crate::db::models::Platform;
 use crate::error::{AppError, Result};
 
@@ -29,7 +29,7 @@ pub(crate) fn count_file_paths(content: &str) -> usize {
 pub(crate) fn single_image_file(content: &str) -> Option<PathBuf> {
     let mut paths = content.split('\n').filter(|path| !path.is_empty());
     let path = paths.next()?;
-    if paths.next().is_some() || !is_image_path(path) {
+    if paths.next().is_some() || FileCategory::of_path(path, false) != Some(FileCategory::Image) {
         return None;
     }
 
@@ -67,33 +67,6 @@ pub(crate) fn path_to_string(path: &Path, label: &str) -> Result<String> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| AppError::Clipboard(format!("{label} is not valid utf-8")))
-}
-
-/// 与 1.x 前端 `utils/is.ts` 的 `isImage` 同义：按扩展名（大小写不敏感）判断常见图片格式。
-pub fn is_image_path(path: &str) -> bool {
-    let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
-
-    IMAGE_FILE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
-}
-
-/// 按扩展名（大小写不敏感）判断常见视频格式，与 [`is_image_path`] 同一套判定。
-pub fn is_video_path(path: &str) -> bool {
-    let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
-
-    VIDEO_FILE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
-}
-
-/// 按扩展名（大小写不敏感）判断常见文档格式，与 [`is_image_path`] 同一套判定。
-pub fn is_document_path(path: &str) -> bool {
-    let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
-
-    DOCUMENT_FILE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
 }
 
 /// 解析文件 icon 路径：优先命中缓存，未命中时在路径存在的前提下抽取并落盘缓存。
@@ -161,23 +134,6 @@ pub(crate) async fn resolve_file_icon_path(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn image_paths_are_recognized_case_insensitively() {
-        assert!(is_image_path("C:/a/b.PNG"));
-        assert!(is_image_path("/a/b.heic"));
-        assert!(!is_image_path("/a/b.txt"));
-        assert!(!is_image_path("/a/png"));
-        assert!(is_video_path("C:/a/b.MP4"));
-        assert!(is_video_path("/a/b.mkv"));
-        assert!(!is_video_path("/a/b.png"));
-        assert!(!is_video_path("/a/video"));
-        assert!(is_document_path("C:/a/b.PDF"));
-        assert!(is_document_path("/a/b.docx"));
-        assert!(is_document_path("/a/b.md"));
-        assert!(!is_document_path("/a/b.png"));
-        assert!(!is_document_path("/a/document"));
-    }
 
     #[test]
     fn missing_paths_fall_back_to_stored_file_types() {

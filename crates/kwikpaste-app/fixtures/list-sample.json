@@ -203,25 +203,25 @@
       "fileEntries": [
         {
           "exists": true,
+          "fileCategory": "document",
           "iconPath": "{assets}/icons/file-00.png",
           "isDir": false,
-          "isImage": false,
           "name": "项目计划书_final_v3.docx",
           "path": "C:/Users/demo/Desktop/项目计划书_final_v3.docx"
         },
         {
           "exists": true,
+          "fileCategory": "document",
           "iconPath": "{assets}/icons/file-01.png",
           "isDir": false,
-          "isImage": false,
           "name": "季度报表.xlsx",
           "path": "C:/Users/demo/Desktop/季度报表.xlsx"
         },
         {
           "exists": false,
+          "fileCategory": "document",
           "iconPath": "{assets}/icons/file-02.png",
           "isDir": false,
-          "isImage": false,
           "name": "已删除的草稿.txt",
           "path": "C:/Users/demo/Desktop/已删除的草稿.txt"
         }
@@ -235,6 +235,7 @@
       "kind": "files",
       "platform": "windows",
       "size": 3,
+      "subKind": "files",
       "sourceAppIconPath": "{assets}/icons/app-10.png",
       "sourceAppId": "app.sample.explorer",
       "sourceAppName": "Explorer",
@@ -375,9 +376,9 @@
       "fileEntries": [
         {
           "exists": true,
+          "fileCategory": "image",
           "iconPath": "{assets}/icons/file-03.png",
           "isDir": false,
-          "isImage": true,
           "name": "sample-photo.png",
           "path": "{assets}/originals/sample-photo.png"
         }
@@ -391,6 +392,7 @@
       "kind": "files",
       "platform": "windows",
       "size": 1,
+      "subKind": "image",
       "sourceAppIconPath": "{assets}/icons/app-10.png",
       "sourceAppId": "app.sample.explorer",
       "sourceAppName": "Explorer",

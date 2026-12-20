@@ -339,9 +339,7 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
             path: row.path.to_string(),
             name: row.name.to_string(),
             is_dir: row.is_dir,
-            is_image: row.is_image,
-            is_video: row.is_video,
-            is_document: row.is_document,
+            file_category: row.file_category,
             exists: row.exists,
             size: None,
             icon_path: row.icon_path.as_deref().map(str::to_owned),
@@ -394,6 +392,11 @@ fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextVie
                 SubKind::Email => ClipboardSubKind::Email,
                 SubKind::Color => ClipboardSubKind::Color,
                 SubKind::Path => ClipboardSubKind::Path,
+                SubKind::Image => ClipboardSubKind::Image,
+                SubKind::Video => ClipboardSubKind::Video,
+                SubKind::Document => ClipboardSubKind::Document,
+                SubKind::Files => ClipboardSubKind::Files,
+                SubKind::Directory => ClipboardSubKind::Directory,
             }),
             updated_at: item.created_at,
             size: text
@@ -915,7 +918,7 @@ mod tests {
 
     #[test]
     fn filters_and_mutations_follow_core_semantics() {
-        use crate::clipboard::model::{filter::Range, item::ItemKind};
+        use crate::clipboard::model::{filter::Range, item::SubKind};
 
         let store = FixtureStore::from_page_json(SAMPLE, Path::new("/tmp"))
             .expect("parses")
@@ -958,11 +961,12 @@ mod tests {
             category: Some(Category::Image),
             ..ListFilter::default()
         });
-        assert!(images.items.iter().all(|item| {
-            item.kind == ItemKind::Image
-                || (item.kind == ItemKind::Files
-                    && crate::clipboard::model::filter::is_image_item(item))
-        }));
+        assert!(
+            images
+                .items
+                .iter()
+                .all(|item| item.sub_kind == Some(SubKind::Image))
+        );
         assert!(images.total > 0 && images.total < total);
 
         let first = list(ListFilter::default())

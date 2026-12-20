@@ -451,6 +451,10 @@ mod tests {
 
         let created_at = hours_ago(row.created_hours_ago);
         let last_used_at = hours_ago(row.used_hours_ago);
+        let sub_kind = match (row.kind, row.sub_kind) {
+            ("image", None) => Some("image"),
+            (_, sub_kind) => sub_kind,
+        };
         sqlx::query(
             "INSERT INTO clipboard_items \
              (id, kind, sub_kind, group_id, source_app_id, content, content_hash, size, \
@@ -460,7 +464,7 @@ mod tests {
         )
         .bind(row.id)
         .bind(row.kind)
-        .bind(row.sub_kind)
+        .bind(sub_kind)
         .bind(row.group_id)
         .bind(row.source_app_id)
         .bind(format!("{}.png", row.id))

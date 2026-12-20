@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use kwikpaste_core::clipboard::QuickSnippet;
+use kwikpaste_core::clipboard::{FileCategory, QuickSnippet};
 use serde::Deserialize;
 
 use super::layout::ImageBox;
@@ -36,7 +36,9 @@ impl ItemKind {
     }
 }
 
-/// 文本记录的语义子类型（core `ClipboardSubKind`）；格式由 [`ItemKind`] 表示。
+/// 记录的语义子类型（core `ClipboardSubKind`）；格式由 [`ItemKind`] 表示。
+/// 文本记录用 `Cloud` / `Url` / `Email` / `Color` / `Path`；图片记录与文件记录用
+/// `Image` / `Video` / `Document` / `Files`，文件记录恒有其中之一。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SubKind {
@@ -46,6 +48,13 @@ pub enum SubKind {
     Email,
     Color,
     Path,
+    Image,
+    Video,
+    Document,
+    /// 多文件记录（core `ClipboardSubKind::Files`）。
+    Files,
+    /// 单个目录记录（core `ClipboardSubKind::Directory`）。
+    Directory,
 }
 
 /// 记录产生的平台（core `Platform`）；局域网同步的记录用它选设备图标。
@@ -102,14 +111,9 @@ pub struct FileRow {
     pub name: Arc<str>,
     #[serde(default)]
     pub is_dir: bool,
+    /// 文件类别（core `FileCategory`，由 core 按扩展名统一判定）；目录或未知后缀为空。
     #[serde(default)]
-    pub is_image: bool,
-    /// 是否视频文件（按扩展名判定，与核心的 `sub_kind = video` 同一份扩展名表）。
-    #[serde(default)]
-    pub is_video: bool,
-    /// 是否文档文件（按扩展名判定，与核心的 `sub_kind = document` 同一份扩展名表）。
-    #[serde(default)]
-    pub is_document: bool,
+    pub file_category: Option<FileCategory>,
     /// 路径是否仍在磁盘上；不在时文件名划删除线。
     #[serde(default = "default_true")]
     pub exists: bool,
@@ -226,6 +230,11 @@ impl ListItem {
             (Some(SubKind::Email), _) => TypeKey::Email,
             (Some(SubKind::Color), _) => TypeKey::Color,
             (Some(SubKind::Path), _) => TypeKey::Path,
+            (Some(SubKind::Image), _) => TypeKey::Image,
+            (Some(SubKind::Video), _) => TypeKey::Video,
+            (Some(SubKind::Document), _) => TypeKey::Document,
+            (Some(SubKind::Files), _) => TypeKey::Files,
+            (Some(SubKind::Directory), _) => TypeKey::Directory,
             (None, ItemKind::Text) => TypeKey::Text,
             (None, ItemKind::Html) => TypeKey::Html,
             (None, ItemKind::Rtf) => TypeKey::Rtf,
@@ -282,6 +291,10 @@ pub enum TypeKey {
     Color,
     Path,
     Image,
+    Video,
+    Document,
+    /// 单个目录文件记录。
+    Directory,
     Files,
 }
 

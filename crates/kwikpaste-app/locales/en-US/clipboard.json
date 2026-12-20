@@ -229,6 +229,7 @@
     "rtf": "RTF",
     "text": "Text",
     "url": "Link",
-    "video": "Video"
+    "video": "Video",
+    "directory": "Folder"
   }
 }

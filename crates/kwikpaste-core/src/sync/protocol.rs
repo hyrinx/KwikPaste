@@ -157,9 +157,11 @@ impl WireSubKind {
                 ClipboardSubKind::Color => Some(Self::Color),
                 ClipboardSubKind::Path => Some(Self::Path),
                 // 文件子分类不跨机传输，接收端按内容重新识别。
-                ClipboardSubKind::Image | ClipboardSubKind::Video | ClipboardSubKind::Document => {
-                    None
-                }
+                ClipboardSubKind::Image
+                | ClipboardSubKind::Video
+                | ClipboardSubKind::Document
+                | ClipboardSubKind::Files
+                | ClipboardSubKind::Directory => None,
             }),
             ClipboardKind::Image | ClipboardKind::Files => None,
         }

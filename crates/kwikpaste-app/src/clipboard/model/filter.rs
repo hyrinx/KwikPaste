@@ -61,73 +61,19 @@ impl Category {
                 .sub_kind
                 .is_some_and(|sub| TextKind::Link.sub_kinds().contains(&sub)),
             Self::Cloud => item.sub_kind == Some(SubKind::Cloud),
-            Self::Image => is_image_item(item),
-            Self::Video => is_video_item(item),
-            Self::Document => is_document_item(item),
-            Self::Files => item.kind == ItemKind::Files,
-            Self::Text => item.kind == ItemKind::Text,
+            Self::Image => item.sub_kind == Some(SubKind::Image),
+            Self::Video => item.sub_kind == Some(SubKind::Video),
+            Self::Document => item.sub_kind == Some(SubKind::Document),
+            Self::Files => {
+                item.kind == ItemKind::Files
+                    && matches!(
+                        item.sub_kind,
+                        None | Some(SubKind::Files | SubKind::Directory)
+                    )
+            }
+            Self::Text => item.kind.is_text(),
         }
     }
-}
-
-/// 记录按「图片」归类：独立图片记录，或单个图片文件（与 core 的 `sub_kind = image` 一致）。
-pub fn is_image_item(item: &ListItem) -> bool {
-    item.kind == ItemKind::Image
-        || (item.kind == ItemKind::Files
-            && item
-                .file_rows()
-                .first()
-                .is_some_and(|row| !row.is_dir && row.is_image))
-}
-
-/// 按扩展名（大小写不敏感）判断常见视频格式；core 入库时用同一份扩展名表写 `sub_kind = video`。
-pub fn path_is_video(path: &str) -> bool {
-    let Some(ext) = std::path::Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-    else {
-        return false;
-    };
-    const EXTENSIONS: [&str; 26] = [
-        "mp4", "m4v", "mov", "mkv", "avi", "wmv", "flv", "f4v", "webm", "mpg", "mpeg", "mpe",
-        "m2v", "ts", "mts", "m2ts", "3gp", "3g2", "rm", "rmvb", "vob", "asf", "ogv", "dv", "divx",
-        "mod",
-    ];
-    EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
-}
-
-/// 记录按「视频」归类：单个视频文件（`file_entries` 里的首行带 `is_video`）。
-pub fn is_video_item(item: &ListItem) -> bool {
-    item.kind == ItemKind::Files
-        && item
-            .file_rows()
-            .first()
-            .is_some_and(|row| !row.is_dir && row.is_video)
-}
-
-/// 按扩展名（大小写不敏感）判断常见文档格式；core 入库时用同一份扩展名表写 `sub_kind = document`。
-pub fn path_is_document(path: &str) -> bool {
-    let Some(ext) = std::path::Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-    else {
-        return false;
-    };
-    const EXTENSIONS: [&str; 35] = [
-        "pdf", "doc", "docx", "docm", "dot", "dotx", "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx",
-        "ppt", "pptx", "pptm", "pot", "potx", "pps", "ppsx", "odt", "ods", "odp", "rtf", "txt",
-        "md", "markdown", "csv", "tsv", "wps", "et", "dps", "pages", "numbers", "key", "epub",
-    ];
-    EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
-}
-
-/// 记录按「文档」归类：单个文档文件（`file_entries` 里的首行带 `is_document`）。
-pub fn is_document_item(item: &ListItem) -> bool {
-    item.kind == ItemKind::Files
-        && item
-            .file_rows()
-            .first()
-            .is_some_and(|row| !row.is_dir && row.is_document)
 }
 
 /// 分组栏按钮对应的分类；收藏不是分类。
@@ -509,29 +455,6 @@ mod tests {
             cloud.adjacent_category(false, &all),
             Some(Category::Document)
         );
-    }
-
-    /// 视频文件记录按扩展名归「视频」；单文件图片仍归「图片」。
-    #[test]
-    fn video_extension_picks_video_files_only() {
-        assert!(path_is_video("C:/a/b.mp4"));
-        assert!(path_is_video("/a/b.MOV"));
-        assert!(path_is_video("/a/b.MKV"));
-        assert!(!path_is_video("/a/b.png"));
-        assert!(!path_is_video("/a/b.txt"));
-        assert!(!path_is_video("/a/mp4"));
-    }
-
-    /// 文档文件记录按扩展名归「文档」；图片和视频文件不混进来。
-    #[test]
-    fn document_extension_picks_document_files_only() {
-        assert!(path_is_document("C:/a/b.pdf"));
-        assert!(path_is_document("/a/b.DOCX"));
-        assert!(path_is_document("/a/b.md"));
-        assert!(path_is_document("/a/b.xlsx"));
-        assert!(!path_is_document("/a/b.png"));
-        assert!(!path_is_document("/a/b.mp4"));
-        assert!(!path_is_document("/a/document"));
     }
 
     #[test]

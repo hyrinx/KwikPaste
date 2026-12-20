@@ -367,7 +367,7 @@
       "searchText": null,
       "size": 5341,
       "sourceAppId": null,
-      "subKind": null,
+      "subKind": "image",
       "summary": null,
       "updatedAt": "2026-09-24T00:00:00Z",
       "useCount": 1,
@@ -473,7 +473,7 @@
       "searchText": null,
       "size": 215,
       "sourceAppId": null,
-      "subKind": null,
+      "subKind": "image",
       "summary": null,
       "updatedAt": "2025-12-31T15:00:00Z",
       "useCount": 1,
@@ -498,9 +498,9 @@
       "fileEntries": [
         {
           "exists": true,
+          "fileCategory": "image",
           "iconPath": "<root>/resources/file-icons/31938a42fb67ce8cb5f290e861c2e84d4405f3310b9d7d68ad6eff66323c4bd1.png",
           "isDir": false,
-          "isImage": true,
           "name": "cat.png",
           "path": "<root>/photos/cat.png"
         }
@@ -519,7 +519,7 @@
       "searchText": "cat.png",
       "size": null,
       "sourceAppId": null,
-      "subKind": null,
+      "subKind": "image",
       "summary": null,
       "updatedAt": "2025-06-02T02:00:00Z",
       "useCount": 1,
@@ -544,23 +544,23 @@
       "fileEntries": [
         {
           "exists": false,
+          "fileCategory": null,
           "isDir": true,
-          "isImage": false,
           "name": "docs",
           "path": "C:/Missing/docs"
         },
         {
           "exists": false,
+          "fileCategory": "document",
           "isDir": false,
-          "isImage": false,
           "name": "readme.txt",
           "path": "C:/Missing/readme.txt"
         },
         {
           "exists": false,
+          "fileCategory": "image",
           "iconPath": "<root>/resources/file-icons/31938a42fb67ce8cb5f290e861c2e84d4405f3310b9d7d68ad6eff66323c4bd1.png",
           "isDir": false,
-          "isImage": true,
           "name": "photo.PNG",
           "path": "C:/Missing/photo.PNG"
         }
@@ -579,7 +579,7 @@
       "searchText": "docs\nreadme.txt\nphoto.PNG",
       "size": null,
       "sourceAppId": null,
-      "subKind": null,
+      "subKind": "files",
       "summary": null,
       "updatedAt": "2025-06-01T02:00:00Z",
       "useCount": 1,
