@@ -1209,24 +1209,9 @@ impl Preferences {
             .w_full()
             .gap(space(2.))
             .pb(space(2.))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap(space(2.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex_basis(rems(12.))
-                            .kp_text(TextSize::Xs)
-                            .text_color(tokens.text.secondary)
-                            .child(words("panel.hint")),
-                    )
-                    .children(self.render_panel_reset_all(cx)),
-            )
+            .when_some(self.render_panel_reset_all(cx), |layout, reset| {
+                layout.child(div().flex().w_full().justify_end().child(reset))
+            })
             .children(conflict)
             .child(div().flex().flex_wrap().gap(space(5.)).children(columns))
             .child(

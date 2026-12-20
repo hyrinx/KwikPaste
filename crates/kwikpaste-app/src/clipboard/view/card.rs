@@ -55,7 +55,7 @@ pub struct CardEnv<'a> {
     pub reduce_motion: bool,
     /// 「在卡片上显示译文」开着（设置 `extensions.translate.showOnCards`）。
     pub translations: bool,
-    /// 分类标签的显隐与自定义颜色（设置 `clipboard.categoryTags`）。
+    /// 分类标签的底色开关与自定义颜色（设置 `clipboard.categoryTags`）。
     pub category_tags: CategoryTags,
 }
 
@@ -596,9 +596,13 @@ fn is_file_tag(kind: TagKind) -> bool {
     )
 }
 
-/// 标签表情；文本语义标签没有表情，显示文字。
+/// 分类标签在设置页等处用来做视觉区分的小表情。
 pub fn tag_emoji(kind: TagKind) -> Option<&'static str> {
     Some(match kind {
+        TagKind::Link => "🔗",
+        TagKind::Email => "📧",
+        TagKind::Color => "🎨",
+        TagKind::Path => "📍",
         TagKind::Image => "🖼️",
         TagKind::Video => "🎬",
         TagKind::Audio => "🎵",
@@ -607,10 +611,9 @@ pub fn tag_emoji(kind: TagKind) -> Option<&'static str> {
         TagKind::Code => "💻",
         TagKind::Executable => "⚙️",
         TagKind::Font => "🔤",
-        TagKind::Design => "🎨",
+        TagKind::Design => "🖌️",
         TagKind::Files => "🗂️",
         TagKind::Directory => "📁",
-        TagKind::Link | TagKind::Email | TagKind::Color | TagKind::Path => return None,
     })
 }
 
@@ -643,8 +646,8 @@ fn tag_palette(env: &CardEnv<'_>, kind: TagKind) -> KindTag {
     }
 }
 
-/// 类型标签：语义子类型与文件分类画成淡色底的彩色小胶囊；文件分类只显示表情。
-/// 用户隐藏的分类直接留空；纯文本 / 富文本仍是次级文字。
+/// 类型标签：语义子类型与文件分类都画成淡色底的彩色文字胶囊；
+/// 关掉底色的分类保留彩色文字、不画底色；纯文本 / 富文本仍是次级文字。
 fn type_tag(env: &CardEnv<'_>, key: TypeKey) -> Div {
     let Some(kind) = tag_kind(key) else {
         return div()
@@ -652,23 +655,47 @@ fn type_tag(env: &CardEnv<'_>, key: TypeKey) -> Div {
             .text_color(env.tokens.text.secondary)
             .child(type_label(key));
     };
-    if env.category_tags.is_hidden(kind) {
-        return div();
-    }
+    tag_capsule(env, kind)
+}
+
+/// 分类标签胶囊：淡色底配彩色文字，默认色随主题明暗切换，用户自定义色优先；
+/// 关闭底色的分类只保留彩色文字。
+fn tag_capsule(env: &CardEnv<'_>, kind: TagKind) -> Div {
     let tag = tag_palette(env, kind);
-    let content = if is_file_tag(kind) {
-        tag_emoji(kind).unwrap_or("").to_owned()
+    let background = if env.category_tags.is_plain(kind) {
+        kwikpaste_ui::theme::transparent()
     } else {
-        type_label(key).to_string()
+        tag.background
     };
 
     div()
         .flex_none()
         .px(space(1.5))
         .rounded(radius::SM)
-        .bg(tag.background)
+        .bg(background)
         .text_color(tag.foreground)
-        .child(SharedString::from(content))
+        .child(tag_label(kind))
+}
+
+/// 分类标签在卡片上显示的文字，与类型标签文案同源。
+fn tag_label(kind: TagKind) -> SharedString {
+    match kind {
+        TagKind::Link => t("clipboard:types.url"),
+        TagKind::Email => t("clipboard:types.email"),
+        TagKind::Color => t("clipboard:types.color"),
+        TagKind::Path => t("clipboard:types.path"),
+        TagKind::Image => t("clipboard:types.image"),
+        TagKind::Video => t("clipboard:types.video"),
+        TagKind::Audio => t("clipboard:types.audio"),
+        TagKind::Document => t("clipboard:types.document"),
+        TagKind::Archive => t("clipboard:types.archive"),
+        TagKind::Code => t("clipboard:types.code"),
+        TagKind::Executable => t("clipboard:types.executable"),
+        TagKind::Font => t("clipboard:types.font"),
+        TagKind::Design => t("clipboard:types.design"),
+        TagKind::Files => t("clipboard:types.files"),
+        TagKind::Directory => t("clipboard:types.directory"),
+    }
 }
 
 fn type_label(key: TypeKey) -> SharedString {
@@ -1158,11 +1185,11 @@ fn files_body(
     file_icons: &[Option<Visual>],
 ) -> AnyElement {
     let tokens = env.tokens;
-    // 单文件记录的类型标签直接取入库时的 sub_kind；文件分类只画表情，隐藏的分类不画。
+    // 单文件记录的类型标签直接取入库时的 sub_kind。
     let badge = (rows.len() == 1)
         .then(|| item.sub_kind.and_then(sub_kind_tag))
         .flatten()
-        .filter(|kind| !is_file_tag_icon_only(*kind) && !env.category_tags.is_hidden(*kind));
+        .filter(|kind| !is_file_tag_icon_only(*kind));
 
     div()
         .flex()
@@ -1197,16 +1224,9 @@ fn files_body(
                         })
                         .child(shared(&row.name)),
                 )
-                // 非图片分类的文件在文件名后带一个分类表情，和「图片」卡片一眼区分。
+                // 非图片分类的文件在文件名后带一个彩色文字标签，和「图片」卡片一眼区分。
                 .when_some(badge, |line, kind| {
-                    let tag = tag_palette(env, kind);
-                    line.child(
-                        div()
-                            .flex_none()
-                            .kp_text(TextSize::Xs)
-                            .text_color(tag.foreground)
-                            .child(SharedString::from(tag_emoji(kind).unwrap_or(""))),
-                    )
+                    line.child(tag_capsule(env, kind).kp_text(TextSize::Xs))
                 })
         }))
         .into_any_element()

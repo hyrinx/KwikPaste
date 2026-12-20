@@ -2238,21 +2238,28 @@ impl Preferences {
         self.apply_patch(patch, cx);
     }
 
-    fn set_tag_visible(&mut self, kind: TagKind, visible: bool, cx: &mut Context<Self>) {
+    fn set_tag_plain(&mut self, kind: TagKind, plain: bool, cx: &mut Context<Self>) {
         let key = kind.as_str();
-        let mut hidden = self.settings.clipboard.category_tags.hidden.clone();
-        if visible {
-            hidden.retain(|entry| entry != key);
-        } else if !hidden.iter().any(|entry| entry == key) {
-            hidden.push(key.to_owned());
+        let mut plain_tags = self.settings.clipboard.category_tags.plain.clone();
+        if plain {
+            if !plain_tags.iter().any(|entry| entry == key) {
+                plain_tags.push(key.to_owned());
+            }
+        } else {
+            plain_tags.retain(|entry| entry != key);
         }
-        self.update("clipboard.categoryTags.hidden", json!(hidden), cx);
+        self.update("clipboard.categoryTags.plain", json!(plain_tags), cx);
     }
 
-    fn render_category_tags(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_category_tags(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let tokens = theme::semantic(cx);
         let components = theme::components(cx);
-        let mut rows = Vec::with_capacity(TagKind::ALL.len());
+        let columns = if self.compact_page(window) { 1 } else { 2 };
+        let mut cells = Vec::with_capacity(TagKind::ALL.len());
         for kind in TagKind::ALL {
             let default = match kind {
                 TagKind::Link => components.kind_tag.link,
@@ -2271,21 +2278,25 @@ impl Preferences {
                 TagKind::Files => components.kind_tag.files,
                 TagKind::Directory => components.kind_tag.directory,
             };
-            let fg = self
+            let plain = self.settings.clipboard.category_tags.is_plain(kind);
+            let (bg, fg) = match self
                 .settings
                 .clipboard
                 .category_tags
                 .color(kind)
                 .and_then(theme::css_color)
-                .unwrap_or(default.foreground);
+            {
+                Some(custom) => (custom.opacity(0.12), custom),
+                None => (default.background, default.foreground),
+            };
+            let bg = if plain { theme::transparent() } else { bg };
             let label = i18n::t(&format!("clipboard:types.{}", tag_type_key(kind)));
             let emoji = crate::clipboard::view::tag_emoji(kind).unwrap_or("");
-            let hidden = self.settings.clipboard.category_tags.is_hidden(kind);
             let entity = cx.entity().downgrade();
             let row_id = format!("category-tag-{}", kind.as_str());
             let switch_id = format!("category-tag-visible-{}", kind.as_str());
 
-            rows.push(
+            cells.push(
                 div()
                     .id(row_id)
                     .flex()
@@ -2301,19 +2312,26 @@ impl Preferences {
                             .items_center()
                             .gap(space(1.5))
                             .min_w_0()
-                            .when(!emoji.is_empty(), |left| {
-                                left.child(
-                                    div()
-                                        .flex_none()
-                                        .kp_text(TextSize::Sm)
-                                        .child(SharedString::from(emoji)),
-                                )
-                            })
                             .child(
                                 div()
-                                    .truncate()
+                                    .flex_none()
+                                    .px(space(1.5))
+                                    .rounded(radius::SM)
+                                    .bg(bg)
+                                    .text_color(fg)
                                     .kp_text(TextSize::Sm)
-                                    .text_color(tokens.text.primary)
+                                    .child(SharedString::from(emoji)),
+                            )
+                            .child(
+                                div()
+                                    .max_w_full()
+                                    .truncate()
+                                    .flex_none()
+                                    .px(space(1.5))
+                                    .rounded(radius::SM)
+                                    .bg(bg)
+                                    .text_color(fg)
+                                    .kp_text(TextSize::Sm)
                                     .child(label.clone()),
                             ),
                     )
@@ -2323,15 +2341,6 @@ impl Preferences {
                             .flex_none()
                             .items_center()
                             .gap(space(1.5))
-                            .child(
-                                div()
-                                    .size(space(3.))
-                                    .flex_none()
-                                    .rounded(radius::SM)
-                                    .bg(fg)
-                                    .border_1()
-                                    .border_color(tokens.border.default),
-                            )
                             .when_some(self.tag_colors.get(&kind), |right, input| {
                                 right.child(
                                     Input::new(input)
@@ -2343,11 +2352,11 @@ impl Preferences {
                             .child(
                                 Switch::new(switch_id)
                                     .accessibility_label(label)
-                                    .checked(!hidden)
-                                    .on_change(move |visible, _, cx| {
+                                    .checked(!plain)
+                                    .on_change(move |show_background, _, cx| {
                                         if let Some(entity) = entity.upgrade() {
                                             entity.update(cx, |this, cx| {
-                                                this.set_tag_visible(kind, visible, cx);
+                                                this.set_tag_plain(kind, !show_background, cx);
                                             });
                                         }
                                     }),
@@ -2356,11 +2365,41 @@ impl Preferences {
             );
         }
 
+        if columns == 1 {
+            return div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .children(cells)
+                .into_any_element();
+        }
+        let mut columns = [Vec::new(), Vec::new()];
+        for (index, cell) in cells.into_iter().enumerate() {
+            columns[index % 2].push(cell);
+        }
+        let [left, right] = columns;
         div()
             .flex()
-            .flex_col()
             .w_full()
-            .children(rows)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .pr(space(4.))
+                    .children(left),
+            )
+            .child(div().flex_none().w(px(1.)).bg(tokens.border.subtle))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .pl(space(4.))
+                    .children(right),
+            )
             .into_any_element()
     }
 
@@ -2894,6 +2933,13 @@ impl Preferences {
             return self.render_image_text_status(first, cx);
         }
         let title = text::setting_title(setting);
+        if matches!(setting.control, Control::CategoryTags) {
+            return div()
+                .w_full()
+                .py(space(2.))
+                .child(self.render_category_tags(window, cx))
+                .into_any_element();
+        }
         if setting.id == "localData.dataDirectory" {
             let tokens = theme::semantic(cx);
             let location = self.storage_location.as_ref();
@@ -3141,7 +3187,7 @@ impl Preferences {
             Control::RetentionRules => self.render_retention_rules(cx),
             Control::CustomRules => self.render_custom_rules(cx),
             Control::AutoGroupRules => self.render_auto_group_rules(cx),
-            Control::CategoryTags => self.render_category_tags(cx),
+            Control::CategoryTags => self.render_category_tags(window, cx),
             Control::PanelShortcuts => self.render_panel_shortcuts(cx),
             Control::AppExclusion => self.render_app_exclusion(setting.id, value, window, cx),
             Control::Action { danger } => self.render_action(setting.id, danger, cx),

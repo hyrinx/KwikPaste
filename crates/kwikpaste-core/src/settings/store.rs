@@ -389,10 +389,10 @@ fn validate_lan_sync(lan: &LanSync) -> Result<()> {
     Ok(())
 }
 
-/// 校验分类标签设置：只允许已知标签键、隐藏列表不重复、颜色为 `#RRGGBB`。
+/// 校验分类标签设置：只允许已知标签键、去底色列表不重复、颜色为 `#RRGGBB`。
 fn validate_category_tags(tags: &super::CategoryTags) -> Result<()> {
     let mut seen = std::collections::HashSet::new();
-    for key in &tags.hidden {
+    for key in &tags.plain {
         if crate::clipboard::TagKind::parse(key).is_none() {
             return Err(AppError::Other(anyhow::anyhow!(
                 "unknown category tag: {key}"
@@ -400,7 +400,7 @@ fn validate_category_tags(tags: &super::CategoryTags) -> Result<()> {
         }
         if !seen.insert(key.as_str()) {
             return Err(AppError::Other(anyhow::anyhow!(
-                "duplicate hidden category tag: {key}"
+                "duplicate plain category tag: {key}"
             )));
         }
     }

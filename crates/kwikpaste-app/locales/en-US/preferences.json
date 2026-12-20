@@ -1175,7 +1175,6 @@
         },
         "categoryTags": {
           "title": "Category Tags",
-          "description": "Category tags show on cards by default; file categories appear as emoji. Hide tags you do not need or give each tag a custom color (leave empty for the theme default).",
           "colorPlaceholder": "#RRGGBB"
         }
       },
@@ -1856,7 +1855,6 @@
         "paste": "Paste & copy",
         "window": "Window"
       },
-      "hint": "Only works in the clipboard window. Click a key to record a new one.",
       "invalid": "Window shortcuts need {{mod}} plus a key, optionally with Shift",
       "recording": "Press the new key…",
       "reset": "Reset to default",
