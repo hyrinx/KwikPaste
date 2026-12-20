@@ -52,24 +52,20 @@ impl Preferences {
         };
         let tokens = theme::semantic(cx);
         let mut blocks = Vec::new();
-        let mut pinned_header = None;
-        let mut title = text::tab_title(self.tab);
+        let mut header_tabs = None;
         let mut back = false;
         let mut result_count = None;
         let mut scroll = &self.scroll;
         if searching {
             scroll = &self.search_scroll;
-            title = i18n::t("preferences:search.title");
             let (count, rows) = self.render_search_results(window, cx);
             result_count = (count > 0).then_some(count);
             blocks = rows;
         } else if let Some(id) = self.shortcut_detail {
             scroll = &self.shortcut_scroll;
             back = true;
-            title = i18n::t(&format!("preferences:schema.settings.{id}.title"));
             blocks.push(self.render_shortcut_detail(id, cx));
         } else if let Some(status) = self.open_extension(cx) {
-            title = extensions::name(&status.id);
             back = true;
             scroll = &self.detail_scroll;
             blocks.extend(self.render_extension_page(&status, cx));
@@ -83,7 +79,6 @@ impl Preferences {
             if let Some(setting) = detail {
                 back = true;
                 scroll = &self.detail_scroll;
-                title = text::setting_title(setting);
                 let description = text::setting_description(setting);
                 let mut body = div().flex().flex_col().gap(space(3.));
                 if !description.is_empty() && !matches!(setting.control, Control::StorageOverview) {
@@ -104,41 +99,38 @@ impl Preferences {
                 );
             } else if matches!(
                 self.tab,
-                TabId::Appearance
+                TabId::General
+                    | TabId::Appearance
                     | TabId::Window
+                    | TabId::Symbols
+                    | TabId::Paste
                     | TabId::Organize
                     | TabId::Capture
                     | TabId::Shortcuts
                     | TabId::Data
+                    | TabId::Extensions
+                    | TabId::About
             ) {
                 let current = match self.tab {
+                    TabId::General => self.general_section,
                     TabId::Appearance => self.appearance_section,
                     TabId::Window => self.window_section,
+                    TabId::Symbols => self.symbols_section,
+                    TabId::Paste => self.paste_section,
                     TabId::Organize => self.organize_section,
                     TabId::Capture => self.capture_section,
                     TabId::Shortcuts => self.shortcut_section,
+                    TabId::Extensions => self.extensions_section,
+                    TabId::About => self.about_section,
                     _ => self.data_section,
                 };
-                let mut group = div()
-                    .flex()
-                    .flex_col()
-                    .gap(space(3.))
-                    .child(self.section_tabs(tab, current, cx));
+                header_tabs = Some(self.section_tabs(tab, current, cx));
                 if let Some(section) = tab.sections.get(current) {
-                    group = group.children(self.render_section(section, false, window, cx));
+                    blocks.extend(self.render_section(section, false, window, cx));
                 }
-                blocks.push(group.into_any_element());
             } else {
                 if self.tab == TabId::Sync {
-                    // 两种同步可以同时开启。滚到内容设置时也要能辨认正在调整哪一种。
-                    pinned_header = Some(
-                        div()
-                            .flex_none()
-                            .px(inset)
-                            .pt(space(1.))
-                            .pb(space(2.))
-                            .child(self.sync_tabs(cx)),
-                    );
+                    header_tabs = Some(self.sync_tabs(cx));
                 }
                 blocks.extend(tab.sections.iter().filter_map(|section| {
                     self.render_section(section, tab.sections.len() > 1, window, cx)
@@ -157,7 +149,15 @@ impl Preferences {
                 space(0.)
             } else if matches!(
                 self.tab,
-                TabId::Appearance | TabId::Window | TabId::Organize | TabId::Capture
+                TabId::General
+                    | TabId::Appearance
+                    | TabId::Window
+                    | TabId::Symbols
+                    | TabId::Paste
+                    | TabId::Organize
+                    | TabId::Capture
+                    | TabId::Extensions
+                    | TabId::About
             ) {
                 space(3.5)
             } else {
@@ -205,19 +205,11 @@ impl Preferences {
                 )
             })
             .when(!inline_search, |header| {
-                header.child(
-                    div()
-                        .id("preferences-page-title")
-                        .role(Role::Heading)
-                        .aria_level(1)
-                        .aria_label(title.clone())
-                        .min_w_0()
-                        .truncate()
-                        .text_size(rems(1.25))
-                        .line_height(rems(1.75))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child(title),
-                )
+                if let Some(tabs) = header_tabs {
+                    header.child(tabs.flex_1().min_w_0())
+                } else {
+                    header
+                }
             })
             .when(
                 self.tab == TabId::Sync && !searching && !inline_search,
@@ -260,11 +252,10 @@ impl Preferences {
             .bg(crate::platform::material::preferences_surface(cx))
             .child(kwikpaste_ui::TitleBar::new())
             .child(header)
-            .children(pinned_header)
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))
     }
 
-    /// 同步、外观、窗口、分组、收录、快捷键和数据的子页面都使用同一种导航。
+    /// 除同步外的页面，子页面都使用同一种导航。
     fn section_tabs(&self, tab: &schema::Tab, current: usize, cx: &mut Context<Self>) -> gpui::Div {
         self.page_tabs(
             tab.sections
@@ -323,11 +314,20 @@ impl Preferences {
                         this.commit_focused_input(window, cx);
                         this.stop_recording(cx);
                         match this.tab {
+                            TabId::General => {
+                                this.general_section = index;
+                            }
                             TabId::Appearance => {
                                 this.appearance_section = index;
                             }
                             TabId::Window => {
                                 this.window_section = index;
+                            }
+                            TabId::Symbols => {
+                                this.symbols_section = index;
+                            }
+                            TabId::Paste => {
+                                this.paste_section = index;
                             }
                             TabId::Organize => {
                                 this.organize_section = index;
@@ -341,6 +341,12 @@ impl Preferences {
                             TabId::Data => {
                                 this.data_section = index;
                             }
+                            TabId::Extensions => {
+                                this.extensions_section = index;
+                            }
+                            TabId::About => {
+                                this.about_section = index;
+                            }
                             TabId::Sync => this.set_sync_view(
                                 if index == 0 {
                                     remote_sync::SyncView::Lan
@@ -349,7 +355,6 @@ impl Preferences {
                                 },
                                 cx,
                             ),
-                            _ => return,
                         }
                         this.highlighted = None;
                         this.scroll.set_offset(gpui::point(px(0.), px(0.)));
@@ -366,9 +371,6 @@ impl Preferences {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.tab == TabId::Extensions && section.id != "extensions" {
-            return None;
-        }
         let tokens = theme::semantic(cx);
         let expanded = self.advanced_expanded.contains(section.id);
         let mut visible = Vec::new();
@@ -474,11 +476,13 @@ impl Preferences {
             let id = setting.id;
             let row = self.with_save_feedback(setting, row, cx);
             let row = self.target_row(id, row, cx);
-            rows.push(if setting.advanced && !Self::narrow_window(window) {
-                div().pl(space(5.)).child(row).into_any_element()
-            } else {
-                row
-            });
+            rows.push(
+                if (setting.advanced || setting.indented) && !Self::narrow_window(window) {
+                    div().pl(space(5.)).child(row).into_any_element()
+                } else {
+                    row
+                },
+            );
         }
         if advanced {
             rows.push(self.more_options(section, expanded, cx));

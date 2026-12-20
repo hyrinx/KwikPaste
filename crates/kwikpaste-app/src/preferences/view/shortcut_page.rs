@@ -1628,9 +1628,20 @@ impl Preferences {
             .flex_col()
             .w_full()
             .gap(space(2.))
-            .child(Input::new(&self.pause_apps_search))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(space(2.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.pause_apps_search)),
+                    )
+                    .child(add),
+            )
             .child(body)
-            .child(div().flex().child(add))
             .into_any_element()
     }
 

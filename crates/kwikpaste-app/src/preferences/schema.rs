@@ -193,6 +193,8 @@ pub struct Setting {
     pub id: &'static str,
     /// 放在所属分组的更多选项里；首次引导忽略此标记。
     pub advanced: bool,
+    /// 作为子项缩进展示，但不折叠、不显示收起按钮。
+    pub indented: bool,
     pub keywords: &'static [&'static str],
     pub control: Control,
     /// `settings.json` 里的点分路径；按钮、概览这类没有设置值的行为 `None`。
@@ -207,6 +209,7 @@ impl Setting {
         Self {
             id,
             advanced: false,
+            indented: false,
             keywords: &[],
             control,
             path: None,
@@ -217,6 +220,12 @@ impl Setting {
 
     const fn advanced(mut self) -> Self {
         self.advanced = true;
+        self.indented = true;
+        self
+    }
+
+    const fn indented(mut self) -> Self {
+        self.indented = true;
         self
     }
 
@@ -957,18 +966,18 @@ fn window_sections() -> Vec<Section> {
                 )
                 .path("clipboard.window.selectRangeOnOpen")
                 .keywords(&["window", "range", "all", "favorite", "open"])
-                .advanced(),
+                .indented(),
                 Setting::new(
                     "window.selectCategoryOnOpen",
                     Control::Select(Options::Values(OPEN_CATEGORIES)),
                 )
                 .path("clipboard.window.selectCategoryOnOpen")
                 .keywords(&["window", "category", "kind", "all", "open"])
-                .advanced(),
+                .indented(),
                 Setting::new("window.selectGroupOnOpen", Control::GroupSelect)
                     .path("clipboard.window.selectGroupOnOpen")
                     .keywords(&["window", "group", "folder", "all", "open"])
-                    .advanced(),
+                    .indented(),
             ],
         },
         Section {

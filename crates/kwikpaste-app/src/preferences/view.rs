@@ -295,12 +295,17 @@ struct Preferences {
     tab: TabId,
     /// 每个分组的更多选项展开状态，仅在此窗口存活期间保留。
     advanced_expanded: std::collections::HashSet<&'static str>,
+    general_section: usize,
     appearance_section: usize,
     window_section: usize,
+    symbols_section: usize,
+    paste_section: usize,
     organize_section: usize,
     capture_section: usize,
     shortcut_section: usize,
     data_section: usize,
+    extensions_section: usize,
+    about_section: usize,
     row_focus: RefCell<std::collections::HashMap<&'static str, Rc<RowFocus>>>,
     /// 各详情复用独立滚动区，返回时主列表的浏览位置不变。
     settings_detail: Option<&'static str>,
@@ -817,8 +822,23 @@ impl Preferences {
         let mut preferences = Self {
             tab,
             advanced_expanded: Default::default(),
+            general_section: if tab == TabId::General {
+                initial_section()
+            } else {
+                0
+            },
             appearance_section: 0,
             window_section: if tab == TabId::Window {
+                initial_section()
+            } else {
+                0
+            },
+            symbols_section: if tab == TabId::Symbols {
+                initial_section()
+            } else {
+                0
+            },
+            paste_section: if tab == TabId::Paste {
                 initial_section()
             } else {
                 0
@@ -839,6 +859,16 @@ impl Preferences {
                 0
             },
             data_section: 0,
+            extensions_section: if tab == TabId::Extensions {
+                initial_section()
+            } else {
+                0
+            },
+            about_section: if tab == TabId::About {
+                initial_section()
+            } else {
+                0
+            },
             row_focus: RefCell::new(row_focus),
             settings_detail: None,
             detail_scroll: ScrollHandle::new(),
@@ -2845,12 +2875,17 @@ impl Preferences {
                 })
             {
                 match tab {
+                    TabId::General => self.general_section = index,
                     TabId::Appearance => self.appearance_section = index,
                     TabId::Window => self.window_section = index,
+                    TabId::Symbols => self.symbols_section = index,
+                    TabId::Paste => self.paste_section = index,
                     TabId::Organize => self.organize_section = index,
                     TabId::Capture => self.capture_section = index,
                     TabId::Shortcuts => self.shortcut_section = index,
                     TabId::Data => self.data_section = index,
+                    TabId::Extensions => self.extensions_section = index,
+                    TabId::About => self.about_section = index,
                     _ => {}
                 }
                 if setting.advanced {
