@@ -858,7 +858,11 @@ impl Preferences {
             } else {
                 0
             },
-            appearance_section: 0,
+            appearance_section: if tab == TabId::Appearance {
+                initial_section()
+            } else {
+                0
+            },
             window_section: if tab == TabId::Window {
                 initial_section()
             } else {
@@ -889,7 +893,11 @@ impl Preferences {
             } else {
                 0
             },
-            data_section: 0,
+            data_section: if tab == TabId::Data {
+                initial_section()
+            } else {
+                0
+            },
             extensions_section: if tab == TabId::Extensions {
                 initial_section()
             } else {
@@ -5872,6 +5880,34 @@ pub(crate) fn search_matches(query: &str, title: &str, keywords: &[&str]) -> boo
             .any(|keyword| keyword.to_ascii_lowercase().contains(&query))
 }
 
+/// 分类标签在剪贴板文案里的类型键（链接与网盘各有独立文案）。
+fn tag_type_key(kind: TagKind) -> &'static str {
+    match kind {
+        TagKind::Link => "url",
+        TagKind::Cloud => "cloud",
+        TagKind::Email => "email",
+        TagKind::Color => "color",
+        TagKind::Path => "path",
+        TagKind::Image => "image",
+        TagKind::Video => "video",
+        TagKind::Audio => "audio",
+        TagKind::Document => "document",
+        TagKind::Archive => "archive",
+        TagKind::Code => "code",
+        TagKind::Executable => "executable",
+        TagKind::Font => "font",
+        TagKind::Design => "design",
+        TagKind::Files => "files",
+        TagKind::Directory => "directory",
+    }
+}
+
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{Keystroke, Modifiers};
@@ -6115,32 +6151,4 @@ mod tests {
         assert_eq!(order.last(), Some(&CaptureKind::Files));
         assert!(!reorder_capture_kinds(&mut order, CaptureKind::Files, last));
     }
-}
-
-/// 分类标签在剪贴板文案里的类型键（链接与网盘各有独立文案）。
-fn tag_type_key(kind: TagKind) -> &'static str {
-    match kind {
-        TagKind::Link => "url",
-        TagKind::Cloud => "cloud",
-        TagKind::Email => "email",
-        TagKind::Color => "color",
-        TagKind::Path => "path",
-        TagKind::Image => "image",
-        TagKind::Video => "video",
-        TagKind::Audio => "audio",
-        TagKind::Document => "document",
-        TagKind::Archive => "archive",
-        TagKind::Code => "code",
-        TagKind::Executable => "executable",
-        TagKind::Font => "font",
-        TagKind::Design => "design",
-        TagKind::Files => "files",
-        TagKind::Directory => "directory",
-    }
-}
-
-fn is_hex_color(value: &str) -> bool {
-    value.len() == 7
-        && value.starts_with('#')
-        && value[1..].chars().all(|ch| ch.is_ascii_hexdigit())
 }

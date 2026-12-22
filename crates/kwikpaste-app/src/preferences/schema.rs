@@ -484,12 +484,6 @@ fn general_sections(portable: bool) -> Vec<Section> {
             Setting::new("control.dockIcon", Control::Switch)
                 .path("general.dockIcon")
                 .keywords(&["dock", "taskbar", "icon"]),
-            Setting::new(
-                "appearance.language",
-                Control::Select(Options::Values(LANGUAGES)),
-            )
-            .path("appearance.language")
-            .keywords(&["language", "locale", "english"]),
         ],
     }];
     sections.push(Section {
@@ -748,6 +742,12 @@ fn appearance_sections() -> Vec<Section> {
                         "模糊",
                     ]),
                 Setting::new(
+                    "appearance.language",
+                    Control::Select(Options::Values(LANGUAGES)),
+                )
+                .path("appearance.language")
+                .keywords(&["language", "locale", "english"]),
+                Setting::new(
                     "appearance.textSize",
                     Control::Segmented(Options::Values(TEXT_SIZES)),
                 )
@@ -761,6 +761,35 @@ fn appearance_sections() -> Vec<Section> {
                     "字号",
                     "字体",
                     "文字大小",
+                ]),
+            ],
+        },
+        Section {
+            id: "motion",
+            settings: vec![
+                Setting::new(
+                    "motion.effects",
+                    Control::Segmented(Options::Values(MOTION_MODES)),
+                )
+                .path("appearance.motion")
+                .keywords(&[
+                    "motion",
+                    "animation",
+                    "animate",
+                    "transition",
+                    "reduce",
+                    "动效",
+                    "动画",
+                    "过渡",
+                    "减弱",
+                ]),
+                Setting::new(
+                    "window.smoothScroll",
+                    Control::Segmented(Options::Values(SMOOTH_SCROLLS)),
+                )
+                .path("clipboard.window.smoothScroll")
+                .keywords(&[
+                    "scroll", "smooth", "wheel", "mouse", "speed", "滚动", "滚轮", "平滑", "速度",
                 ]),
             ],
         },
@@ -930,35 +959,6 @@ fn window_sections() -> Vec<Section> {
                     .path("clipboard.window.selectGroupOnOpen")
                     .keywords(&["window", "group", "folder", "all", "open"])
                     .indented(),
-            ],
-        },
-        Section {
-            id: "motion",
-            settings: vec![
-                Setting::new(
-                    "motion.effects",
-                    Control::Segmented(Options::Values(MOTION_MODES)),
-                )
-                .path("appearance.motion")
-                .keywords(&[
-                    "motion",
-                    "animation",
-                    "animate",
-                    "transition",
-                    "reduce",
-                    "动效",
-                    "动画",
-                    "过渡",
-                    "减弱",
-                ]),
-                Setting::new(
-                    "window.smoothScroll",
-                    Control::Segmented(Options::Values(SMOOTH_SCROLLS)),
-                )
-                .path("clipboard.window.smoothScroll")
-                .keywords(&[
-                    "scroll", "smooth", "wheel", "mouse", "speed", "滚动", "滚轮", "平滑", "速度",
-                ]),
             ],
         },
         Section {
@@ -1319,6 +1319,11 @@ fn data_sections() -> Vec<Section> {
                 )
                 .path("clipboard.history.storageLimitAction")
                 .keywords(&["storage", "limit", "cleanup", "remind"]),
+            ],
+        },
+        Section {
+            id: "cleanup",
+            settings: vec![
                 Setting::new("history.cleanupStatus", Control::CleanupStatus).keywords(&[
                     "cleanup",
                     "status",
@@ -1523,7 +1528,7 @@ mod tests {
         };
         assert_eq!(
             find("appearance.language"),
-            (TabId::General, "startup", false)
+            (TabId::Appearance, "appearance", false)
         );
         assert_eq!(find("actions.visible"), (TabId::Appearance, "cards", false));
         assert_eq!(
@@ -1543,10 +1548,10 @@ mod tests {
             find("appearance.showOriginalPreview"),
             (TabId::Window, "preview", false)
         );
-        assert_eq!(find("motion.effects"), (TabId::Window, "motion", false));
+        assert_eq!(find("motion.effects"), (TabId::Appearance, "motion", false));
         assert_eq!(
             find("window.smoothScroll"),
-            (TabId::Window, "motion", false)
+            (TabId::Appearance, "motion", false)
         );
         assert_eq!(find("capture.order"), (TabId::Capture, "capture", false));
         assert_eq!(
@@ -1570,17 +1575,23 @@ mod tests {
             find("actions.deleteConfirm"),
             (TabId::Organize, "deleteProtection", false)
         );
-        for id in ["history.retention", "history.maxCount", "history.rules"] {
+        for id in [
+            "history.retention",
+            "history.maxCount",
+            "history.rules",
+            "localData.storageLimit",
+            "localData.storageLimitAction",
+        ] {
             assert_eq!(find(id), (TabId::Data, "retention", false));
         }
-        assert_eq!(
-            find("localData.storageLimit"),
-            (TabId::Data, "retention", false)
-        );
-        assert_eq!(
-            find("localData.cleanCache"),
-            (TabId::Data, "retention", false)
-        );
+        for id in [
+            "history.cleanupStatus",
+            "localData.cleanCache",
+            "localData.missingFiles",
+            "localData.clearHistory",
+        ] {
+            assert_eq!(find(id), (TabId::Data, "cleanup", false));
+        }
         assert_eq!(
             find("localData.dataDirectory"),
             (TabId::Data, "backup", false)
@@ -1609,7 +1620,7 @@ mod tests {
         for (sections, names) in [
             (
                 appearance_sections(),
-                &["appearance", "layout", "cards", "categoryTags"][..],
+                &["appearance", "motion", "layout", "cards", "categoryTags"][..],
             ),
             (
                 shortcut_sections(),
@@ -1674,14 +1685,14 @@ mod tests {
     }
 
     #[test]
-    fn keep_rules_visible_and_keep_clear_at_retention_bottom() {
+    fn keep_rules_visible_and_keep_clear_in_cleanup_tab() {
         let sections = data_sections();
         assert_eq!(
             sections
                 .iter()
                 .map(|section| section.id)
                 .collect::<Vec<_>>(),
-            ["overview", "retention", "backup"]
+            ["overview", "retention", "cleanup", "backup"]
         );
         let rule = sections
             .iter()
@@ -1701,6 +1712,15 @@ mod tests {
                 "history.rules",
                 "localData.storageLimit",
                 "localData.storageLimitAction",
+            ]
+        );
+        assert_eq!(
+            sections[2]
+                .settings
+                .iter()
+                .map(|setting| setting.id)
+                .collect::<Vec<_>>(),
+            [
                 "history.cleanupStatus",
                 "localData.cleanCache",
                 "localData.missingFiles",

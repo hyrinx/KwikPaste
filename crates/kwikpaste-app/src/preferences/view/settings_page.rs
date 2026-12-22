@@ -423,9 +423,6 @@ impl Preferences {
                 "localData.storageLimit" => {
                     Some(i18n::t("preferences:navigation.dataGroups.storage"))
                 }
-                "localData.cleanCache" => {
-                    Some(i18n::t("preferences:navigation.dataGroups.maintenance"))
-                }
                 "localData.clearHistory" => {
                     Some(i18n::t("preferences:navigation.dataGroups.danger"))
                 }

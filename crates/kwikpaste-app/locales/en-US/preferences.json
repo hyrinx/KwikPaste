@@ -486,7 +486,6 @@
     "customDensity": "Switch to custom",
     "dataGroups": {
       "danger": "Danger zone",
-      "maintenance": "Maintenance",
       "retention": "Auto retention",
       "storage": "Storage limit"
     },
@@ -923,6 +922,9 @@
       "cards": {
         "title": "Cards"
       },
+      "cleanup": {
+        "title": "Cleanup"
+      },
       "copy": {
         "title": "Copy"
       },
@@ -984,7 +986,7 @@
         "title": "Preview"
       },
       "retention": {
-        "title": "Retention & Cleanup"
+        "title": "Retention"
       },
       "search": {
         "title": "Search"
@@ -999,7 +1001,7 @@
         "title": "Sorting"
       },
       "startup": {
-        "title": "Startup, Icons & Language"
+        "title": "Startup & Icons"
       },
       "updates": {
         "title": "Updates"

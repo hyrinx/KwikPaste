@@ -478,7 +478,6 @@
     "customDensity": "切换到自定义",
     "dataGroups": {
       "danger": "危险区",
-      "maintenance": "数据维护",
       "retention": "自动保留",
       "storage": "存储上限"
     },
@@ -905,6 +904,9 @@
       "cards": {
         "title": "卡片内容"
       },
+      "cleanup": {
+        "title": "清理与回收"
+      },
       "copy": {
         "title": "复制"
       },
@@ -966,7 +968,7 @@
         "title": "预览"
       },
       "retention": {
-        "title": "保留与清理"
+        "title": "保留策略"
       },
       "search": {
         "title": "搜索"
@@ -981,7 +983,7 @@
         "title": "列表排序"
       },
       "startup": {
-        "title": "启动、图标与语言"
+        "title": "启动与图标"
       },
       "updates": {
         "title": "更新"
