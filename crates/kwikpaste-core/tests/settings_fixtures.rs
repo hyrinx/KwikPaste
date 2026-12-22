@@ -226,6 +226,7 @@ fn customized_settings_round_trip_exactly() {
     expected["shortcuts"]["doubleTap"] = serde_json::json!({"key": "disabled", "side": "any"});
     expected["clipboard"]["content"]["hideFavoritesInAll"] = Value::Bool(false);
     expected["clipboard"]["content"]["pasteThenHideWindow"] = Value::Bool(true);
+    expected["clipboard"]["content"]["pasteImageAsFile"] = Value::Bool(true);
     // 旧夹具的分散鼠标设置迁移成统一绑定表，旧键不再写回。
     expected["clipboard"]["content"]
         .as_object_mut()

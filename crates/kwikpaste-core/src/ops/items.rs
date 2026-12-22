@@ -21,11 +21,14 @@ use crate::db::items::{
     restore_item_original_content, toggle_item_favorite, toggle_item_pinned, touch_item_last_used,
     update_item_group, update_item_note, update_item_text_content, ReorderAnchor, ReorderSection,
 };
-use crate::db::models::{ClipboardItem, ClipboardItemQuery, ClipboardItemRef, ClipboardKind};
+use crate::db::models::{
+    ClipboardItem, ClipboardItemQuery, ClipboardItemRef, ClipboardKind, Platform,
+};
 use crate::db::overview::{clear_scope, ClearScope};
 use crate::error::{AppError, Result};
 use crate::events::CoreEvent;
 use crate::i18n::commands::{label, Key};
+use crate::platform::PlatformServices;
 use crate::root::{Core, CoreInner};
 use crate::sync::remote::{self, MetaChange};
 
@@ -356,6 +359,44 @@ fn image_origin_path(images: &clipboard::ImageStore, file_name: &str) -> Result<
     Ok(source)
 }
 
+/// 粘贴图片时是否自动按文件写回：设置开启，且当前前台是桌面或资源管理器。
+fn paste_image_as_file(core: &Core, item: &ClipboardItem) -> bool {
+    if item.kind != ClipboardKind::Image {
+        return false;
+    }
+    if !core.settings().clipboard.content.paste_image_as_file {
+        return false;
+    }
+    paste_target_is_file_manager(&*core.0.platform())
+}
+
+/// 前台目标是否是桌面或资源管理器：Windows 看 `explorer.exe`，macOS 看 Finder。
+fn paste_target_is_file_manager(platform: &dyn PlatformServices) -> bool {
+    let Some(app) = platform.frontmost_app() else {
+        return false;
+    };
+
+    match app.platform {
+        Platform::Windows => Path::new(&app.id)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe")),
+        Platform::Macos => app.id == "com.apple.finder",
+    }
+}
+
+/// 按粘贴设置把记录写回剪贴板；图片贴到桌面 / 资源管理器时改写为原图文件列表。
+async fn write_paste_payload(core: &Core, item: &ClipboardItem, write_plain: bool) -> Result<()> {
+    if paste_image_as_file(core, item) {
+        let path = original_image_path(&core.0, item)?
+            .to_string_lossy()
+            .into_owned();
+        write_file_list(&core.0, vec![path])
+    } else {
+        write_item(&core.0, item.clone(), write_plain).await
+    }
+}
+
 /// 删除一条记录，图片记录连带删除原图与缩略图（删文件失败只记日志）。远程同步收到的删除也走这里。
 pub(crate) async fn delete_one(core: &CoreInner, id: &str) -> Result<()> {
     let _ocr = core.ocr.suspend().await;
@@ -561,7 +602,8 @@ impl Core {
         .await
     }
 
-    /// 粘贴的 core 部分：按「粘贴时去除格式」「粘贴文件为路径」设置写回剪贴板并记一次使用。
+    /// 粘贴的 core 部分：按「粘贴时去除格式」「粘贴文件为路径」设置写回剪贴板并记一次使用；
+    /// 图片且开启「桌面粘贴图片为文件」、当前前台是桌面 / 资源管理器时，改写为原图文件列表。
     /// 宿主随后隐藏窗口（固定时让出键盘焦点）、等窗口真正让出焦点，再注入粘贴按键。
     pub async fn prepare_paste(&self, id: &str, plain: bool) -> Result<()> {
         let core = self.clone();
@@ -577,7 +619,7 @@ impl Core {
                 content.paste_files_as_path,
             );
 
-            write_item(&core.0, item.clone(), write_plain).await?;
+            write_paste_payload(&core, &item, write_plain).await?;
             mark_item_reused_if_enabled(&core.0, &pool, &id, item.kind).await
         })
         .await
@@ -720,7 +762,7 @@ impl Core {
                 content.paste_files_as_path,
             );
 
-            write_item(&core.0, item.clone(), write_plain).await?;
+            write_paste_payload(&core, &item, write_plain).await?;
             mark_item_reused_if_enabled(&core.0, &pool, &id, item.kind).await?;
             Ok(Some(guard.into_ticket(&item)))
         })

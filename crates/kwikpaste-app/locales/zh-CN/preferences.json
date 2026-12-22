@@ -1413,6 +1413,10 @@
           "description": "只粘贴路径，不粘贴文件本身。",
           "title": "默认文件路径粘贴"
         },
+        "imageAsFile": {
+          "description": "粘贴图片到桌面或资源管理器时，自动保存为文件粘贴过去。",
+          "title": "桌面粘贴图片为文件"
+        },
         "hideWindow": {
           "description": "从历史粘贴后隐藏剪贴板窗口。",
           "title": "粘贴后隐藏窗口"

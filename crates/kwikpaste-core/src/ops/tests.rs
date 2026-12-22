@@ -764,6 +764,56 @@ fn paste_image_as_file_uses_original_and_suppresses_writeback() {
 }
 
 #[test]
+fn paste_image_on_desktop_writes_original_file_when_enabled() {
+    let fixture = Fixture::new();
+    let core = fixture.start();
+    fixture
+        .platform
+        .set_frontmost("C:/Windows/explorer.exe", "explorer");
+    let png = sample_png(4, 4);
+    let image = copy_in(
+        &core,
+        MemoryState {
+            png: Some(png.clone()),
+            ..MemoryState::default()
+        },
+    )
+    .unwrap();
+    let source = block_on(core.prepare_image_save(&image)).unwrap().source;
+
+    block_on(core.prepare_paste(&image, false)).unwrap();
+    assert_eq!(
+        fixture.clipboard.snapshot(),
+        MemoryState {
+            files: Some(vec![source.to_string_lossy().into_owned()]),
+            ..MemoryState::default()
+        }
+    );
+
+    fixture
+        .platform
+        .set_frontmost("C:/Apps/Editor.exe", "Editor");
+    block_on(core.prepare_paste(&image, false)).unwrap();
+    assert_eq!(
+        fixture.clipboard.snapshot().png.as_deref(),
+        Some(png.as_slice())
+    );
+
+    block_on(core.update_settings(json!({"clipboard": {"content": {
+        "pasteImageAsFile": false
+    }}})))
+    .unwrap();
+    fixture
+        .platform
+        .set_frontmost("C:/Windows/explorer.exe", "explorer");
+    block_on(core.prepare_paste(&image, false)).unwrap();
+    assert_eq!(
+        fixture.clipboard.snapshot().png.as_deref(),
+        Some(png.as_slice())
+    );
+}
+
+#[test]
 fn fragments_and_word_split_follow_the_record() {
     let fixture = Fixture::new();
     let core = fixture.start();

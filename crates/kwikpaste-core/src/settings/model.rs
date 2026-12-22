@@ -596,6 +596,8 @@ pub struct Content {
     pub paste_plain: bool,
     /// 粘贴文件记录时，默认写入路径文本而不是文件本身。
     pub paste_files_as_path: bool,
+    /// 粘贴图片到桌面或资源管理器时，自动改写成原图文件列表（粘贴为文件）。
+    pub paste_image_as_file: bool,
     /// 鼠标悬停时显示原始内容预览（HTML/RTF 渲染前的原文）。
     pub show_original_preview: bool,
     /// 删除普通条目前是否需要二次确认；收藏 / 置顶条目由各自确认开关单独控制。
@@ -632,6 +634,7 @@ impl Default for Content {
             paste_then_hide_window: true,
             paste_plain: false,
             paste_files_as_path: false,
+            paste_image_as_file: true,
             show_original_preview: true,
             delete_confirm: true,
             delete_favorite_items: false,

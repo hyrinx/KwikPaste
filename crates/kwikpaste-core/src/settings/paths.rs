@@ -35,6 +35,8 @@ pub const SCROLL_TO_TOP_ON_OPEN: &str = "clipboard.window.scrollToTopOnOpen";
 pub const MOUSE_BINDINGS: &str = "clipboard.content.mouseBindings";
 /// 历史列表默认排序（`Content::sort`）。
 pub const SORT: &str = "clipboard.content.sort";
+/// 粘贴图片到桌面或资源管理器时自动作为文件（`Content::paste_image_as_file`）。
+pub const PASTE_IMAGE_AS_FILE: &str = "clipboard.content.pasteImageAsFile";
 
 /// 改了就要重新排版列表的设置。
 pub const LIST_LAYOUT: [&str; 8] = [
@@ -55,7 +57,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, SettingsDelta};
 
-    const ALL: [&str; 13] = [
+    const ALL: [&str; 14] = [
         CUSTOM_RULES,
         LAYOUT,
         TEXT_MAX_LINES,
@@ -69,6 +71,7 @@ mod tests {
         SCROLL_TO_TOP_ON_OPEN,
         MOUSE_BINDINGS,
         SORT,
+        PASTE_IMAGE_AS_FILE,
     ];
 
     fn pointer(path: &str) -> String {

@@ -1045,6 +1045,19 @@ fn paste_sections() -> Vec<Section> {
                 Setting::new("paste.fileMode", Control::Switch)
                     .path("clipboard.content.pasteFilesAsPath")
                     .keywords(&["file", "path", "paste"]),
+                Setting::new("paste.imageAsFile", Control::Switch)
+                    .path("clipboard.content.pasteImageAsFile")
+                    .keywords(&[
+                        "image",
+                        "picture",
+                        "file",
+                        "desktop",
+                        "explorer",
+                        "图片",
+                        "桌面",
+                        "资源管理器",
+                        "文件",
+                    ]),
                 Setting::new("paste.sound", Control::Switch)
                     .path("clipboard.feedback.pasteSound")
                     .keywords(&["sound", "feedback", "paste", "音效", "提示音", "声音"]),

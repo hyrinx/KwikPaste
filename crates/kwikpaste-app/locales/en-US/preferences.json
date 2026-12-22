@@ -1431,6 +1431,10 @@
           "description": "Paste the path instead of the file itself.",
           "title": "Paste File Paths by Default"
         },
+        "imageAsFile": {
+          "description": "When pasting an image onto the desktop or File Explorer, save it as a file and paste the file instead.",
+          "title": "Paste Images as Files on Desktop"
+        },
         "hideWindow": {
           "description": "Hide the clipboard window after pasting from history.",
           "title": "Hide Window After Paste"

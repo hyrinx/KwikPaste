@@ -3,7 +3,7 @@
 //! # UI 怎么接
 //! - **粘贴**（列表 `ListIntent::Paste`、Enter；Mod+Enter 是纯文本粘贴；窗口内 Ctrl/⌘+数字粘贴第 N 张
 //!   可见卡片）：[`paste`]`(cx, id, plain, keep_visible)`。流程：`Core::prepare_paste` 按「粘贴时去除格式」
-//!   「粘贴文件为路径」写回剪贴板并记一次使用 → 让出前台（编辑态先把前台还给进入前的窗口；
+//!   「粘贴文件为路径」写回剪贴板（图片粘到桌面 / 资源管理器时按设置改写为原图文件）并记一次使用 → 让出前台（编辑态先把前台还给进入前的窗口；
 //!   `keep_visible` 为假且设置「粘贴后隐藏窗口」开启时隐藏面板，固定面板时传真）→ 面板原先可见就等 50 ms → 注入粘贴键
 //!   （Windows Ctrl+V，WindTerm 等少数终端 Shift+Insert；macOS ⌘V）。
 //!   列表经 `clipboard::view::host::PlatformHost` 调到这里（`keep_visible` 先传假）；粘贴的就是列表给的 id，「当前项是不是刚复制的那条」由列表负责。
