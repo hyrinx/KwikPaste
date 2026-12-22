@@ -482,6 +482,14 @@ fn meta(
                 .overflow_hidden()
                 .child(hinted_icon(env, item, hint, app_icon_state))
                 .child(type_tag(env, item.type_key()))
+                .children(
+                    image_size_label(item.kind, item.width, item.height).map(|label| {
+                        div()
+                            .flex_none()
+                            .child(SharedString::from(label))
+                            .into_any_element()
+                    }),
+                )
                 .children(origin.map(|origin| {
                     div()
                         .min_w_0()
@@ -675,6 +683,16 @@ fn tag_capsule(env: &CardEnv<'_>, kind: TagKind) -> Div {
         .bg(background)
         .text_color(tag.foreground)
         .child(tag_label(kind))
+}
+
+/// 图片记录在类型标签后显示的原始像素尺寸，如 `1920 × 1080`；宽高未知或不是图片时留空。
+fn image_size_label(kind: ItemKind, width: Option<u32>, height: Option<u32>) -> Option<String> {
+    if kind != ItemKind::Image {
+        return None;
+    }
+    let width = width.filter(|w| *w > 0)?;
+    let height = height.filter(|h| *h > 0)?;
+    Some(format!("{width} × {height}"))
 }
 
 /// 分类标签在卡片上显示的文字，与类型标签文案同源。
@@ -1425,7 +1443,26 @@ fn status_marks(tokens: &SemanticTokens, favorite: bool, pinned: bool, sensitive
 mod tests {
     use kwikpaste_core::clipboard::SnippetKind;
 
-    use super::{note_line, snippet_open_url};
+    use super::{image_size_label, note_line, snippet_open_url};
+    use crate::clipboard::model::item::ItemKind;
+
+    #[test]
+    fn only_images_with_dimensions_show_size() {
+        assert_eq!(
+            image_size_label(ItemKind::Image, Some(1920), Some(1080)).as_deref(),
+            Some("1920 × 1080")
+        );
+        assert_eq!(image_size_label(ItemKind::Image, Some(0), Some(1080)), None);
+        assert_eq!(image_size_label(ItemKind::Image, Some(1920), None), None);
+        assert_eq!(
+            image_size_label(ItemKind::Text, Some(1920), Some(1080)),
+            None
+        );
+        assert_eq!(
+            image_size_label(ItemKind::Files, Some(1920), Some(1080)),
+            None
+        );
+    }
 
     #[test]
     fn multi_line_notes_join_into_one_line() {
