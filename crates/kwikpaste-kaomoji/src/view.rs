@@ -445,7 +445,7 @@ impl KaomojiView {
         div()
             .flex()
             .flex_none()
-            .h(space(8.))
+            .h(space(9.))
             .items_center()
             .justify_between()
             .px(space(3.))

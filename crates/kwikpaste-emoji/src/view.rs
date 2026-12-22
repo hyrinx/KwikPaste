@@ -1109,7 +1109,7 @@ impl EmojiView {
         div()
             .flex()
             .flex_none()
-            .h(space((32.) / 4.))
+            .h(space(9.))
             .items_center()
             .justify_between()
             .px(space((12.) / 4.))
