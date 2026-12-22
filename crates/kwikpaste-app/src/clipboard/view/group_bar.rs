@@ -684,7 +684,8 @@ impl Render for GroupBar {
             .overflow_hidden()
             .px(space(PADDING / 4.))
             .pb(space(1.5));
-        let drag_area = div().flex_1().min_w_0().h(space(7.)).window_drag_area();
+        // 与 24 px 按钮同高，切换剪贴板 / 工具页签时整条栏的高度不跳。
+        let drag_area = div().flex_1().min_w_0().h(space(6.)).window_drag_area();
 
         let mut leading: Vec<AnyElement>;
         let mut separators = 0usize;
@@ -701,7 +702,7 @@ impl Render for GroupBar {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .h(space(7.))
+                            .h(space(6.))
                             .window_drag_area()
                             .into_any_element(),
                     ),
