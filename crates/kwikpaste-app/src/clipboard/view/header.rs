@@ -747,7 +747,8 @@ impl Render for Header {
             .items_center()
             .gap(space(2.))
             .px(space((12.) / 4.))
-            .py(space(2.5))
+            .pt(space((12.) / 4.))
+            .pb(space((8.) / 4.))
             .child(
                 icon_button(
                     cx,
@@ -820,6 +821,7 @@ impl Render for Header {
                     }))
                     .child(
                         Input::search(&self.input)
+                            .small()
                             .hint_key(hint(PanelAction::FocusSearch))
                             .accessibility_label(t("clipboard:header.searchPlaceholder"))
                             // 表情 / 颜文字页面的筛选菜单（时间 / 应用 / 类型）不适用，只留输入框。
