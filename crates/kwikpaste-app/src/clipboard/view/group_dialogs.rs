@@ -853,21 +853,7 @@ impl Render for GroupManager {
                             .iter()
                             .enumerate()
                             .map(|(index, group)| self.row(index, group, cx)),
-                    )
-                    .when(embedded && groups.is_empty(), |list| {
-                        list.child(
-                            div()
-                                .px(space(3.))
-                                .py(space(3.))
-                                .rounded(theme::radius::LG)
-                                .border_1()
-                                .border_dashed()
-                                .border_color(tokens.border_disabled)
-                                .kp_text(TextSize::Xs)
-                                .text_color(tokens.text.muted)
-                                .child(t("preferences:groupBarLayout.empty")),
-                        )
-                    }),
+                    ),
             )
     }
 }

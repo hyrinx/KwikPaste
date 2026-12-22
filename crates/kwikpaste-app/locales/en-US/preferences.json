@@ -317,8 +317,7 @@
   "groupBarLayout": {
     "add": "Add Group",
     "builtin": "Built-in Groups",
-    "custom": "Custom Groups",
-    "empty": "No custom groups yet. Click \"Add Group\" above to create one."
+    "custom": "Custom Groups"
   },
   "imageText": {
     "checking": "Checking text recognition on this system…",
@@ -1007,6 +1006,9 @@
       },
       "sort": {
         "title": "Sorting"
+      },
+      "sourceFilter": {
+        "title": "Source Filter"
       },
       "startup": {
         "title": "Startup & Icons"

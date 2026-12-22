@@ -316,8 +316,7 @@
   "groupBarLayout": {
     "add": "新增分组",
     "builtin": "内置分组",
-    "custom": "自定义分组",
-    "empty": "还没有自定义分组，点上方「新增分组」创建。"
+    "custom": "自定义分组"
   },
   "imageText": {
     "checking": "正在检查系统的文字识别能力…",
@@ -990,6 +989,9 @@
       "sort": {
         "title": "列表排序"
       },
+      "sourceFilter": {
+        "title": "来源过滤"
+      },
       "startup": {
         "title": "启动与图标"
       },
@@ -1020,7 +1022,6 @@
       },
       "actions": {
         "deleteConfirm": {
-          "description": "可在「删除」页签单独设置收藏与置顶记录的删除保护。",
           "title": "删除普通记录前确认"
         },
         "deleteFavoriteConfirm": {

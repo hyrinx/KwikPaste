@@ -1145,6 +1145,14 @@ fn capture_sections() -> Vec<Section> {
             ],
         },
         Section {
+            id: "sourceFilter",
+            settings: vec![
+                Setting::new("source.excludedApps", Control::AppExclusion)
+                    .path("clipboard.filters.excludedAppIds")
+                    .keywords(&["exclude", "ignore", "app", "source", "黑名单", "排除应用"]),
+            ],
+        },
+        Section {
             id: "sensitive",
             settings: vec![
                 Setting::new("sensitive.collectSecrets", Control::Switch)
@@ -1153,9 +1161,6 @@ fn capture_sections() -> Vec<Section> {
                 Setting::new("sensitive.redactSecrets", Control::Switch)
                     .path("clipboard.sensitive.redactSecrets")
                     .keywords(&["token", "key", "secret", "redact", "mask"]),
-                Setting::new("source.excludedApps", Control::AppExclusion)
-                    .path("clipboard.filters.excludedAppIds")
-                    .keywords(&["exclude", "ignore", "app", "source", "黑名单", "排除应用"]),
             ],
         },
     ]
@@ -1556,7 +1561,7 @@ mod tests {
         assert_eq!(find("capture.order"), (TabId::Capture, "capture", false));
         assert_eq!(
             find("source.excludedApps"),
-            (TabId::Capture, "sensitive", false)
+            (TabId::Capture, "sourceFilter", false)
         );
         assert_eq!(
             find("organizing.groupBarLayout"),

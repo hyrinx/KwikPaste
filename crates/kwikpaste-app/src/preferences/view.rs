@@ -3315,19 +3315,8 @@ impl Preferences {
             );
         let label = row_label(title, description, tokens)
             .when(full_width, |label| label.w_full())
-            .when(can_wrap, |label| label.flex_basis(rems(10.)));
-        let label = if let Some(path) = path.filter(|_| switch_label_enabled(setting) && !disabled)
-        {
-            let current = values::get_bool(&settings_json, path);
-            label
-                .id(SharedString::from(format!("setting-label-{}", setting.id)))
-                .cursor_pointer()
-                .hover(|style| style.text_color(tokens.accent.text))
-                .on_click(cx.listener(move |this, _, _, cx| this.update(path, json!(!current), cx)))
-                .into_any_element()
-        } else {
-            label.into_any_element()
-        };
+            .when(can_wrap, |label| label.flex_basis(rems(10.)))
+            .into_any_element();
         let row = row_frame(first, tokens)
             .when(can_wrap, |row| row.flex_wrap().gap_y(space(2.)))
             .when(full_width, |row| {
@@ -3381,34 +3370,6 @@ pub(super) fn double_tap_controls(
         .child(side_control)
         .child(key_control)
         .into_any_element()
-}
-
-/// 点击说明区也可切换单一低风险偏好。系统权限、隐私、同步与删除保护始终由控件明确操作。
-fn switch_label_enabled(setting: &Setting) -> bool {
-    matches!(setting.control, Control::Switch)
-        && matches!(
-            setting.id,
-            "appearance.headerRow"
-                | "paste.quickSnippets"
-                | "paste.quickSnippetColors"
-                | "window.scrollToTopOnOpen"
-                | "search.defaultFocus"
-                | "search.clearOnHide"
-                | "preview.hover"
-                | "preview.space"
-                | "appearance.showOriginalPreview"
-                | "copy.hideWindow"
-                | "paste.hideWindow"
-                | "paste.plainDefault"
-                | "paste.fileMode"
-                | "copy.plainDefault"
-                | "copy.sound"
-                | "paste.sound"
-                | "organizing.hideFavoritesInAll"
-                | "organizing.autoFavorite"
-                | "copy.updateOnReuse"
-                | "shortcuts.pauseInFullscreen"
-        )
 }
 
 /// 导出弹框的两种产物：可完整恢复的 `.kwikpastebak` 备份包，或给人看的 Excel / Markdown。
