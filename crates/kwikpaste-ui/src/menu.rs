@@ -178,15 +178,16 @@ const SUBMENU_MAX_WIDTH: Rems = space(60.);
 const SUBMENU_ROW_CHROME: Rems = space(16.);
 
 /// `label_max_width`：名字的最宽宽度，超出截断。gpui-component 包在外面的行没有 `min_w_0`，
-/// 只能从名字这一层限宽。
+/// 只能从名字这一层限宽。`scrollable` 为 false 时菜单不限高、不出现滚动条，全部条目直接展开。
 fn build_menu(
     menu: PopupMenu,
     entries: Vec<MenuEntry>,
     label_max_width: Option<Pixels>,
+    scrollable: bool,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
-    let menu = menu.scrollable(true);
+    let menu = menu.scrollable(scrollable);
     entries.into_iter().fold(menu, |menu, entry| match entry {
         MenuEntry::Separator => menu.separator(),
         MenuEntry::Submenu(submenu) => {
@@ -199,7 +200,7 @@ fn build_menu(
                 submenu.label,
                 window,
                 cx,
-                // 来源应用这类子菜单可能很长、名字很宽：限高滚动、名字截断，否则会超出面板被裁掉。
+                // 来源应用这类子菜单可能很长、名字很宽：限宽、按需限高滚动，否则会超出面板被裁掉。
                 move |menu, window, cx| {
                     let rem = window.rem_size();
                     let max_width = SUBMENU_MAX_WIDTH
@@ -207,9 +208,10 @@ fn build_menu(
                         .min(window.bounds().size.width / 2.);
                     let label_max_width = max_width - SUBMENU_ROW_CHROME.to_pixels(rem);
                     build_menu(
-                        menu.scrollable(true),
+                        menu.scrollable(scrollable),
                         entries.clone(),
                         Some(label_max_width),
+                        scrollable,
                         window,
                         cx,
                     )
@@ -321,7 +323,7 @@ where
     element
         .context_menu(move |menu, window, cx| {
             let entries = build(window, cx);
-            let menu = build_menu(menu, entries, None, window, cx);
+            let menu = build_menu(menu, entries, None, false, window, cx);
             if !menu.is_empty() {
                 window.focus(&menu.focus_handle(cx), cx);
             }
@@ -369,7 +371,7 @@ impl MenuTrigger {
     ) -> AnyElement {
         self.dropdown_menu(move |menu, window, cx| {
             let entries = build(window, cx);
-            build_menu(menu, entries, None, window, cx)
+            build_menu(menu, entries, None, true, window, cx)
         })
         .into_any_element()
     }
@@ -402,7 +404,7 @@ impl MenuTrigger {
 
                 let entries = build(window, cx);
                 let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
-                    build_menu(menu, entries, None, window, cx)
+                    build_menu(menu, entries, None, false, window, cx)
                 });
                 window.focus(&menu.focus_handle(cx), cx);
                 let popover = cx.entity().downgrade();
