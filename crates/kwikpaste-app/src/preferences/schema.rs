@@ -1185,17 +1185,6 @@ fn organize_sections() -> Vec<Section> {
             ],
         },
         Section {
-            id: "organizing",
-            settings: vec![
-                Setting::new("organizing.hideFavoritesInAll", Control::Switch)
-                    .path("clipboard.content.hideFavoritesInAll")
-                    .keywords(&["favorite", "hide", "all", "收藏", "隐藏"]),
-                Setting::new("organizing.autoFavorite", Control::Switch)
-                    .path("clipboard.content.autoFavorite")
-                    .keywords(&["note", "favorite", "auto"]),
-            ],
-        },
-        Section {
             id: "organizeRules",
             settings: vec![
                 Setting::new("autoGroupRules", Control::AutoGroupRules)
@@ -1223,6 +1212,17 @@ fn organize_sections() -> Vec<Section> {
                         "复用",
                         "重新使用",
                     ]),
+            ],
+        },
+        Section {
+            id: "organizing",
+            settings: vec![
+                Setting::new("organizing.hideFavoritesInAll", Control::Switch)
+                    .path("clipboard.content.hideFavoritesInAll")
+                    .keywords(&["favorite", "hide", "all", "收藏", "隐藏"]),
+                Setting::new("organizing.autoFavorite", Control::Switch)
+                    .path("clipboard.content.autoFavorite")
+                    .keywords(&["note", "favorite", "auto"]),
             ],
         },
         Section {

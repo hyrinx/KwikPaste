@@ -12,9 +12,10 @@
 use std::{collections::HashSet, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathPromptOptions, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, svg,
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, PathPromptOptions, Pixels, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    prelude::FluentBuilder as _, svg,
 };
 use kwikpaste_ui::{
     Button, ButtonSize, Checkbox, ConfirmSpec, DialogSpec, IconName, Input, KpStyled as _,
@@ -475,6 +476,7 @@ struct DraggedGroup {
 /// 拖动时跟着指针的那一行。
 struct DragPreview {
     group: Group,
+    bounds: Bounds<Pixels>,
 }
 
 impl Render for DragPreview {
@@ -484,8 +486,9 @@ impl Render for DragPreview {
         div()
             .flex()
             .items_center()
-            .gap(space((8.) / 4.))
-            .h(space((32.) / 4.))
+            .gap(space(2.))
+            .w(self.bounds.size.width)
+            .h(self.bounds.size.height)
             .px(space((12.) / 4.))
             .rounded(radius::MD)
             .border_1()
@@ -494,6 +497,11 @@ impl Render for DragPreview {
             .shadow(tokens.shadow.overlay.to_vec())
             .kp_text(TextSize::Sm)
             .text_color(tokens.text.primary)
+            .child(
+                kwikpaste_ui::Icon::new(IconName::GripVertical)
+                    .size(space((14.) / 4.))
+                    .color(tokens.text.faint),
+            )
             .child(
                 svg()
                     .path(group_icon_path(&self.group.icon))
@@ -719,9 +727,10 @@ impl GroupManager {
             .rounded(radius::MD)
             // 扁平的行：悬停浅灰底，拖到上面时淡主色底（同列表的勾选色）。
             .hover(|style| style.bg(tokens.fill.faint))
-            .on_drag(dragged, |dragged, _, _, cx| {
+            .on_drag_with_bounds(dragged, |dragged, bounds, _, _, cx| {
                 cx.new(|_| DragPreview {
                     group: dragged.group.clone(),
+                    bounds,
                 })
             })
             .drag_over::<DraggedGroup>(move |style, _, _, _| style.bg(tokens.accent.subtle))

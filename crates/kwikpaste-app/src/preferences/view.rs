@@ -1,9 +1,9 @@
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, Context, FocusHandle, Global, Hsla, Image, ImageSource,
-    InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _, Rems,
-    Render, Role, ScrollAnchor, ScrollHandle, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, WeakEntity, Window, WindowBounds, WindowControlArea, WindowOptions,
-    div, img, prelude::FluentBuilder as _, px, rems, size,
+    AnyWindowHandle, App, AppContext as _, Bounds, Context, FocusHandle, Global, Hsla, Image,
+    ImageSource, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _,
+    Pixels, Rems, Render, Role, ScrollAnchor, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, WindowBounds,
+    WindowControlArea, WindowOptions, div, img, prelude::FluentBuilder as _, px, rems, size,
 };
 use kwikpaste_core::{
     CoreEvent, StorageLocation, app_ids,
@@ -2075,8 +2075,11 @@ impl Preferences {
                 .when(index > 0, |row| {
                     row.border_t_1().border_color(tokens.border.divider)
                 })
-                .on_drag(CaptureOrderDrag { kind }, |dragged, _, _, cx| {
-                    cx.new(|_| *dragged)
+                .on_drag_with_bounds(CaptureOrderDrag { kind }, |dragged, bounds, _, _, cx| {
+                    cx.new(|_| CaptureOrderPreview {
+                        kind: dragged.kind,
+                        bounds,
+                    })
                 })
                 .drag_over::<CaptureOrderDrag>(move |style, _, _, _| {
                     sortable::drop_target(style, tokens)
@@ -4418,23 +4421,14 @@ struct ChecklistDrag<T> {
 struct ChecklistPreview {
     icon: IconName,
     label: SharedString,
+    bounds: Bounds<Pixels>,
 }
 
 impl Render for ChecklistPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::semantic(cx);
         let (icon, label) = (self.icon, self.label.clone());
-        div()
-            .flex()
-            .items_center()
-            .gap(space(2.))
-            .px(space(3.))
-            .py(space(1.5))
-            .rounded(theme::radius::SM)
-            .border_1()
-            .border_color(tokens.accent.solid)
-            .bg(tokens.surface.raised)
-            .kp_text(TextSize::Sm)
+        sortable::drag_card(&tokens, self.bounds)
             .child(PrefIcon::Grip.view(rems(1.), tokens.text.faint))
             .child(Icon::new(icon).size(rems(1.)).color(tokens.text.secondary))
             .child(label)
@@ -4488,10 +4482,17 @@ impl<T: ChecklistItem> Render for ChecklistDialog<T> {
                 .when(index > 0, |row| {
                     row.border_t_1().border_color(tokens.border.divider)
                 })
-                .on_drag(ChecklistDrag { item: action }, |dragged, _, _, cx| {
-                    let (icon, label) = dragged.item.glyph();
-                    cx.new(|_| ChecklistPreview { icon, label })
-                })
+                .on_drag_with_bounds(
+                    ChecklistDrag { item: action },
+                    |dragged, bounds, _, _, cx| {
+                        let (icon, label) = dragged.item.glyph();
+                        cx.new(|_| ChecklistPreview {
+                            icon,
+                            label,
+                            bounds,
+                        })
+                    },
+                )
                 .drag_over::<ChecklistDrag<T>>(move |style, _, _, _| {
                     sortable::drop_target(style, tokens)
                 })
@@ -4761,23 +4762,19 @@ struct CaptureOrderDrag {
     kind: CaptureKind,
 }
 
-impl Render for CaptureOrderDrag {
+struct CaptureOrderPreview {
+    kind: CaptureKind,
+    bounds: Bounds<Pixels>,
+}
+
+impl Render for CaptureOrderPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::semantic(cx);
-        div()
-            .flex()
-            .items_center()
-            .gap(space(2.))
-            .px(space(3.))
-            .py(space(1.5))
-            .rounded(theme::radius::SM)
-            .border_1()
-            .border_color(tokens.accent.solid)
-            .bg(tokens.surface.raised)
-            .kp_text(TextSize::Sm)
+        let kind = self.kind;
+        sortable::drag_card(&tokens, self.bounds)
             .child(PrefIcon::Grip.view(rems(1.), tokens.text.faint))
-            .child(capture_kind_icon(self.kind).view(rems(1.), tokens.accent.solid))
-            .child(capture_kind_label(self.kind))
+            .child(capture_kind_icon(kind).view(rems(1.), tokens.accent.solid))
+            .child(capture_kind_label(kind))
     }
 }
 

@@ -953,9 +953,6 @@
       "lanContent": {
         "title": "What to Sync"
       },
-      "lanDevices": {
-        "title": "Devices"
-      },
       "lanSync": {
         "title": "LAN Sync"
       },
@@ -966,7 +963,7 @@
         "title": "Motion"
       },
       "groupBar": {
-        "title": "Groups"
+        "title": "Group Sorting"
       },
       "network": {
         "title": "Network"

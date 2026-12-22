@@ -3,8 +3,8 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
-    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
     WeakEntity, Window, div, px, rems,
 };
 use kwikpaste_core::settings::GroupBarEntry;
@@ -14,7 +14,7 @@ use kwikpaste_ui::{
 };
 use serde_json::json;
 
-use super::{Preferences, values};
+use super::{PrefIcon, Preferences, sortable, values};
 use crate::{
     clipboard::{
         source::ClipboardSource,
@@ -31,24 +31,14 @@ struct BuiltinDrag {
 struct BuiltinPreview {
     icon: IconName,
     label: SharedString,
+    bounds: Bounds<Pixels>,
 }
 
 impl Render for BuiltinPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::semantic(cx);
-        div()
-            .flex()
-            .items_center()
-            .gap(space(2.))
-            .h(space(8.))
-            .px(space(3.))
-            .rounded(radius::MD)
-            .border_1()
-            .border_color(tokens.accent.solid)
-            .bg(tokens.surface.raised)
-            .shadow(tokens.shadow.overlay.to_vec())
-            .kp_text(TextSize::Sm)
-            .text_color(tokens.text.primary)
+        sortable::drag_card(&tokens, self.bounds)
+            .child(PrefIcon::Grip.view(rems(1.), tokens.text.faint))
             .child(
                 Icon::new(self.icon)
                     .size(rems(1.))
@@ -185,9 +175,13 @@ impl Render for GroupBarLayout {
                 .pr(space(1.))
                 .rounded(radius::MD)
                 .hover(|style| style.bg(tokens.fill.faint))
-                .on_drag(BuiltinDrag { entry }, |dragged, _, _, cx| {
+                .on_drag_with_bounds(BuiltinDrag { entry }, |dragged, bounds, _, _, cx| {
                     let (icon, label) = group_bar_glyph(dragged.entry);
-                    cx.new(|_| BuiltinPreview { icon, label })
+                    cx.new(|_| BuiltinPreview {
+                        icon,
+                        label,
+                        bounds,
+                    })
                 })
                 .drag_over::<BuiltinDrag>(move |style, _, _, _| style.bg(tokens.accent.subtle))
                 .on_drop(cx.listener(move |this, dragged: &BuiltinDrag, _, cx| {

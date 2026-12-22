@@ -650,8 +650,37 @@ impl Interactivity {
         );
         self.drag_listener = Some(DragListener {
             value: Arc::new(value),
-            render: Box::new(move |value, offset, window, cx| {
+            render: Box::new(move |value, offset, _bounds, window, cx| {
                 constructor(value.downcast_ref().unwrap(), offset, window, cx).into()
+            }),
+            external_payload: None,
+        });
+    }
+
+    /// On drag initiation, this callback will be used to create a new view to render the dragged
+    /// value for a drag and drop operation, additionally receiving the source element's bounds at
+    /// drag start so the preview can mirror the source's size.
+    /// The imperative API equivalent to [`StatefulInteractiveElement::on_drag_with_bounds`].
+    ///
+    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
+    pub fn on_drag_with_bounds<T, W>(
+        &mut self,
+        value: T,
+        constructor: impl Fn(&T, Bounds<Pixels>, Point<Pixels>, &mut Window, &mut App) -> Entity<W>
+            + 'static,
+    ) where
+        Self: Sized,
+        T: 'static,
+        W: 'static + Render,
+    {
+        debug_assert!(
+            self.drag_listener.is_none(),
+            "calling on_drag more than once on the same element is not supported"
+        );
+        self.drag_listener = Some(DragListener {
+            value: Arc::new(value),
+            render: Box::new(move |value, offset, bounds, window, cx| {
+                constructor(value.downcast_ref().unwrap(), bounds, offset, window, cx).into()
             }),
             external_payload: None,
         });
@@ -1677,6 +1706,30 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// On drag initiation, this callback will be used to create a new view to render the dragged
+    /// value for a drag and drop operation, additionally receiving the source element's bounds at
+    /// drag start so the preview can mirror the source's size.
+    /// The callback receives the source bounds, then the offset of triggering click from the origin
+    /// of parent element.
+    /// The fluent API equivalent to [`Interactivity::on_drag_with_bounds`].
+    ///
+    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
+    fn on_drag_with_bounds<T, W>(
+        mut self,
+        value: T,
+        constructor: impl Fn(&T, Bounds<Pixels>, Point<Pixels>, &mut Window, &mut App) -> Entity<W>
+            + 'static,
+    ) -> Self
+    where
+        Self: Sized,
+        T: 'static,
+        W: 'static + Render,
+    {
+        self.interactivity()
+            .on_drag_with_bounds(value, constructor);
+        self
+    }
+
     /// Registers a callback resolving a payload to offer the platform if a drag started by this
     /// element leaves the window. It is invoked at most once per drag gesture, when the pointer
     /// exits the viewport. Must be called after [`Self::on_drag`], with the same dragged value
@@ -1810,7 +1863,9 @@ impl HoverListenerMode {
 
 pub(crate) struct DragListener {
     value: Arc<dyn Any>,
-    render: Box<dyn Fn(&dyn Any, Point<Pixels>, &mut Window, &mut App) -> AnyView + 'static>,
+    render: Box<
+        dyn Fn(&dyn Any, Point<Pixels>, Bounds<Pixels>, &mut Window, &mut App) -> AnyView + 'static,
+    >,
     external_payload: Option<ExternalDragPayloadResolver>,
 }
 
@@ -3109,6 +3164,7 @@ impl Interactivity {
                             let drag = (listener.render)(
                                 listener.value.as_ref(),
                                 cursor_offset,
+                                hitbox.bounds,
                                 window,
                                 cx,
                             );

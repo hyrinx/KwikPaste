@@ -909,7 +909,7 @@
         "title": "卡片内容"
       },
       "cleanup": {
-        "title": "清理与回收"
+        "title": "清理"
       },
       "copy": {
         "title": "复制"
@@ -935,9 +935,6 @@
       "lanContent": {
         "title": "同步内容"
       },
-      "lanDevices": {
-        "title": "设备"
-      },
       "lanSync": {
         "title": "局域网同步"
       },
@@ -948,13 +945,13 @@
         "title": "动效"
       },
       "groupBar": {
-        "title": "分组"
+        "title": "分组排序"
       },
       "network": {
         "title": "网络"
       },
       "organizeRules": {
-        "title": "自动整理规则"
+        "title": "自动整理"
       },
       "organizing": {
         "title": "收藏"
@@ -1257,15 +1254,15 @@
           "side2": "侧键 X2（前进）"
         },
         "copy": {
-          "description": "点击卡片时把内容复制到剪贴板；选「禁用」则不绑定。",
+          "description": "点击卡片时把内容复制到剪贴板",
           "title": "复制快捷键"
         },
         "paste": {
-          "description": "点击卡片时直接粘贴内容；选「禁用」则不绑定。",
+          "description": "点击卡片时直接粘贴内容",
           "title": "粘贴快捷键"
         },
         "view": {
-          "description": "点击卡片时查看大图或编辑文本；选「禁用」则不绑定。",
+          "description": "点击卡片时查看大图或编辑文本。",
           "title": "查看快捷键"
         },
         "openClipboard": {
@@ -1278,7 +1275,6 @@
           "title": "复制后隐藏窗口"
         },
         "plainDefault": {
-          "description": "去掉 HTML、RTF 等格式。",
           "title": "默认复制为纯文本"
         },
         "sound": {
@@ -1295,7 +1291,6 @@
             "title": "提示音音色"
           },
           "volume": {
-            "description": "拖动调整音量，松开后保存；0% 为静音。",
             "title": "提示音音量"
           }
         },
@@ -1411,7 +1406,7 @@
           "title": "有备注时自动收藏"
         },
         "groupBarLayout": {
-          "description": "勾选决定分组栏显示哪些分组，拖动行调整顺序；左列内置、右列自定义，改动即时生效。",
+          "description": "勾选决定分组栏显示哪些分组，拖动行调整顺序。",
           "title": "分组"
         },
         "hideFavoritesInAll": {
@@ -1455,7 +1450,6 @@
             "title": "提示音音色"
           },
           "volume": {
-            "description": "拖动调整音量，松开后保存；0% 为静音。",
             "title": "提示音音量"
           }
         },
