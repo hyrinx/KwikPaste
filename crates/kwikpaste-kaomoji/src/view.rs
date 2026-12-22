@@ -5,16 +5,18 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, EventEmitter, InteractiveElement as _, IntoElement,
-    ParentElement as _, Radians, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, ClickEvent, Context, DispatchPhase, EventEmitter, InteractiveElement as _,
+    IntoElement, ParentElement as _, Radians, Render, Role, ScrollDelta, ScrollEvent, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, MenuEntry, MenuItem, ScrollArea,
-    TabSlide, TooltipExt as _, context_menu, icon_button, tab_strip,
+    TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -30,6 +32,49 @@ const CHIP_HEIGHT: f32 = 32.;
 const SECTION_STRIDE: usize = 1000;
 /// 网格左右内边距默认值：与剪贴板卡片风格一致（宿主按列表风格同步，无间 12）。
 const DEFAULT_CONTENT_PADDING: f32 = 20.;
+/// 平滑滚动的基准时间常数（秒）：与剪贴板列表、表情视图同一套动效参数。
+const TAU_S: f32 = 0.030;
+/// 滚轮一行的距离（设计 px）：与 Chromium 在 Windows 上相同（100/3 px）。
+const WHEEL_LINE: f32 = 100. / 3.;
+
+/// 平滑滚动的每帧状态：滚轮目标增量的剩余量与上帧时间。
+struct Motion {
+    /// 还没滚完的滚轮增量（px）。
+    wheel: f32,
+    last_frame: Option<Instant>,
+    /// 上一帧的时长（秒），钳到 1/60。
+    dt: f32,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            wheel: 0.,
+            last_frame: None,
+            dt: 1. / 60.,
+        }
+    }
+}
+
+/// 平滑滚动档位对应的时间常数；关闭时返回 `None`（不拦截滚轮，走原生滚动）。
+fn wheel_tau(speed: SmoothScroll) -> Option<f32> {
+    match speed {
+        SmoothScroll::Off => None,
+        SmoothScroll::Fast => Some(0.030),
+        SmoothScroll::Standard => Some(0.070),
+        SmoothScroll::Slow => Some(0.120),
+    }
+}
+
+/// 本帧推进剩余增量的比例，剩最后不足 1px 时直接到位。
+fn eased_step(remaining: f32, fraction: f32) -> f32 {
+    let step = remaining * fraction;
+    if step.abs() < 1. {
+        remaining.signum() * remaining.abs().min(1.)
+    } else {
+        step
+    }
+}
 
 /// 颜文字视图发给宿主的事件。
 #[derive(Clone, Debug)]
@@ -130,6 +175,8 @@ pub struct KaomojiView {
     /// 被收起的分类：这些区块只留标题行。
     folded: HashSet<KaomojiCategoryId>,
     smooth_scroll: SmoothScroll,
+    /// 平滑滚动：滚轮拦截与每帧衰减由 [`Self::run_motion`] 驱动，档位跟宿主设置。
+    motion: Motion,
     auto_paste: AutoPaste,
     scroll: ScrollHandle,
     /// 指针下的条目（底栏据此显示分类与名称）。
@@ -160,6 +207,7 @@ impl KaomojiView {
             favorites,
             folded,
             smooth_scroll: SmoothScroll::Standard,
+            motion: Motion::default(),
             auto_paste: AutoPaste::default(),
             scroll: ScrollHandle::new(),
             hovered: None,
@@ -213,12 +261,54 @@ impl KaomojiView {
         self.category
     }
 
-    /// 跟随宿主设置的平滑滚动档位（页签切换动效）。
+    /// 跟随宿主设置的平滑滚动档位（滚轮衰减与页签切换动效）。
     pub fn set_smooth_scroll(&mut self, speed: SmoothScroll, cx: &mut Context<Self>) {
         if self.smooth_scroll != speed {
             self.smooth_scroll = speed;
             cx.notify();
         }
+    }
+
+    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表、表情同一套动效参数）。
+    fn run_motion(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let dt = self
+            .motion
+            .last_frame
+            .map(|last| (now - last).as_secs_f32())
+            .unwrap_or(1. / 60.);
+        self.motion.last_frame = Some(now);
+        self.motion.dt = dt.clamp(0.001, 1. / 60.);
+
+        if self.motion.wheel.abs() > 0.5 {
+            let tau = wheel_tau(self.smooth_scroll).unwrap_or(TAU_S);
+            let step = eased_step(self.motion.wheel, 1. - (-self.motion.dt / tau).exp());
+            self.scroll_by(step);
+            self.motion.wheel -= step;
+            window.request_animation_frame();
+        } else {
+            self.motion.wheel = 0.;
+        }
+    }
+
+    /// 按正数向下、负数向上的方向平移滚动视口，钳在可滚范围内。
+    fn scroll_by(&self, distance: f32) {
+        let offset = self.scroll.offset();
+        let max = self.scroll.max_offset();
+        let y = (offset.y - px(distance)).clamp(-max.y, px(0.));
+        self.scroll.set_offset(point(offset.x, y));
+    }
+
+    /// 接管鼠标滚轮的行增量：累计到目标，随后 [`Self::run_motion`] 分帧滚完。
+    /// 系统滚轮行增量向上为正而滚动向下为正：取负对齐方向（同剪贴板列表、表情）。
+    fn on_wheel_lines(&mut self, lines: f32, window: &Window, cx: &mut Context<Self>) {
+        let distance = -lines * px_rems(WHEEL_LINE).to_pixels(window.rem_size()).as_f32();
+        if wheel_tau(self.smooth_scroll).is_none() || cx.reduce_motion() {
+            self.scroll_by(distance);
+        } else {
+            self.motion.wheel += distance;
+        }
+        cx.notify();
     }
 
     /// 跟随剪贴板条目的点击动作设置（单击 / 双击粘贴或复制）。
@@ -722,7 +812,9 @@ fn chip_element(
 }
 
 impl Render for KaomojiView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 平滑滚动先于布局推进（request_animation_frame 驱动每帧重渲染）。
+        self.run_motion(window, cx);
         let tokens = theme::semantic(cx);
         let sections = self.build_sections(cx);
         let matched: usize = sections.iter().map(|section| section.cells.len()).sum();
@@ -759,7 +851,40 @@ impl Render for KaomojiView {
                 .enumerate()
                 .map(|(index, section)| self.render_section(index, section, cx))
                 .collect();
+            let entity = cx.entity().downgrade();
+            let intercept = wheel_tau(self.smooth_scroll).is_some() && !cx.reduce_motion();
+            // 滚轮拦截层：capture 阶段先于滚动区接管鼠标滚轮的行增量（触控板像素增量放行），
+            // 由 run_motion 分帧滚完；关闭平滑滚动或系统减动效时不注册，走原生滚动。
+            let wheel = canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    if !intercept {
+                        return;
+                    }
+                    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Capture
+                            || !bounds.contains(&event.position)
+                            || has_dialog(window, cx)
+                            || menu_open(window)
+                        {
+                            return;
+                        }
+                        let ScrollDelta::Lines(lines) = event.delta else {
+                            return;
+                        };
+                        if let Some(view) = entity.upgrade() {
+                            view.update(cx, |view, cx| view.on_wheel_lines(lines.y, window, cx));
+                            cx.stop_propagation();
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full();
             div()
+                .relative()
                 .flex()
                 .flex_1()
                 .min_h_0()
@@ -771,6 +896,7 @@ impl Render for KaomojiView {
                         .size_full()
                         .children(children),
                 )
+                .child(wheel)
                 .into_any_element()
         };
 
