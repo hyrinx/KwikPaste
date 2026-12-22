@@ -953,12 +953,17 @@ impl Driver {
             GroupManager::new(groups.clone(), source.clone(), changed)
         });
         let first = groups.first().map(|group| group.id.clone());
-        manager.update(cx, |manager, cx| {
-            manager.move_group(0, 1, cx);
-            if let Some(first) = first.clone() {
-                manager.set_visible(first, false, cx);
-            }
-        });
+        let reordered = manager.clone();
+        self.window
+            .update(cx, |_, window, cx| {
+                reordered.update(cx, |manager, cx| {
+                    manager.move_group(0, 1, window, cx);
+                    if let Some(first) = first.clone() {
+                        manager.set_visible(first, false, window, cx);
+                    }
+                });
+            })
+            .ok();
         let (order, visible) = manager.read_with(cx, |manager, _| manager.layout());
         let layout = source
             .update_groups_layout(order.clone(), visible.clone())

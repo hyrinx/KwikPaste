@@ -136,6 +136,8 @@ pub enum Control {
     ActionVisibility,
     /// 分组栏上显示哪些内置按钮及顺序，与 `ActionVisibility` 共用排序弹框。
     GroupBarEntries,
+    /// 左右并列的内置与自定义分组栏设置，直接拖动排序与勾选显隐。
+    GroupBarLayout,
     /// 忽略的应用：一行加「管理」对话框。
     AppExclusion,
     /// 打开时选中的分组。
@@ -1178,6 +1180,22 @@ fn capture_sections() -> Vec<Section> {
 fn organize_sections() -> Vec<Section> {
     vec![
         Section {
+            id: "groupBar",
+            settings: vec![
+                Setting::new("organizing.groupBarLayout", Control::GroupBarLayout).keywords(&[
+                    "group",
+                    "bar",
+                    "order",
+                    "visible",
+                    "分组栏",
+                    "分组",
+                    "排序",
+                    "显示",
+                    "隐藏",
+                ]),
+            ],
+        },
+        Section {
             id: "organizing",
             settings: vec![
                 Setting::new("organizing.customGroups", Control::Action { danger: false })
@@ -1559,8 +1577,16 @@ mod tests {
             (TabId::Capture, "sensitive", false)
         );
         assert_eq!(
+            find("organizing.groupBarLayout"),
+            (TabId::Organize, "groupBar", false)
+        );
+        assert_eq!(
             find("organizing.customGroups"),
             (TabId::Organize, "organizing", false)
+        );
+        assert_eq!(
+            find("appearance.groupBar"),
+            (TabId::Appearance, "layout", false)
         );
         assert_eq!(
             find("autoGroupRules"),

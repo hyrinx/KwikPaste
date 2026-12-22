@@ -313,6 +313,13 @@
     "sentTitle": "已收到，谢谢反馈",
     "title": "上报问题"
   },
+  "groupBarLayout": {
+    "add": "新增分组",
+    "builtin": "内置分组",
+    "custom": "自定义分组",
+    "empty": "还没有自定义分组，点「新增分组」创建。",
+    "hint": "勾选决定是否在分组栏显示，拖动行可调整顺序，改动即时生效。"
+  },
   "imageText": {
     "checking": "正在检查系统的文字识别能力…",
     "deleted": "已删除识别文字",
@@ -943,6 +950,9 @@
       "motion": {
         "title": "动效"
       },
+      "groupBar": {
+        "title": "分组栏设置"
+      },
       "network": {
         "title": "网络"
       },
@@ -1051,7 +1061,7 @@
         },
         "groupBar": {
           "controlLabel": "管理",
-          "description": "选择剪贴板分类区显示哪些按钮（收藏开关与各分类），拖动调整顺序。",
+          "description": "前往「分组栏设置」调整内置分组与自定义分组的显示和顺序。",
           "title": "分组栏按钮"
         },
         "headerRow": {
@@ -1411,7 +1421,12 @@
         },
         "customGroups": {
           "controlLabel": "管理",
+          "description": "前往「分组栏设置」管理自定义分组的顺序与显示。",
           "title": "自定义分组"
+        },
+        "groupBarLayout": {
+          "description": "左侧调整内置分组，右侧调整自定义分组；勾选显示、拖动排序，改动即时生效。",
+          "title": "分组栏"
         },
         "hideFavoritesInAll": {
           "description": "收藏的记录只在「收藏」里显示，搜索时仍能找到。",

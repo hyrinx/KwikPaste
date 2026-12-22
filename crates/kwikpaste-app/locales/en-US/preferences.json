@@ -314,6 +314,13 @@
     "sentTitle": "Received. Thanks for the Feedback",
     "title": "Report a Problem"
   },
+  "groupBarLayout": {
+    "add": "Add Group",
+    "builtin": "Built-in Groups",
+    "custom": "Custom Groups",
+    "empty": "No custom groups yet. Click \"Add Group\" to create one.",
+    "hint": "Check to show on the group bar; drag rows to reorder. Changes apply immediately."
+  },
   "imageText": {
     "checking": "Checking text recognition on this system…",
     "deleted": "Image text deleted",
@@ -961,6 +968,9 @@
       "motion": {
         "title": "Motion"
       },
+      "groupBar": {
+        "title": "Group Bar Layout"
+      },
       "network": {
         "title": "Network"
       },
@@ -1069,7 +1079,7 @@
         },
         "groupBar": {
           "controlLabel": "Manage",
-          "description": "Choose which buttons appear in the clipboard category strip (the favorites toggle and categories), and drag to reorder them.",
+          "description": "Open Group Bar Layout to manage built-in and custom groups.",
           "title": "Group Bar Buttons"
         },
         "headerRow": {
@@ -1429,7 +1439,12 @@
         },
         "customGroups": {
           "controlLabel": "Manage",
+          "description": "Open Group Bar Layout to manage custom group order and visibility.",
           "title": "Custom Groups"
+        },
+        "groupBarLayout": {
+          "description": "Reorder built-in groups on the left and custom groups on the right; check to show and drag to reorder. Changes apply immediately.",
+          "title": "Group Bar"
         },
         "hideFavoritesInAll": {
           "description": "Favorites only show under Favorites; search still finds them.",

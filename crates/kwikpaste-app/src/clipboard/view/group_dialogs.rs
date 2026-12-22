@@ -48,7 +48,7 @@ const PRESET_ICONS: [&str; 12] = [
     "i-lets-icons:setting-line",
 ];
 /// 管理框里有写入之后通知主窗口（重读分组）。
-pub(super) type Changed = Rc<dyn Fn(&mut Window, &mut App)>;
+pub type Changed = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// 1.x 名称框 `maxLength={32}`。
 const NAME_MAX_CHARS: usize = 32;
@@ -505,12 +505,14 @@ impl Render for DragPreview {
 }
 
 /// 管理分组弹框的内容：分组的顺序与勾选（显示在分组栏上）在点保存前只改这里。
+/// 嵌入偏好设置页时 `embedded` 为真，拖动、勾选和增删改都会当场写回。
 pub struct GroupManager {
     groups: Vec<Group>,
     visible: HashSet<Arc<str>>,
     source: Arc<dyn ClipboardSource>,
     /// 新增、编辑、删除都当场写入，写入后通知主窗口重读分组。
     on_changed: Changed,
+    embedded: bool,
 }
 
 impl GroupManager {
@@ -518,6 +520,25 @@ impl GroupManager {
         groups: Vec<Group>,
         source: Arc<dyn ClipboardSource>,
         on_changed: Changed,
+    ) -> Self {
+        Self::build(groups, source, on_changed, false)
+    }
+
+    /// 偏好设置页内嵌的分组管理：不弹保存框，每次改动即时写入。
+    pub fn embedded(
+        groups: Vec<Group>,
+        source: Arc<dyn ClipboardSource>,
+        on_changed: Changed,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        cx.new(|_| Self::build(groups, source, on_changed, true))
+    }
+
+    fn build(
+        groups: Vec<Group>,
+        source: Arc<dyn ClipboardSource>,
+        on_changed: Changed,
+        embedded: bool,
     ) -> Self {
         let visible = groups
             .iter()
@@ -530,30 +551,81 @@ impl GroupManager {
             visible,
             source,
             on_changed,
+            embedded,
         }
     }
 
+    /// 异步加载完成后替换内嵌列表。
+    pub fn set_groups(&mut self, groups: Vec<Group>, cx: &mut Context<Self>) {
+        self.visible = groups
+            .iter()
+            .filter(|group| !group.is_hidden)
+            .map(|group| group.id.clone())
+            .collect();
+        self.groups = groups;
+        cx.notify();
+    }
+
+    /// 内嵌模式下把当前顺序和显隐立即写入数据源。
+    fn persist(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.embedded {
+            return;
+        }
+        let (order, visible) = self.layout();
+        let source = self.source.clone();
+        let on_changed = self.on_changed.clone();
+        window
+            .spawn(cx, async move |cx| {
+                let result = source.update_groups_layout(order, visible).await;
+                cx.update(|window, cx| match result {
+                    Ok(()) => on_changed(window, cx),
+                    Err(err) => error_toast(
+                        "commands:labels.saveClipboardGroupsLayout",
+                        &err,
+                        window,
+                        cx,
+                    ),
+                })
+                .ok();
+            })
+            .detach();
+    }
+
     /// 把第 `from` 个分组挪到第 `to` 个的位置（拖动排序）。
-    pub fn move_group(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+    pub fn move_group(
+        &mut self,
+        from: usize,
+        to: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if from == to || from >= self.groups.len() || to >= self.groups.len() {
             return;
         }
         let group = self.groups.remove(from);
         self.groups.insert(to, group);
+        self.persist(window, cx);
         cx.notify();
     }
 
-    pub fn set_visible(&mut self, id: Arc<str>, visible: bool, cx: &mut Context<Self>) {
+    pub fn set_visible(
+        &mut self,
+        id: Arc<str>,
+        visible: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if visible {
             self.visible.insert(id);
         } else {
             self.visible.remove(&id);
         }
+        self.persist(window, cx);
         cx.notify();
     }
 
     /// 新建的分组排到最后，没隐藏就勾上；编辑过的就地替换。
-    fn saved(&mut self, group: Group, cx: &mut Context<Self>) {
+    fn saved(&mut self, group: Group, window: &mut Window, cx: &mut Context<Self>) {
         match self
             .groups
             .iter_mut()
@@ -567,12 +639,14 @@ impl GroupManager {
                 self.groups.push(group);
             }
         }
+        self.persist(window, cx);
         cx.notify();
     }
 
-    fn removed(&mut self, id: &Arc<str>, cx: &mut Context<Self>) {
+    fn removed(&mut self, id: &Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
         self.groups.retain(|group| group.id != *id);
         self.visible.remove(id);
+        self.persist(window, cx);
         cx.notify();
     }
 
@@ -584,7 +658,7 @@ impl GroupManager {
             group,
             move |group, window, cx| {
                 manager
-                    .update(cx, |manager, cx| manager.saved(group, cx))
+                    .update(cx, |manager, cx| manager.saved(group, window, cx))
                     .ok();
                 on_changed(window, cx);
             },
@@ -602,7 +676,7 @@ impl GroupManager {
             group,
             move |window, cx| {
                 manager
-                    .update(cx, |manager, cx| manager.removed(&id, cx))
+                    .update(cx, |manager, cx| manager.removed(&id, window, cx))
                     .ok();
                 on_changed(window, cx);
             },
@@ -651,9 +725,11 @@ impl GroupManager {
                 })
             })
             .drag_over::<DraggedGroup>(move |style, _, _, _| style.bg(tokens.accent.subtle))
-            .on_drop(cx.listener(move |manager, dragged: &DraggedGroup, _, cx| {
-                manager.move_group(dragged.index, index, cx);
-            }))
+            .on_drop(
+                cx.listener(move |manager, dragged: &DraggedGroup, window, cx| {
+                    manager.move_group(dragged.index, index, window, cx);
+                }),
+            )
             .child(
                 div()
                     .flex_none()
@@ -671,10 +747,10 @@ impl GroupManager {
                     "clipboard:groups.showInBar",
                     &[("name", group.name.as_ref())],
                 ))
-                .on_change(move |checked, _, cx| {
+                .on_change(move |checked, window, cx| {
                     toggler
                         .update(cx, |manager, cx| {
-                            manager.set_visible(id.clone(), checked, cx)
+                            manager.set_visible(id.clone(), checked, window, cx)
                         })
                         .ok();
                 }),
@@ -747,34 +823,64 @@ fn row_menu(group: &Group, manager: gpui::WeakEntity<GroupManager>) -> Vec<MenuE
 }
 
 impl Render for GroupManager {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let groups = self.groups.clone();
         let tokens = theme::semantic(cx);
+        let embedded = self.embedded;
+        let adder = cx.entity().downgrade();
 
         div()
             .flex()
             .flex_col()
             .gap(space(2.))
-            .child(
-                div()
-                    .kp_text(TextSize::Xs)
-                    .text_color(tokens.text.muted)
-                    .child(t("clipboard:groups.manageHint")),
-            )
+            .when(!embedded, |content| {
+                content.child(
+                    div()
+                        .kp_text(TextSize::Xs)
+                        .text_color(tokens.text.muted)
+                        .child(t("clipboard:groups.manageHint")),
+                )
+            })
+            .when(embedded, |content| {
+                content.child(
+                    div().flex().items_center().justify_end().child(
+                        Button::new("embedded-group-add", t("preferences:groupBarLayout.add"))
+                            .on_click(move |_, window, cx| {
+                                adder
+                                    .update(cx, |manager, cx| manager.open_editor(None, window, cx))
+                                    .ok();
+                            }),
+                    ),
+                )
+            })
             .child(
                 div()
                     .id("group-manager")
                     .flex()
                     .flex_col()
                     .gap(space((2.) / 4.))
-                    .max_h(space((360.) / 4.))
+                    .when(!embedded, |list| list.max_h(space((360.) / 4.)))
                     .overflow_y_scroll()
                     .children(
                         groups
                             .iter()
                             .enumerate()
                             .map(|(index, group)| self.row(index, group, cx)),
-                    ),
+                    )
+                    .when(embedded && groups.is_empty(), |list| {
+                        list.child(
+                            div()
+                                .px(space(3.))
+                                .py(space(3.))
+                                .rounded(theme::radius::LG)
+                                .border_1()
+                                .border_dashed()
+                                .border_color(tokens.border_disabled)
+                                .kp_text(TextSize::Xs)
+                                .text_color(tokens.text.muted)
+                                .child(t("preferences:groupBarLayout.empty")),
+                        )
+                    }),
             )
     }
 }

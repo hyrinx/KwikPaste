@@ -487,7 +487,7 @@ impl Preferences {
                             .xsmall()
                             .on_click(cx.listener(
                                 |this, _, window, cx| {
-                                    this.open_group_manager(window, cx);
+                                    this.open_group_bar_layout(window, cx);
                                 },
                             )),
                         ),

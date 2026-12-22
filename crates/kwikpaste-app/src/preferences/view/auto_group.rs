@@ -1,6 +1,6 @@
 //! 按来源应用自动归组：列表沿用文本匹配规则的样式，编辑弹框是分组下拉加应用勾选列表。
 use super::*;
-use crate::clipboard::source::Group;
+use crate::clipboard::{source::Group, view::group_dialogs};
 use kwikpaste_core::{ops::ClipboardAppView, settings::AutoGroupRule};
 
 const RULES_PATH: &str = "clipboard.autoGroupRules";

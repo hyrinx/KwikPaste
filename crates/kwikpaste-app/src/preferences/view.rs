@@ -47,10 +47,7 @@ use crate::{
     clipboard::{
         self,
         source::ClipboardSource,
-        view::{
-            group_dialogs,
-            image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
-        },
+        view::image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
     },
     core_host, i18n,
     platform::{core_events, hotkey},
@@ -62,6 +59,7 @@ mod cleanup;
 mod custom_rules;
 mod extensions;
 mod feedback;
+mod group_bar_layout;
 mod image_text;
 mod lan_sync;
 mod navigation;
@@ -380,6 +378,8 @@ struct Preferences {
     _pause_apps_search_subscription: Subscription,
     /// 分类标签颜色输入框，按标签种类索引。
     tag_colors: std::collections::HashMap<TagKind, TextInput>,
+    /// 「分组栏设置」页签的内置与自定义分组双列面板。
+    group_bar_layout: Option<gpui::Entity<group_bar_layout::GroupBarLayout>>,
 }
 
 impl Preferences {
@@ -850,6 +850,18 @@ impl Preferences {
             .map(|setting| (setting.id, ScrollAnchor::for_handle(scroll.clone())))
             .collect();
         let tab = initial_tab();
+        let group_bar_layout = core_host::core(cx).cloned().map(|core| {
+            let source: Arc<dyn ClipboardSource> =
+                Arc::new(clipboard::source::core_source::CoreSource::new(core));
+            let enabled = settings.clipboard.window.group_bar.clone();
+            group_bar_layout::GroupBarLayout::new(
+                normalized_order(&enabled, &GroupBarEntry::ALL),
+                enabled,
+                source,
+                cx.weak_entity(),
+                cx,
+            )
+        });
         let mut preferences = Self {
             tab,
             advanced_expanded: Default::default(),
@@ -964,6 +976,7 @@ impl Preferences {
             pause_apps_search,
             _pause_apps_search_subscription: pause_apps_search_subscription,
             tag_colors,
+            group_bar_layout,
         };
         preferences.refresh_startup_groups(window, cx);
         preferences.refresh_auto_group_apps(window, cx);
@@ -1814,12 +1827,13 @@ impl Preferences {
                     "localData.clearHistory" => this.clear_history(window, cx),
                     "localData.dataDirectory" => this.open_directory(PreferenceDirectory::Data, cx),
                     "localData.logDirectory" => this.open_directory(PreferenceDirectory::Logs, cx),
-                    "organizing.customGroups" => this.open_group_manager(window, cx),
+                    "appearance.groupBar" | "organizing.customGroups" => {
+                        this.open_group_bar_layout(window, cx)
+                    }
                     "actions.visible" => {
                         this.open_action_visibility(window, cx);
                         cx.notify();
                     }
-                    "appearance.groupBar" => this.open_group_bar(window, cx),
                     "control.reopenOnboarding" => {
                         if let Err(error) = super::open_onboarding(cx) {
                             log::warn!("could not reopen onboarding: {error:#}");
@@ -1924,14 +1938,11 @@ impl Preferences {
         );
     }
 
-    /// 打开分组栏按钮排序弹框：只存勾选的按钮，没勾的排在后面。
-    fn open_group_bar(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let enabled = self.settings.clipboard.window.group_bar.clone();
-        self.open_checklist(
-            i18n::t("preferences:schema.settings.appearance.groupBar.title"),
-            normalized_order(&enabled, &GroupBarEntry::ALL),
-            enabled,
-            |_, enabled| values::patch("clipboard.window.groupBar", json!(enabled)),
+    /// 两个旧入口统一跳转到「分组与整理 > 分组栏设置」页签。
+    fn open_group_bar_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate_to(
+            TabId::Organize,
+            Some("organizing.groupBarLayout"),
             window,
             cx,
         );
@@ -2828,26 +2839,6 @@ impl Preferences {
             .detach();
     }
 
-    fn open_group_manager(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(core) = core_host::core(cx).cloned() else {
-            return;
-        };
-        let source: Arc<dyn ClipboardSource> = Arc::new(
-            clipboard::source::core_source::CoreSource::new(core.clone()),
-        );
-        window
-            .spawn(cx, async move |cx| {
-                let Ok(groups) = source.groups().await else {
-                    log::warn!("could not load groups for preferences");
-                    return;
-                };
-                let _ = cx.update(|window, cx| {
-                    group_dialogs::manage_groups(source, groups, |_, _| {}, window, cx);
-                });
-            })
-            .detach();
-    }
-
     fn open_source_apps(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_source_apps_for("source.excludedApps", window, cx);
     }
@@ -2907,6 +2898,12 @@ impl Preferences {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let setting_id = match setting_id {
+            Some("appearance.groupBar" | "organizing.customGroups") => {
+                Some("organizing.groupBarLayout")
+            }
+            other => other,
+        };
         let opening = self.tab != tab;
         if self.tab == TabId::Data {
             self.changes.data_offset = self.scroll.offset();
@@ -3038,6 +3035,15 @@ impl Preferences {
                 .w_full()
                 .py(space(2.))
                 .child(self.render_category_tags(window, cx))
+                .into_any_element();
+        }
+        if matches!(setting.control, Control::GroupBarLayout) {
+            return div()
+                .w_full()
+                .py(space(2.))
+                .when_some(self.group_bar_layout.clone(), |content, layout| {
+                    content.child(layout)
+                })
                 .into_any_element();
         }
         if setting.id == "localData.dataDirectory" {
