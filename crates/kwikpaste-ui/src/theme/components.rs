@@ -116,6 +116,7 @@ pub struct KindTag {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KindTagTokens {
     pub link: KindTag,
+    pub cloud: KindTag,
     pub email: KindTag,
     pub color: KindTag,
     pub path: KindTag,
@@ -370,6 +371,7 @@ impl ComponentTokens {
             },
             kind_tag: KindTagTokens {
                 link: kind_tag(s.kinds.link),
+                cloud: kind_tag(s.kinds.cloud),
                 email: kind_tag(s.kinds.email),
                 color: kind_tag(s.kinds.color),
                 path: kind_tag(s.kinds.path),

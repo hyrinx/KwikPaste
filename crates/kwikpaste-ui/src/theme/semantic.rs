@@ -102,6 +102,7 @@ pub struct HueTokens {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KindTokens {
     pub link: Hsla,
+    pub cloud: Hsla,
     pub email: Hsla,
     pub color: Hsla,
     pub path: Hsla,
@@ -259,6 +260,7 @@ impl SemanticTokens {
             },
             kinds: KindTokens {
                 link: p.kinds.link.hsla(),
+                cloud: p.kinds.cloud.hsla(),
                 email: p.kinds.email.hsla(),
                 color: p.kinds.color.hsla(),
                 path: p.kinds.path.hsla(),

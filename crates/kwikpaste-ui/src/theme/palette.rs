@@ -123,6 +123,7 @@ pub struct ExtraHues {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KindPalette {
     pub link: Color,
+    pub cloud: Color,
     pub email: Color,
     pub color: Color,
     pub path: Color,
@@ -218,6 +219,7 @@ const LIGHT_EXTRAS: ExtraHues = ExtraHues {
 };
 const LIGHT_KINDS: KindPalette = KindPalette {
     link: hex(0x0958d9),
+    cloud: hex(0x0369a1),
     email: hex(0x531dab),
     color: hex(0xb45309),
     path: hex(0x237804),
@@ -235,6 +237,7 @@ const LIGHT_KINDS: KindPalette = KindPalette {
 };
 const DARK_KINDS: KindPalette = KindPalette {
     link: hex(0x5a9cf0),
+    cloud: hex(0x38bdf8),
     email: hex(0xa985e8),
     color: hex(0xe89a3c),
     path: hex(0x6abe39),

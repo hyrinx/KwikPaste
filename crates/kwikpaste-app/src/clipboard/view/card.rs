@@ -551,7 +551,8 @@ fn hinted_icon(
 
 fn sub_kind_tag(kind: SubKind) -> Option<TagKind> {
     Some(match kind {
-        SubKind::Cloud | SubKind::Url => TagKind::Link,
+        SubKind::Cloud => TagKind::Cloud,
+        SubKind::Url => TagKind::Link,
         SubKind::Email => TagKind::Email,
         SubKind::Color => TagKind::Color,
         SubKind::Path => TagKind::Path,
@@ -578,6 +579,7 @@ fn is_file_tag_icon_only(kind: TagKind) -> bool {
 fn tag_kind(key: TypeKey) -> Option<TagKind> {
     Some(match key {
         TypeKey::Url => TagKind::Link,
+        TypeKey::Cloud => TagKind::Cloud,
         TypeKey::Email => TagKind::Email,
         TypeKey::Color => TagKind::Color,
         TypeKey::Path => TagKind::Path,
@@ -600,7 +602,7 @@ fn tag_kind(key: TypeKey) -> Option<TagKind> {
 fn is_file_tag(kind: TagKind) -> bool {
     !matches!(
         kind,
-        TagKind::Link | TagKind::Email | TagKind::Color | TagKind::Path
+        TagKind::Link | TagKind::Cloud | TagKind::Email | TagKind::Color | TagKind::Path
     )
 }
 
@@ -608,6 +610,7 @@ fn is_file_tag(kind: TagKind) -> bool {
 pub fn tag_emoji(kind: TagKind) -> Option<&'static str> {
     Some(match kind {
         TagKind::Link => "🔗",
+        TagKind::Cloud => "☁️",
         TagKind::Email => "📧",
         TagKind::Color => "🎨",
         TagKind::Path => "📍",
@@ -629,6 +632,7 @@ pub fn tag_emoji(kind: TagKind) -> Option<&'static str> {
 fn tag_palette(env: &CardEnv<'_>, kind: TagKind) -> KindTag {
     let default = match kind {
         TagKind::Link => env.components.kind_tag.link,
+        TagKind::Cloud => env.components.kind_tag.cloud,
         TagKind::Email => env.components.kind_tag.email,
         TagKind::Color => env.components.kind_tag.color,
         TagKind::Path => env.components.kind_tag.path,
@@ -699,6 +703,7 @@ fn image_size_label(kind: ItemKind, width: Option<u32>, height: Option<u32>) -> 
 fn tag_label(kind: TagKind) -> SharedString {
     match kind {
         TagKind::Link => t("clipboard:types.url"),
+        TagKind::Cloud => t("clipboard:types.cloud"),
         TagKind::Email => t("clipboard:types.email"),
         TagKind::Color => t("clipboard:types.color"),
         TagKind::Path => t("clipboard:types.path"),
@@ -722,6 +727,7 @@ fn type_label(key: TypeKey) -> SharedString {
         TypeKey::Html => t("clipboard:types.html"),
         TypeKey::Rtf => t("clipboard:types.rtf"),
         TypeKey::Url => t("clipboard:types.url"),
+        TypeKey::Cloud => t("clipboard:types.cloud"),
         TypeKey::Email => t("clipboard:types.email"),
         TypeKey::Color => t("clipboard:types.color"),
         TypeKey::Path => t("clipboard:types.path"),
@@ -967,7 +973,9 @@ fn text_body(
         });
     if is_email {
         row = row.child(favicon_badge(env, favicon, IconName::Mail));
-    } else if matches!(item.sub_kind, Some(SubKind::Cloud | SubKind::Url)) {
+    } else if item.sub_kind == Some(SubKind::Cloud) {
+        row = row.child(favicon_badge(env, favicon, IconName::GroupCloud));
+    } else if item.sub_kind == Some(SubKind::Url) {
         row = row.child(favicon_badge(env, favicon, IconName::Globe));
     }
     row.child(text).into_any_element()
@@ -1443,8 +1451,9 @@ fn status_marks(tokens: &SemanticTokens, favorite: bool, pinned: bool, sensitive
 mod tests {
     use kwikpaste_core::clipboard::SnippetKind;
 
-    use super::{image_size_label, note_line, snippet_open_url};
-    use crate::clipboard::model::item::ItemKind;
+    use super::{image_size_label, note_line, snippet_open_url, sub_kind_tag, tag_kind};
+    use crate::clipboard::model::item::{ItemKind, SubKind, TypeKey};
+    use kwikpaste_core::clipboard::TagKind;
 
     #[test]
     fn only_images_with_dimensions_show_size() {
@@ -1487,5 +1496,13 @@ mod tests {
             Some("mailto:a@b.com")
         );
         assert_eq!(open(SnippetKind::Number, "123456"), None);
+    }
+
+    #[test]
+    fn cloud_drive_items_show_the_cloud_tag() {
+        assert_eq!(sub_kind_tag(SubKind::Cloud), Some(TagKind::Cloud));
+        assert_eq!(sub_kind_tag(SubKind::Url), Some(TagKind::Link));
+        assert_eq!(tag_kind(TypeKey::Cloud), Some(TagKind::Cloud));
+        assert_eq!(tag_kind(TypeKey::Url), Some(TagKind::Link));
     }
 }

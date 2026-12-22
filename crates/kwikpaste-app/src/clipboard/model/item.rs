@@ -232,7 +232,8 @@ impl ListItem {
     /// 头部类型标签用的类型：语义子类型优先，否则按格式（1.x `types.{subKind ?? kind}`）。
     pub fn type_key(&self) -> TypeKey {
         match (self.sub_kind, self.kind) {
-            (Some(SubKind::Cloud | SubKind::Url), _) => TypeKey::Url,
+            (Some(SubKind::Cloud), _) => TypeKey::Cloud,
+            (Some(SubKind::Url), _) => TypeKey::Url,
             (Some(SubKind::Email), _) => TypeKey::Email,
             (Some(SubKind::Color), _) => TypeKey::Color,
             (Some(SubKind::Path), _) => TypeKey::Path,
@@ -299,6 +300,7 @@ pub enum TypeKey {
     Html,
     Rtf,
     Url,
+    Cloud,
     Email,
     Color,
     Path,
@@ -387,6 +389,10 @@ mod tests {
             item.sub_kind = Some(SubKind::Email);
             assert_eq!(item.type_key(), TypeKey::Email);
             assert_eq!(item.link_sub_kind(), Some(SubKind::Email));
+
+            item.sub_kind = Some(SubKind::Cloud);
+            assert_eq!(item.type_key(), TypeKey::Cloud);
+            assert_eq!(item.link_sub_kind(), Some(SubKind::Cloud));
         }
     }
 }

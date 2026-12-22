@@ -6,11 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::models::ClipboardSubKind;
 
-/// 卡片头部类型标签的种类；网盘分享与普通链接共用 `link`。
+/// 卡片头部类型标签的种类；网盘分享链接有独立的 `cloud` 标签。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TagKind {
     Link,
+    Cloud,
     Email,
     Color,
     Path,
@@ -28,8 +29,9 @@ pub enum TagKind {
 }
 
 impl TagKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Link,
+        Self::Cloud,
         Self::Email,
         Self::Color,
         Self::Path,
@@ -50,6 +52,7 @@ impl TagKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Link => "link",
+            Self::Cloud => "cloud",
             Self::Email => "email",
             Self::Color => "color",
             Self::Path => "path",
@@ -72,10 +75,11 @@ impl TagKind {
         Self::ALL.into_iter().find(|kind| kind.as_str() == value)
     }
 
-    /// 入库子类型对应的标签；文本语义子类型里 `cloud` 与 `url` 共用链接标签。
+    /// 入库子类型对应的标签；网盘分享与普通链接分别显示。
     pub fn from_sub_kind(sub_kind: ClipboardSubKind) -> Self {
         match sub_kind {
-            ClipboardSubKind::Cloud | ClipboardSubKind::Url => Self::Link,
+            ClipboardSubKind::Cloud => Self::Cloud,
+            ClipboardSubKind::Url => Self::Link,
             ClipboardSubKind::Email => Self::Email,
             ClipboardSubKind::Color => Self::Color,
             ClipboardSubKind::Path => Self::Path,
@@ -108,5 +112,14 @@ mod tests {
             .map(TagKind::as_str)
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(unique.len(), TagKind::ALL.len());
+    }
+
+    #[test]
+    fn cloud_drive_has_its_own_tag() {
+        assert_eq!(
+            TagKind::from_sub_kind(ClipboardSubKind::Cloud),
+            TagKind::Cloud
+        );
+        assert_eq!(TagKind::from_sub_kind(ClipboardSubKind::Url), TagKind::Link);
     }
 }

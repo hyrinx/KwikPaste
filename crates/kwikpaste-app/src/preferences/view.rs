@@ -2346,6 +2346,7 @@ impl Preferences {
         for kind in TagKind::ALL {
             let default = match kind {
                 TagKind::Link => components.kind_tag.link,
+                TagKind::Cloud => components.kind_tag.cloud,
                 TagKind::Email => components.kind_tag.email,
                 TagKind::Color => components.kind_tag.color,
                 TagKind::Path => components.kind_tag.path,
@@ -6116,10 +6117,11 @@ mod tests {
     }
 }
 
-/// 分类标签在剪贴板文案里的类型键（链接标签共用 `types.url`）。
+/// 分类标签在剪贴板文案里的类型键（链接与网盘各有独立文案）。
 fn tag_type_key(kind: TagKind) -> &'static str {
     match kind {
         TagKind::Link => "url",
+        TagKind::Cloud => "cloud",
         TagKind::Email => "email",
         TagKind::Color => "color",
         TagKind::Path => "path",

@@ -1595,7 +1595,8 @@ fn document_runs(runs: &[PreviewInline], cx: &App) -> StyledText {
 
 fn type_key(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> &'static str {
     match (sub_kind, kind) {
-        (Some(ClipboardSubKind::Cloud | ClipboardSubKind::Url), _) => "clipboard:types.url",
+        (Some(ClipboardSubKind::Cloud), _) => "clipboard:types.cloud",
+        (Some(ClipboardSubKind::Url), _) => "clipboard:types.url",
         (Some(ClipboardSubKind::Email), _) => "clipboard:types.email",
         (Some(ClipboardSubKind::Color), _) => "clipboard:types.color",
         (Some(ClipboardSubKind::Path), _) => "clipboard:types.path",
