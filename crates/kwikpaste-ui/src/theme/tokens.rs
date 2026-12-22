@@ -89,6 +89,25 @@ pub const fn px_rems(px: f32) -> Rems {
     Rems((px / 4.) * 0.25)
 }
 
+/// 主面板的公共度量：剪贴板、表情、颜文字共用，避免切换时高度与间距跳变。
+pub mod panel {
+    use super::{rem_of, space};
+    use gpui::Rems;
+
+    /// 面板左右内边距（12 px）。
+    pub const PADDING_X: Rems = space(3.);
+    /// 分组栏按钮间距（4 px），分隔线两侧也用它。
+    pub const BAR_GAP: Rems = space(1.);
+    /// 页签间距（4 px），与分组栏按钮间距一致。
+    pub const TAB_GAP: Rems = BAR_GAP;
+    /// 页签按钮边长（24 px），选中指示块与滚动定位都按它计算。
+    pub const TAB_SIDE: Rems = rem_of(24.);
+    /// 头部上下内边距（10 px）：24 px 搜索框加上下各 10 px，总高 44 px。
+    pub const HEADER_PADDING_Y: Rems = rem_of(10.);
+    /// 底栏高度（36 px）。
+    pub const FOOTER_HEIGHT: Rems = rem_of(36.);
+}
+
 /// CSS cubic-bezier 的四个控制点。
 pub type CubicBezier = [f32; 4];
 

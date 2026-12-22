@@ -16,7 +16,8 @@ use gpui::{
 use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, MenuEntry, MenuItem, ScrollArea,
-    TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, tab_strip,
+    TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, panel_footer,
+    tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -497,13 +498,13 @@ impl KaomojiView {
             .flex_none()
             .flex_row()
             .items_center()
-            .px(space(3.))
+            .px(theme::panel::PADDING_X)
             .pt(space(2.))
             .child(tab_strip(
                 "kaomoji-tab-strip",
                 buttons,
                 self.tabs_slide,
-                space(0.5),
+                theme::panel::TAB_GAP,
                 crate::tab_slide_duration(self.smooth_scroll),
                 cx,
             ))
@@ -532,13 +533,7 @@ impl KaomojiView {
         let footer_texts = texts::texts(cx);
         let status = self.footer_status(&footer_texts, matched);
 
-        div()
-            .flex()
-            .flex_none()
-            .h(space(9.))
-            .items_center()
-            .justify_between()
-            .px(space(3.))
+        panel_footer()
             .child(
                 div()
                     .flex()

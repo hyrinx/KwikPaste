@@ -293,10 +293,8 @@ impl RenderOnce for Input {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = theme::semantic(cx);
         let focused = self.input.is_focused(window, cx);
-        let icon_size = match self.size {
-            InputSize::Small => theme::TextSize::Sm.font_size(),
-            InputSize::Medium => theme::TextSize::Base.font_size(),
-        };
+        // 搜索图标与分组栏图标同为 16 px，切换页面时图标大小不跳。
+        let icon_size = theme::TextSize::Base.font_size();
         let hint_key = self.hint_key;
         let chips = self.chips;
 

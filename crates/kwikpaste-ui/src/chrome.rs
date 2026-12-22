@@ -131,14 +131,23 @@ pub fn icon_button(
 pub fn separator(cx: &App) -> Div {
     div()
         .flex_none()
-        .mx(theme::space(1.))
+        .mx(theme::panel::BAR_GAP)
         .h(theme::space(4.))
         .w(gpui::px(1.))
         .bg(theme::semantic(cx).border.divider)
 }
 
-/// 页签边长（rem）：与 [`icon_button`] 的 `size(space(6.))` 一致，选中块才能正对页签。
-const TAB_SIDE: f32 = 1.5;
+/// 三页共用的底栏容器：36 px 高、左右 12 px 留白、内容两端分布。
+pub fn panel_footer() -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .h(theme::panel::FOOTER_HEIGHT)
+        .items_center()
+        .justify_between()
+        .gap(theme::space(2.))
+        .px(theme::panel::PADDING_X)
+}
 
 /// 一排页签的选中态落位：切换时选中块从上一个页签滑到新页签。
 ///
@@ -186,7 +195,7 @@ pub fn tab_strip(
     cx: &App,
 ) -> AnyElement {
     let button = &theme::components(cx).icon_button;
-    let step = TAB_SIDE + gap.0;
+    let step = theme::panel::TAB_SIDE.0 + gap.0;
     let from = Rems(slide.from as f32 * step);
     let to = Rems(slide.to as f32 * step);
 
@@ -194,7 +203,7 @@ pub fn tab_strip(
         .absolute()
         .top_0()
         .flex_none()
-        .size(theme::space(6.))
+        .size(theme::panel::TAB_SIDE)
         .rounded(theme::space(1.75))
         .bg(button.chip_background);
 

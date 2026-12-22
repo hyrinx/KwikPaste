@@ -18,7 +18,8 @@ use kwikpaste_emoji::EmojiCategoryId;
 use kwikpaste_kaomoji::KaomojiCategoryId;
 use kwikpaste_ui::{
     Glyph, IconButtonLook as Look, IconName, MenuEntry, MenuItem, MenuTrigger, TabSlide,
-    context_menu, group_icon_path, icon_button, separator, tab_strip, theme::space,
+    context_menu, group_icon_path, icon_button, separator, tab_strip,
+    theme::{panel, space},
 };
 
 use crate::{
@@ -34,12 +35,7 @@ use crate::{
 const BUTTON: f32 = 24.;
 const PADDING: f32 = 12.;
 const SEPARATOR: f32 = 1. + 2. * 4.;
-const MIN_GAP: f32 = 3.;
-const MAX_GAP: f32 = 5.;
-
-/// 页签按钮的边长与间距（rem），与 [`tab_strip`] 内的按钮一致，用来把选中的页签滚进可见区。
-const TAB_SIDE: f32 = 1.5;
-const TAB_GAP: f32 = 0.25;
+const BAR_GAP: f32 = panel::BAR_GAP.0 * 16.;
 
 /// 分组栏放哪些按钮。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,16 +102,14 @@ pub struct GroupBar {
 
 impl EventEmitter<GroupBarEvent> for GroupBar {}
 
-/// 两端保留相同内边距。先按最小间距计算能完整放下多少个自定义分组，再把余量分给
-/// 按钮间距和末端拖动区。新增与更多共享一个槽位，切换时保持靠右对齐。
-fn bar_layout(width: f32, buttons: usize, separators: usize, groups: usize) -> (usize, f32) {
+/// 两端保留相同内边距，按钮间距固定 4 px；能放下的自定义分组内联，其余收进「更多」菜单。
+/// 新增与更多共享一个槽位，切换时保持靠右对齐。
+fn bar_layout(width: f32, buttons: usize, separators: usize, groups: usize) -> usize {
     let fixed = PADDING * 2. + (buttons + 1) as f32 * BUTTON + separators as f32 * SEPARATOR;
     let gaps = (buttons + separators + 1) as f32;
-    let room = (width - fixed - gaps * MIN_GAP).max(0.);
-    let inline = groups.min((room / (BUTTON + MIN_GAP)).floor() as usize);
-    let gap = (width - fixed - inline as f32 * BUTTON) / (gaps + inline as f32);
+    let room = (width - fixed - gaps * BAR_GAP).max(0.);
 
-    (inline, gap.clamp(MIN_GAP, MAX_GAP))
+    groups.min((room / (BUTTON + BAR_GAP)).floor() as usize)
 }
 
 /// 把选中的分类页签滚进可见区：只在它落在视口外时移动最少的距离。
@@ -126,9 +120,9 @@ fn reveal_tab(handle: &ScrollHandle, selected: usize, count: usize, rem: gpui::P
     }
 
     let rem = rem.as_f32();
-    let pitch = (TAB_SIDE + TAB_GAP) * rem;
-    let tab = TAB_SIDE * rem;
-    let content = count as f32 * pitch - TAB_GAP * rem;
+    let pitch = (panel::TAB_SIDE.0 + panel::TAB_GAP.0) * rem;
+    let tab = panel::TAB_SIDE.0 * rem;
+    let content = count as f32 * pitch - panel::TAB_GAP.0 * rem;
     let max_offset = (content - viewport).max(0.);
     let left = selected as f32 * pitch;
     let right = left + tab;
@@ -457,7 +451,14 @@ impl GroupBar {
             });
         }
 
-        let strip = tab_strip(strip_id, buttons, self.tabs_slide, space(1.), duration, cx);
+        let strip = tab_strip(
+            strip_id,
+            buttons,
+            self.tabs_slide,
+            panel::TAB_GAP,
+            duration,
+            cx,
+        );
         div()
             .id(SharedString::from(format!("{strip_id}-scroll")))
             .flex()
@@ -680,9 +681,9 @@ impl Render for GroupBar {
             .flex_none()
             .w_full()
             .items_center()
-            .gap(space(MAX_GAP / 4.))
+            .gap(panel::BAR_GAP)
             .overflow_hidden()
-            .px(space(PADDING / 4.))
+            .px(panel::PADDING_X)
             .pb(space(1.5));
         // 与 24 px 按钮同高，切换剪贴板 / 工具页签时整条栏的高度不跳。
         let drag_area = div().flex_1().min_w_0().h(space(6.)).window_drag_area();
@@ -737,7 +738,7 @@ impl Render for GroupBar {
             .filter(|group| !group.is_hidden)
             .cloned()
             .collect();
-        let (inline, gap) = bar_layout(
+        let inline = bar_layout(
             width,
             leading.len().saturating_sub(separators),
             separators + 1,
@@ -756,8 +757,7 @@ impl Render for GroupBar {
             self.more_button(overflow, cx)
         };
 
-        bar.gap(space(gap / 4.))
-            .children(leading)
+        bar.children(leading)
             .when(!customs.is_empty(), |bar| {
                 bar.child(separator(cx)).children(customs)
             })
@@ -774,28 +774,28 @@ mod tests {
     #[test]
     fn the_default_panel_fits_custom_groups_by_width() {
         // 剪贴板、表情、颜文字 | 收藏、文本、图片、文件、链接、视频、文档 |
-        assert_eq!(bar_layout(360., 10, 2, 20).0, 0);
-        assert_eq!(bar_layout(500., 10, 2, 20).0, 5);
-        assert_eq!(bar_layout(510., 10, 2, 20).0, 6);
+        assert_eq!(bar_layout(360., 10, 2, 20), 0);
+        assert_eq!(bar_layout(500., 10, 2, 20), 5);
+        assert_eq!(bar_layout(526., 10, 2, 20), 6);
 
         // 双栏左栏：收藏、全部分类 |（没有功能切换）。
-        assert_eq!(bar_layout(360., 7, 1, 20).0, 4);
-        assert_eq!(bar_layout(200., 7, 1, 20).0, 0);
+        assert_eq!(bar_layout(360., 7, 1, 20), 3);
+        assert_eq!(bar_layout(200., 7, 1, 20), 0);
     }
 
     #[test]
     fn group_actions_fit_at_minimum_width_and_when_space_is_tight() {
-        // 含链接的完整内置栏。末尾按钮不能被裁切，余量足够时必须展开下一个分组。
-        for width in 345..=600 {
+        // 含链接的完整内置栏在固定 4 px 间距下至少占 358 px；面板宽 360 px，末尾按钮不被裁切。
+        for width in 358..=600 {
             let width = width as f32;
-            let (inline, gap) = bar_layout(width, 10, 2, 30);
+            let inline = bar_layout(width, 10, 2, 30);
             let used = PADDING * 2.
                 + (11 + inline) as f32 * BUTTON
                 + 2. * SEPARATOR
-                + (13 + inline) as f32 * gap;
+                + (13 + inline) as f32 * BAR_GAP;
             assert!(used <= width + 0.001);
-            assert!(width - used < BUTTON + MIN_GAP);
+            assert!(width - used < BUTTON + BAR_GAP);
         }
-        assert_eq!(bar_layout(360., 6, 2, 2), (2, MAX_GAP));
+        assert_eq!(bar_layout(360., 6, 2, 2), 2);
     }
 }

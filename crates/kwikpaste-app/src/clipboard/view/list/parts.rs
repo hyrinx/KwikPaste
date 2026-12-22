@@ -11,7 +11,7 @@ use gpui::{
 };
 use kwikpaste_ui::{
     Button, Checkbox, Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _,
-    TooltipExt as _, icon_button,
+    TooltipExt as _, icon_button, panel_footer,
     theme::{self, TextSize, radius, semantic::SemanticTokens, space},
 };
 
@@ -100,18 +100,6 @@ fn action_name(action: QuickAction) -> &'static str {
         QuickAction::PinItem => "pin-item",
         QuickAction::Delete => "delete",
     }
-}
-
-/// 浏览与多选共用同一高度和基线，切换时列表不移动。
-fn footer() -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .h(space(9.))
-        .items_center()
-        .justify_between()
-        .gap(space(2.))
-        .px(space(3.))
 }
 
 impl ClipboardList {
@@ -325,7 +313,7 @@ impl ClipboardList {
             status
         };
 
-        footer()
+        panel_footer()
             .child(
                 div()
                     .flex()
@@ -422,7 +410,7 @@ impl ClipboardList {
             t("clipboard:selection.selectAll")
         };
 
-        footer()
+        panel_footer()
             .child(
                 div()
                     .min_w_0()

@@ -17,7 +17,7 @@ use kwikpaste_core::settings::{AutoPaste, EmojiCellStroke, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry,
     MenuItem, TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
-    tab_strip,
+    panel_footer, tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -924,13 +924,13 @@ impl EmojiView {
             .flex_none()
             .flex_row()
             .items_center()
-            .px(space(3.))
+            .px(theme::panel::PADDING_X)
             .pt(space(2.))
             .child(tab_strip(
                 "emoji-tab-strip",
                 buttons,
                 self.tabs_slide,
-                space(0.5),
+                theme::panel::TAB_GAP,
                 crate::tab_slide_duration(self.smooth_scroll),
                 cx,
             ))
@@ -1106,13 +1106,7 @@ impl EmojiView {
         let texts = texts::texts(cx);
         let status = self.footer_status(&texts);
 
-        div()
-            .flex()
-            .flex_none()
-            .h(space(9.))
-            .items_center()
-            .justify_between()
-            .px(space((12.) / 4.))
+        panel_footer()
             .child(
                 div()
                     .flex()

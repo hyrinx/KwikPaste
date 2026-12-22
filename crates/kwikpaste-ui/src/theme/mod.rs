@@ -19,7 +19,7 @@ pub use css_color::css_color;
 pub use palette::{MATERIAL_FROSTED_ALPHA, MATERIAL_MICA_ALPHA, MaterialKind};
 pub use semantic::SemanticTokens;
 use std::sync::OnceLock;
-pub use tokens::{TextSize, control_height, motion, px_rems, radius, space};
+pub use tokens::{TextSize, control_height, motion, panel, px_rems, radius, space};
 
 /// 用户的主题设置，对应 1.x `appearance.theme` 的 `auto` / `light` / `dark`。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

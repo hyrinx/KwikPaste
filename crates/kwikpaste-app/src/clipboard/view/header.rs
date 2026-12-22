@@ -746,9 +746,8 @@ impl Render for Header {
             .w_full()
             .items_center()
             .gap(space(2.))
-            .px(space((12.) / 4.))
-            .pt(space((12.) / 4.))
-            .pb(space((8.) / 4.))
+            .px(theme::panel::PADDING_X)
+            .py(theme::panel::HEADER_PADDING_Y)
             .child(
                 icon_button(
                     cx,
