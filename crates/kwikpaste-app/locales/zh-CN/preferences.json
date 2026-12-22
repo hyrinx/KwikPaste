@@ -792,7 +792,6 @@
       "serverToken": "服务器令牌不正确"
     },
     "views": {
-      "hint": "局域网和远程同步可同时开启",
       "lan": "局域网同步",
       "remote": "远程同步"
     }
@@ -906,8 +905,8 @@
       "cards": {
         "title": "卡片内容"
       },
-      "click": {
-        "title": "点击行为"
+      "copy": {
+        "title": "复制"
       },
       "deleteProtection": {
         "title": "删除保护"
@@ -920,9 +919,6 @@
       },
       "extensions": {
         "title": "扩展"
-      },
-      "format": {
-        "title": "默认格式"
       },
       "globalShortcuts": {
         "title": "全局快捷键"
@@ -954,8 +950,11 @@
       "overview": {
         "title": "概览"
       },
+      "paste": {
+        "title": "粘贴"
+      },
       "panelShortcuts": {
-        "title": "剪贴板窗口内"
+        "title": "应用快捷键"
       },
       "permissions": {
         "title": "系统权限"
@@ -977,9 +976,6 @@
       },
       "sort": {
         "title": "列表排序"
-      },
-      "sound": {
-        "title": "提示音"
       },
       "startup": {
         "title": "启动、图标与语言"
@@ -1244,9 +1240,35 @@
           }
         }
       },
+      "binding": {
+        "options": {
+          "disabled": "禁用",
+          "leftClick": "左键单击",
+          "leftDoubleClick": "左键双击",
+          "middle": "中键",
+          "side1": "侧键 X1（后退）",
+          "side2": "侧键 X2（前进）"
+        },
+        "copy": {
+          "description": "点击卡片时把内容复制到剪贴板；选「禁用」则不绑定。",
+          "title": "复制快捷键"
+        },
+        "paste": {
+          "description": "点击卡片时直接粘贴内容；选「禁用」则不绑定。",
+          "title": "粘贴快捷键"
+        },
+        "view": {
+          "description": "点击卡片时查看大图或编辑文本；选「禁用」则不绑定。",
+          "title": "查看快捷键"
+        },
+        "openClipboard": {
+          "description": "按下按键唤起剪贴板窗口。左键单击/双击无法作为全局唤起键。",
+          "title": "唤起窗口快捷键"
+        }
+      },
       "copy": {
         "hideWindow": {
-          "description": "只对复制生效。粘贴后窗口总会隐藏，想保留窗口请先固定窗口。",
+          "description": "从历史复制后隐藏剪贴板窗口。",
           "title": "复制后隐藏窗口"
         },
         "plainDefault": {
@@ -1387,34 +1409,35 @@
         }
       },
       "paste": {
-        "autoPaste": {
-          "options": {
-            "disabled": "禁用",
-            "doubleClickCopy": "双击复制",
-            "doubleClickPaste": "双击粘贴",
-            "doubleClickView": "双击查看大图 / 编辑文本",
-            "singleClickCopy": "单击复制",
-            "singleClickPaste": "单击粘贴"
-          },
-          "title": "左键点击卡片"
-        },
         "fileMode": {
           "description": "只粘贴路径，不粘贴文件本身。",
           "title": "默认文件路径粘贴"
         },
-        "middleClick": {
-          "options": {
-            "disabled": "禁用",
-            "singleClickCopy": "复制",
-            "singleClickCopyPlain": "复制为纯文本",
-            "singleClickPaste": "粘贴",
-            "singleClickPastePlain": "粘贴为纯文本"
-          },
-          "title": "中键点击卡片"
+        "hideWindow": {
+          "description": "从历史粘贴后隐藏剪贴板窗口。",
+          "title": "粘贴后隐藏窗口"
         },
         "plainDefault": {
           "description": "去掉 HTML、RTF 等格式。",
           "title": "默认纯文本粘贴"
+        },
+        "sound": {
+          "title": "粘贴成功提示音",
+          "tone": {
+            "description": "点一下音色即可试听。",
+            "options": {
+              "bubble": "气泡",
+              "chime": "叮咚",
+              "chirp": "啾啾",
+              "classic": "经典",
+              "tick": "轻敲"
+            },
+            "title": "提示音音色"
+          },
+          "volume": {
+            "description": "拖动调整音量，松开后保存；0% 为静音。",
+            "title": "提示音音量"
+          }
         },
         "quickSnippetColors": {
           "description": "按类型给快捷信息和预览里的对应文字加上颜色。",
@@ -1535,15 +1558,6 @@
             "right": "仅右侧"
           },
           "title": "按键位置"
-        },
-        "mouseTrigger": {
-          "options": {
-            "back": "侧键（后退）",
-            "disabled": "禁用",
-            "forward": "侧键（前进）",
-            "middle": "中键"
-          },
-          "title": "鼠标按键唤起"
         },
         "openClipboard": {
           "description": "打开或隐藏剪贴板窗口。",

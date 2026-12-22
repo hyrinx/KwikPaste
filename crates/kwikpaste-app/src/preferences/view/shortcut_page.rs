@@ -2,7 +2,7 @@
 //! 剪贴板窗口内的按键表点按键重新录制。触发方式仍存在原来的设置字段里，每种最多一个。
 use super::*;
 use kwikpaste_core::settings::{
-    DoubleTapKey, KeySide, MouseTrigger, PanelAction, QuickPasteModifiers, ShortcutOwner,
+    DoubleTapKey, KeySide, MouseKey, PanelAction, QuickPasteModifiers, ShortcutOwner,
     accelerator_to_panel_keystroke, effective_panel_keys, panel_action_using, panel_key_conflict,
     panel_keystroke_allowed,
 };
@@ -468,6 +468,70 @@ impl Preferences {
             })
     }
 
+    /// 唤起窗口的鼠标键下拉：展示全部候选键位，被占用的键位用警告色显示；点击直接跳到占用者。
+    fn mouse_open_dropdown(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let tokens = theme::semantic(cx);
+        let current = mouse_value(
+            self.settings
+                .clipboard
+                .content
+                .mouse_bindings
+                .open_clipboard,
+        );
+        let options = mouse_button_options(&self.settings);
+        let label = options
+            .iter()
+            .find(|(value, _, _)| *value == current)
+            .map(|(_, label, _)| label.clone())
+            .unwrap_or_default();
+        let current = current.to_owned();
+        let entity = cx.entity().downgrade();
+        MenuTrigger::new("shortcut-mouse-button")
+            .role(Role::Button)
+            .aria_label(label.clone())
+            .tab_index(0)
+            .rounded(theme::radius::MD)
+            .focus_visible(|style| style.bg(tokens.accent.subtle))
+            .child(dropdown_face(label, tokens))
+            .dropdown(move |_, _| {
+                options
+                    .iter()
+                    .map(|(value, label, occupied)| {
+                        let entity = entity.clone();
+                        let value = *value;
+                        let item = MenuItem::new(label.clone(), move |window, cx| {
+                            let _ = entity.update(cx, |this, cx| {
+                                this.select_mouse_open(value, window, cx);
+                            });
+                        })
+                        .checked(value == current);
+                        let item = if *occupied { item.warning() } else { item };
+                        MenuEntry::from(item)
+                    })
+                    .collect()
+            })
+    }
+
+    fn select_mouse_open(
+        &mut self,
+        value: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = mouse_key_from_value(value);
+        if let Some(owner) = mouse_key_owner(key, MouseAction::OpenClipboard, &self.settings) {
+            if let Some((tab, target)) = binding_action_target(owner) {
+                self.navigate_to(tab, Some(target), window, cx);
+            }
+            return;
+        }
+        self.update(
+            "clipboard.content.mouseBindings.openClipboard",
+            json!(value),
+            cx,
+        );
+    }
+
     fn trigger_present(&self, id: &'static str, trigger: Trigger) -> bool {
         let shortcuts = &self.settings.shortcuts;
         match trigger {
@@ -475,7 +539,14 @@ impl Preferences {
                 !combo_value(&self.settings, id).trim().is_empty() || self.recording == Some(id)
             }
             Trigger::DoubleTap => shortcuts.double_tap.key != DoubleTapKey::Disabled,
-            Trigger::Mouse => shortcuts.mouse_trigger != MouseTrigger::Disabled,
+            Trigger::Mouse => {
+                self.settings
+                    .clipboard
+                    .content
+                    .mouse_bindings
+                    .open_clipboard
+                    != MouseKey::Disabled
+            }
             Trigger::WinV => shortcuts.win_v,
         }
     }
@@ -490,7 +561,19 @@ impl Preferences {
         match trigger {
             Trigger::Combo => self.begin_recording(id, window, cx),
             Trigger::DoubleTap => self.update("shortcuts.doubleTap.key", json!("control"), cx),
-            Trigger::Mouse => self.update("shortcuts.mouseTrigger", json!("middle"), cx),
+            Trigger::Mouse => {
+                let bindings = &self.settings.clipboard.content.mouse_bindings;
+                if let Some(key) = [MouseKey::Middle, MouseKey::Side1, MouseKey::Side2]
+                    .into_iter()
+                    .find(|key| bindings.action_for(*key).is_none())
+                {
+                    self.update(
+                        "clipboard.content.mouseBindings.openClipboard",
+                        json!(mouse_value(key)),
+                        cx,
+                    );
+                }
+            }
             Trigger::WinV => self.update("shortcuts.winV", json!(true), cx),
         }
     }
@@ -503,7 +586,11 @@ impl Preferences {
                 }
             }
             Trigger::DoubleTap => self.update("shortcuts.doubleTap.key", json!("disabled"), cx),
-            Trigger::Mouse => self.update("shortcuts.mouseTrigger", json!("disabled"), cx),
+            Trigger::Mouse => self.update(
+                "clipboard.content.mouseBindings.openClipboard",
+                json!("disabled"),
+                cx,
+            ),
             Trigger::WinV => self.update("shortcuts.winV", json!(false), cx),
         }
     }
@@ -560,7 +647,16 @@ impl Preferences {
                 Trigger::Mouse => chip(
                     words_args(
                         "chips.mouse",
-                        &[("button", &mouse_label(shortcuts.mouse_trigger))],
+                        &[(
+                            "button",
+                            &mouse_label(
+                                self.settings
+                                    .clipboard
+                                    .content
+                                    .mouse_bindings
+                                    .open_clipboard,
+                            ),
+                        )],
                     ),
                     ChipLook::Normal,
                     tokens,
@@ -858,23 +954,7 @@ impl Preferences {
                 controls.push(remove.into_any_element());
             }
             Trigger::Mouse => {
-                controls.push(self.choice_dropdown(
-                    "shortcut-mouse-button",
-                    "shortcuts.mouseTrigger",
-                    mouse_value(shortcuts.mouse_trigger),
-                    ["middle", "back", "forward"]
-                        .into_iter()
-                        .map(|button| {
-                            (
-                                button,
-                                i18n::t(&format!(
-                                    "preferences:schema.settings.shortcuts.mouseTrigger.options.{button}"
-                                )),
-                            )
-                        })
-                        .collect(),
-                    cx,
-                ));
+                controls.push(self.mouse_open_dropdown(cx));
                 controls.push(remove.into_any_element());
             }
             Trigger::WinV => controls.push(remove.into_any_element()),
@@ -1230,7 +1310,7 @@ impl Preferences {
                         &[("tab", &text::tab_title(TabId::Paste))],
                     ))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.navigate_to(TabId::Paste, Some("paste.autoPaste"), window, cx);
+                        this.navigate_to(TabId::Paste, Some("binding.paste"), window, cx);
                     })),
             )
             .into_any_element()
@@ -1735,20 +1815,35 @@ fn key_side_value(side: KeySide) -> &'static str {
     }
 }
 
-fn mouse_value(button: MouseTrigger) -> &'static str {
-    match button {
-        MouseTrigger::Disabled => "disabled",
-        MouseTrigger::Middle => "middle",
-        MouseTrigger::Back => "back",
-        MouseTrigger::Forward => "forward",
+fn mouse_value(key: MouseKey) -> &'static str {
+    match key {
+        MouseKey::Disabled => "disabled",
+        MouseKey::LeftClick => "leftClick",
+        MouseKey::LeftDoubleClick => "leftDoubleClick",
+        MouseKey::Middle => "middle",
+        MouseKey::Side1 => "side1",
+        MouseKey::Side2 => "side2",
     }
 }
 
-fn mouse_label(button: MouseTrigger) -> gpui::SharedString {
+fn mouse_label(key: MouseKey) -> gpui::SharedString {
     i18n::t(&format!(
-        "preferences:schema.settings.shortcuts.mouseTrigger.options.{}",
-        mouse_value(button)
+        "preferences:schema.settings.binding.options.{}",
+        mouse_value(key)
     ))
+}
+
+/// 唤起面板的鼠标键选项：展示全部候选键位，被其它动作占用的键位用警告色显示。
+fn mouse_button_options(
+    settings: &kwikpaste_core::settings::Settings,
+) -> Vec<(&'static str, gpui::SharedString, bool)> {
+    [MouseKey::Middle, MouseKey::Side1, MouseKey::Side2]
+        .into_iter()
+        .map(|key| {
+            let occupied = mouse_key_owner(key, MouseAction::OpenClipboard, settings).is_some();
+            (mouse_value(key), mouse_label(key), occupied)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1763,5 +1858,18 @@ mod tests {
             assert_eq!(panel_key_label("secondary-shift-b"), "Ctrl+Shift+B");
             assert_eq!(panel_key_label("delete"), "Del");
         }
+    }
+
+    #[test]
+    fn mouse_button_options_mark_keys_bound_to_other_actions() {
+        let mut settings = kwikpaste_core::settings::Settings::default();
+        settings.clipboard.content.mouse_bindings.paste = MouseKey::Middle;
+
+        let options = mouse_button_options(&settings);
+        let values: Vec<_> = options.iter().map(|(value, _, _)| *value).collect();
+        assert_eq!(values, vec!["middle", "side1", "side2"]);
+        assert!(options[0].2);
+        assert!(!options[1].2);
+        assert!(!options[2].2);
     }
 }

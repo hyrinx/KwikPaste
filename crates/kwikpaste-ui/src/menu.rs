@@ -54,6 +54,7 @@ pub struct MenuItem {
     image_placeholder: Option<IconName>,
     shortcut: Option<SharedString>,
     danger: bool,
+    warning: bool,
     checked: bool,
     disabled: bool,
     on_click: ClickHandler,
@@ -71,6 +72,7 @@ impl MenuItem {
             image_placeholder: None,
             shortcut: None,
             danger: false,
+            warning: false,
             checked: false,
             disabled: false,
             on_click: Rc::new(on_click),
@@ -111,6 +113,12 @@ impl MenuItem {
     /// 危险操作：文字和图标为错误色（antd `danger: true`）。
     pub fn danger(mut self) -> Self {
         self.danger = true;
+        self
+    }
+
+    /// 警告状态：文字和图标为警告色（例如已被占用）。
+    pub fn warning(mut self) -> Self {
+        self.warning = true;
         self
     }
 
@@ -225,12 +233,14 @@ fn menu_item(item: MenuItem, label_max_width: Option<Pixels>, cx: &App) -> Popup
         menu.disabled
     } else if item.danger {
         menu.danger
+    } else if item.warning {
+        tokens.status.warning.text
     } else if checked {
         tokens.accent.text
     } else {
         menu.foreground
     };
-    let icon_color = if item.disabled || item.danger || checked {
+    let icon_color = if item.disabled || item.danger || item.warning || checked {
         color
     } else {
         tokens.text.secondary

@@ -10,7 +10,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::model::{RetentionRule, Settings};
+use super::model::{
+    AutoPaste, MiddleClickAction, MouseBindings, MouseTrigger, RetentionRule, Settings,
+};
 
 /// 读取设置文件时没有采用文件原值的地方。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -45,6 +47,8 @@ pub(super) fn parse(content: &str) -> (Settings, SettingsLoadReport) {
             return unreadable();
         }
     };
+
+    migrate_mouse_bindings(&mut raw);
 
     let mut custom_fallbacks = Vec::new();
     // 逐条丢弃不可执行规则，避免坏规则重置其他设置或阻止后续无关设置保存。
@@ -152,6 +156,48 @@ pub(super) fn parse(content: &str) -> (Settings, SettingsLoadReport) {
             log::warn!("lenient settings merge produced invalid settings, using defaults: {err}");
             unreadable()
         }
+    }
+}
+
+/// 把旧版分散在 `autoPaste` / `middleClick` / `mouseTrigger` 的鼠标设置合并成一张绑定表。
+///
+/// 只在文件尚未写入 `mouseBindings` 时迁移；旧字段读不懂时按「未设置」处理，其它动作照常迁移。
+fn migrate_mouse_bindings(raw: &mut Value) {
+    let Value::Object(fields) = raw else {
+        return;
+    };
+
+    let mouse_trigger = fields
+        .get_mut("shortcuts")
+        .and_then(Value::as_object_mut)
+        .and_then(|shortcuts| shortcuts.remove("mouseTrigger"))
+        .and_then(|value| serde_json::from_value::<MouseTrigger>(value).ok())
+        .unwrap_or_default();
+
+    let Some(content) = fields
+        .get_mut("clipboard")
+        .and_then(Value::as_object_mut)
+        .and_then(|clipboard| clipboard.get_mut("content"))
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    if content.contains_key("mouseBindings") {
+        return;
+    }
+
+    let auto_paste = content
+        .remove("autoPaste")
+        .and_then(|value| serde_json::from_value::<AutoPaste>(value).ok())
+        .unwrap_or_default();
+    let middle_click = content
+        .remove("middleClick")
+        .and_then(|value| serde_json::from_value::<MiddleClickAction>(value).ok())
+        .unwrap_or_default();
+
+    let bindings = MouseBindings::from_legacy(auto_paste, middle_click, mouse_trigger);
+    if let Ok(value) = serde_json::to_value(bindings) {
+        content.insert("mouseBindings".to_owned(), value);
     }
 }
 
@@ -404,15 +450,48 @@ mod tests {
     }
 
     #[test]
-    fn double_click_view_is_read_strictly() {
+    fn legacy_auto_paste_migrates_to_mouse_bindings() {
         let (settings, report) =
             parse(r#"{"clipboard": {"content": {"autoPaste": "doubleClickView"}}}"#);
 
         assert_eq!(
-            settings.clipboard.content.auto_paste,
-            crate::settings::AutoPaste::DoubleClickView
+            settings.clipboard.content.mouse_bindings.view,
+            crate::settings::MouseKey::LeftDoubleClick
         );
         assert_eq!(report, SettingsLoadReport::default());
+    }
+
+    #[test]
+    fn legacy_mouse_settings_migrate_with_open_clipboard_winning() {
+        let (settings, report) = parse(
+            r#"{
+                "clipboard": {"content": {
+                    "autoPaste": "doubleClickPaste",
+                    "middleClick": "singleClickCopy"
+                }},
+                "shortcuts": {"mouseTrigger": "back"}
+            }"#,
+        );
+
+        let bindings = settings.clipboard.content.mouse_bindings;
+        assert_eq!(bindings.paste, crate::settings::MouseKey::LeftDoubleClick);
+        assert_eq!(bindings.copy, crate::settings::MouseKey::Middle);
+        assert_eq!(bindings.open_clipboard, crate::settings::MouseKey::Side1);
+        assert_eq!(report, SettingsLoadReport::default());
+    }
+
+    #[test]
+    fn existing_mouse_bindings_are_not_overwritten_by_legacy_fields() {
+        let (settings, _) = parse(
+            r#"{"clipboard": {"content": {
+                "autoPaste": "doubleClickCopy",
+                "mouseBindings": {"copy": "side2", "paste": "leftClick"}
+            }}}"#,
+        );
+
+        let bindings = settings.clipboard.content.mouse_bindings;
+        assert_eq!(bindings.copy, crate::settings::MouseKey::Side2);
+        assert_eq!(bindings.paste, crate::settings::MouseKey::LeftClick);
     }
 
     #[test]

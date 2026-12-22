@@ -34,17 +34,15 @@ use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, ClickEvent, Context, DispatchPhase,
     Entity, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
     KeyUpEvent, ListAlignment, ListOffset, ListState, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Render, Role, ScrollDelta, ScrollEvent,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, canvas, div, list,
-    point, prelude::FluentBuilder as _, px,
+    MouseUpEvent, NavigationDirection, ParentElement as _, Pixels, Point, Render, Role,
+    ScrollDelta, ScrollEvent, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    Window, canvas, div, list, point, prelude::FluentBuilder as _, px,
 };
 use kwikpaste_core::{
     CoreEvent,
     clipboard::{SnippetKind, email_icon_url, favicon_key},
     ops::{ReorderAnchor, ReorderSection},
-    settings::{
-        AutoPaste, MiddleClickAction, PanelAction, Settings, SmoothScroll, effective_panel_keys,
-    },
+    settings::{MouseAction, MouseKey, PanelAction, Settings, SmoothScroll, effective_panel_keys},
 };
 use kwikpaste_ui::{
     ListScrollbar, TextAreaInput, close_dialog, context_menu, dismiss_menu,
@@ -1374,19 +1372,29 @@ impl ClipboardList {
                 }
                 self.armed_click = Some(id);
             }
-            MouseButton::Middle => {
-                let action = self.settings.clipboard.content.middle_click;
-                if action != MiddleClickAction::Disabled {
+            button @ (MouseButton::Middle
+            | MouseButton::Navigate(NavigationDirection::Back)
+            | MouseButton::Navigate(NavigationDirection::Forward)) => {
+                let key = match button {
+                    MouseButton::Middle => MouseKey::Middle,
+                    MouseButton::Navigate(NavigationDirection::Back) => MouseKey::Side1,
+                    MouseButton::Navigate(NavigationDirection::Forward) => MouseKey::Side2,
+                    _ => unreachable!(),
+                };
+                if let Some(action) = self
+                    .settings
+                    .clipboard
+                    .content
+                    .mouse_bindings
+                    .action_for(key)
+                {
                     self.controller.select(&id);
-                }
-                match action {
-                    MiddleClickAction::SingleClickPaste => self.paste_item(id, false, cx),
-                    MiddleClickAction::SingleClickPastePlain => self.paste_item(id, true, cx),
-                    MiddleClickAction::SingleClickCopy => self.copy(id, false, None, window, cx),
-                    MiddleClickAction::SingleClickCopyPlain => {
-                        self.copy(id, true, None, window, cx)
+                    match action {
+                        MouseAction::Paste => self.paste_item(id, false, cx),
+                        MouseAction::Copy => self.copy(id, false, None, window, cx),
+                        // 查看与唤起窗口不在按下阶段执行；查看走双击，唤起由全局钩子处理。
+                        MouseAction::View | MouseAction::OpenClipboard => {}
                     }
-                    MiddleClickAction::Disabled => {}
                 }
             }
             _ => {}
@@ -1416,14 +1424,19 @@ impl ClipboardList {
         }
 
         let id = item.id.clone();
-        let double = click_count >= 2;
-        match self.settings.clipboard.content.auto_paste {
-            AutoPaste::SingleClickPaste if armed => self.paste_item(id, false, cx),
-            AutoPaste::SingleClickCopy if armed => self.copy(id, false, None, window, cx),
-            AutoPaste::DoubleClickPaste if double => self.paste_item(id, false, cx),
-            AutoPaste::DoubleClickCopy if double => self.copy(id, false, None, window, cx),
-            AutoPaste::DoubleClickView if double => self.view_item(&item, window, cx),
-            _ => {}
+        let bindings = &self.settings.clipboard.content.mouse_bindings;
+        let action = if click_count >= 2 {
+            bindings.action_for(MouseKey::LeftDoubleClick)
+        } else if armed {
+            bindings.action_for(MouseKey::LeftClick)
+        } else {
+            None
+        };
+        match action {
+            Some(MouseAction::Paste) => self.paste_item(id, false, cx),
+            Some(MouseAction::Copy) => self.copy(id, false, None, window, cx),
+            Some(MouseAction::View) => self.view_item(&item, window, cx),
+            Some(MouseAction::OpenClipboard) | None => {}
         }
     }
 
@@ -1733,8 +1746,11 @@ impl ClipboardList {
         let id = item.id.clone();
         let pressed = item.clone();
         let clicked = item.clone();
-        let middle = self.settings.clipboard.content.middle_click != MiddleClickAction::Disabled
-            || selecting;
+        let bindings = &self.settings.clipboard.content.mouse_bindings;
+        let extra_buttons = bindings.action_for(MouseKey::Middle).is_some()
+            || bindings.action_for(MouseKey::Side1).is_some()
+            || bindings.action_for(MouseKey::Side2).is_some();
+        let extra_buttons = extra_buttons || selecting;
         let anchor = self
             .wants_anchor(&item.id, active)
             .then(|| previewing::anchor_canvas(item.id.clone(), self.previewing.anchors.clone()));
@@ -1787,11 +1803,32 @@ impl ClipboardList {
                     }
                 }),
             )
-            .when(middle, |card| {
+            .when(extra_buttons, |card| {
                 card.on_mouse_down(
                     MouseButton::Middle,
-                    cx.listener(move |list, event: &MouseDownEvent, window, cx| {
-                        list.press_card(pressed.clone(), event, window, cx);
+                    cx.listener({
+                        let pressed = pressed.clone();
+                        move |list, event: &MouseDownEvent, window, cx| {
+                            list.press_card(pressed.clone(), event, window, cx);
+                        }
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Navigate(NavigationDirection::Back),
+                    cx.listener({
+                        let pressed = pressed.clone();
+                        move |list, event: &MouseDownEvent, window, cx| {
+                            list.press_card(pressed.clone(), event, window, cx);
+                        }
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Navigate(NavigationDirection::Forward),
+                    cx.listener({
+                        let pressed = pressed.clone();
+                        move |list, event: &MouseDownEvent, window, cx| {
+                            list.press_card(pressed.clone(), event, window, cx);
+                        }
                     }),
                 )
             })

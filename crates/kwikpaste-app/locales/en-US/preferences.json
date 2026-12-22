@@ -805,7 +805,6 @@
       "serverToken": "The server token is incorrect"
     },
     "views": {
-      "hint": "LAN and remote sync can run together",
       "lan": "LAN Sync",
       "remote": "Remote Sync"
     }
@@ -924,8 +923,8 @@
       "cards": {
         "title": "Cards"
       },
-      "click": {
-        "title": "Click Actions"
+      "copy": {
+        "title": "Copy"
       },
       "deleteProtection": {
         "title": "Delete Protection"
@@ -938,9 +937,6 @@
       },
       "extensions": {
         "title": "Extensions"
-      },
-      "format": {
-        "title": "Default Format"
       },
       "globalShortcuts": {
         "title": "Global"
@@ -972,8 +968,11 @@
       "overview": {
         "title": "Overview"
       },
+      "paste": {
+        "title": "Paste"
+      },
       "panelShortcuts": {
-        "title": "In Panel"
+        "title": "App Shortcuts"
       },
       "permissions": {
         "title": "System Permissions"
@@ -995,9 +994,6 @@
       },
       "sort": {
         "title": "Sorting"
-      },
-      "sound": {
-        "title": "Sound"
       },
       "startup": {
         "title": "Startup, Icons & Language"
@@ -1262,9 +1258,35 @@
           }
         }
       },
+      "binding": {
+        "options": {
+          "disabled": "Disabled",
+          "leftClick": "Left click",
+          "leftDoubleClick": "Left double-click",
+          "middle": "Middle click",
+          "side1": "Side button X1 (back)",
+          "side2": "Side button X2 (forward)"
+        },
+        "copy": {
+          "description": "Copy the item to the clipboard when clicking its card; pick Disabled to unbind.",
+          "title": "Copy Shortcut"
+        },
+        "paste": {
+          "description": "Paste the item when clicking its card; pick Disabled to unbind.",
+          "title": "Paste Shortcut"
+        },
+        "view": {
+          "description": "View the full image or edit the text when clicking its card; pick Disabled to unbind.",
+          "title": "View Shortcut"
+        },
+        "openClipboard": {
+          "description": "Press the button to open the clipboard window. Left click and double-click cannot be used as global triggers.",
+          "title": "Open Window Shortcut"
+        }
+      },
       "copy": {
         "hideWindow": {
-          "description": "Applies to copying only. The window always hides after pasting; pin the window to keep it open.",
+          "description": "Hide the clipboard window after copying from history.",
           "title": "Hide Window After Copy"
         },
         "plainDefault": {
@@ -1405,34 +1427,35 @@
         }
       },
       "paste": {
-        "autoPaste": {
-          "options": {
-            "disabled": "Disabled",
-            "doubleClickCopy": "Double-click to copy",
-            "doubleClickPaste": "Double-click to paste",
-            "doubleClickView": "Double-click to view image / edit text",
-            "singleClickCopy": "Single-click to copy",
-            "singleClickPaste": "Single-click to paste"
-          },
-          "title": "Left Mouse Button"
-        },
         "fileMode": {
           "description": "Paste the path instead of the file itself.",
           "title": "Paste File Paths by Default"
         },
-        "middleClick": {
-          "options": {
-            "disabled": "Disabled",
-            "singleClickCopy": "Copy",
-            "singleClickCopyPlain": "Copy as Plain Text",
-            "singleClickPaste": "Paste",
-            "singleClickPastePlain": "Paste as Plain Text"
-          },
-          "title": "Middle Mouse Button"
+        "hideWindow": {
+          "description": "Hide the clipboard window after pasting from history.",
+          "title": "Hide Window After Paste"
         },
         "plainDefault": {
           "description": "Strip HTML and RTF formatting.",
           "title": "Paste as Plain Text by Default"
+        },
+        "sound": {
+          "title": "Paste Sound",
+          "tone": {
+            "description": "Click a tone to hear it.",
+            "options": {
+              "bubble": "Bubble",
+              "chime": "Chime",
+              "chirp": "Chirp",
+              "classic": "Classic",
+              "tick": "Tick"
+            },
+            "title": "Sound Tone"
+          },
+          "volume": {
+            "description": "Drag to adjust, release to save; 0% is silent.",
+            "title": "Sound Volume"
+          }
         },
         "quickSnippetColors": {
           "description": "Color quick info and the matching text in the preview by type.",
@@ -1553,15 +1576,6 @@
             "right": "Right only"
           },
           "title": "Key Side"
-        },
-        "mouseTrigger": {
-          "options": {
-            "back": "Side Button (Back)",
-            "disabled": "Disabled",
-            "forward": "Side Button (Forward)",
-            "middle": "Middle Button"
-          },
-          "title": "Open with Mouse Button"
         },
         "openClipboard": {
           "description": "Open or hide the clipboard window.",

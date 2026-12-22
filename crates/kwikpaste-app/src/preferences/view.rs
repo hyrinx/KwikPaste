@@ -14,8 +14,8 @@ use kwikpaste_core::{
     readable_export::{ExportFormat, ExportOptions, ExportPreview},
     settings::Settings,
     settings::{
-        CaptureKind, Content, CopySoundTone, GroupBarEntry, ItemAction, RetentionRule,
-        RetentionUnit, SettingsDelta,
+        CaptureKind, Content, CopySoundTone, GroupBarEntry, ItemAction, MouseAction, MouseKey,
+        RetentionRule, RetentionUnit, SettingsDelta,
     },
     sync::LanSyncState,
 };
@@ -541,21 +541,52 @@ impl Preferences {
                             let numeric = matches!(kind, schema::Options::Numbers(_));
                             let selected =
                                 values::get_choice(&settings_json, setting.path.unwrap_or(""));
-                            let state = SelectState::new(
-                                select_options(setting),
-                                selected.as_deref(),
-                                window,
-                                cx,
-                            );
+                            let options = mouse_binding_options(setting, &settings)
+                                .unwrap_or_else(|| select_options(setting));
+                            let state = SelectState::new(options, selected.as_deref(), window, cx);
                             let path = setting.path;
-                            let subscription = state.on_change(cx, move |this, value, cx| {
-                                if let (Some(path), Some(value)) = (path, value) {
-                                    this.apply_patch(
-                                        values::choice_patch(path, &value, numeric),
-                                        cx,
-                                    );
-                                }
-                            });
+                            let setting_id = setting.id;
+                            let binding_action = binding_action_of(setting.id);
+                            let subscription =
+                                state.on_change_in(window, cx, move |this, value, window, cx| {
+                                    if let (Some(path), Some(value)) = (path, value) {
+                                        // 鼠标绑定点到被其它动作占用的键位：不改绑定，直接跳到占用者。
+                                        if let Some(self_action) = binding_action {
+                                            let key = mouse_key_from_value(&value);
+                                            if let Some(owner) =
+                                                mouse_key_owner(key, self_action, &this.settings)
+                                            {
+                                                let target = binding_action_target(owner);
+                                                let current = values::get_choice(
+                                                    &values::to_json(&this.settings),
+                                                    path,
+                                                )
+                                                .unwrap_or_default();
+                                                cx.defer_in(window, move |this, window, cx| {
+                                                    if let Some(state) =
+                                                        this.selects.get(setting_id)
+                                                    {
+                                                        state.set_value(&current, window, cx);
+                                                    }
+                                                    if let Some((tab, target)) = target {
+                                                        this.navigate_to(
+                                                            tab,
+                                                            Some(target),
+                                                            window,
+                                                            cx,
+                                                        );
+                                                    }
+                                                });
+                                                cx.notify();
+                                                return;
+                                            }
+                                        }
+                                        this.apply_patch(
+                                            values::choice_patch(path, &value, numeric),
+                                            cx,
+                                        );
+                                    }
+                                });
                             setting_subscriptions.push(subscription);
                             selects.insert(setting.id, state);
                         }
@@ -1009,7 +1040,9 @@ impl Preferences {
             if let (Control::Select(_), Some(state)) =
                 (setting.control, self.selects.get(setting.id))
             {
-                state.set_options(select_options(setting), window, cx);
+                let options = mouse_binding_options(setting, &self.settings)
+                    .unwrap_or_else(|| select_options(setting));
+                state.set_options(options, window, cx);
             }
         }
         if let Some(state) = self.selects.get("history.retention.unit") {
@@ -1062,6 +1095,22 @@ impl Preferences {
             }
             if let Some(state) = self.sliders.get(setting.id) {
                 state.set_value(values::get_u64(&settings, path).min(100) as u8, window, cx);
+            }
+        }
+        if delta.touches("clipboard.content.mouseBindings") {
+            for setting in schema::tabs(portable)
+                .iter()
+                .flat_map(|tab| &tab.sections)
+                .flat_map(|section| &section.settings)
+                .filter(|setting| setting.id.starts_with("binding."))
+            {
+                if let (Control::Select(_), Some(state)) =
+                    (setting.control, self.selects.get(setting.id))
+                {
+                    let options = mouse_binding_options(setting, &self.settings)
+                        .unwrap_or_else(|| select_options(setting));
+                    state.set_options(options, window, cx);
+                }
             }
         }
         if let Some(value) = values::get_choice(&settings, "appearance.language") {
@@ -1797,6 +1846,11 @@ impl Preferences {
                 {
                     this.preview_copy_sound(tone, cx);
                 }
+                if path == "clipboard.feedback.pasteSoundTone"
+                    && let Ok(tone) = serde_json::from_value(json!(value))
+                {
+                    this.preview_paste_sound(tone, cx);
+                }
                 if numeric {
                     this.apply_patch(values::choice_patch(path, value, true), cx);
                 } else {
@@ -1811,6 +1865,17 @@ impl Preferences {
     fn preview_copy_sound(&self, tone: CopySoundTone, cx: &App) {
         let volume_percent = self.sliders.get("copy.sound.volume").map_or(
             self.settings.clipboard.feedback.copy_sound_volume.min(100),
+            |state| state.value(cx),
+        );
+        if let Some(core) = core_host::core(cx) {
+            core.play_copy_sound(tone, volume_percent);
+        }
+    }
+
+    /// 粘贴提示音试听，音色与音量独立于复制提示音。
+    fn preview_paste_sound(&self, tone: CopySoundTone, cx: &App) {
+        let volume_percent = self.sliders.get("paste.sound.volume").map_or(
+            self.settings.clipboard.feedback.paste_sound_volume.min(100),
             |state| state.value(cx),
         );
         if let Some(core) = core_host::core(cx) {
@@ -3337,10 +3402,12 @@ fn switch_label_enabled(setting: &Setting) -> bool {
                 | "preview.space"
                 | "appearance.showOriginalPreview"
                 | "copy.hideWindow"
+                | "paste.hideWindow"
                 | "paste.plainDefault"
                 | "paste.fileMode"
                 | "copy.plainDefault"
                 | "copy.sound"
+                | "paste.sound"
                 | "organizing.hideFavoritesInAll"
                 | "organizing.autoFavorite"
                 | "copy.updateOnReuse"
@@ -5066,6 +5133,71 @@ pub(super) fn select_options(setting: &Setting) -> Vec<SelectOption> {
         .into_iter()
         .map(|(value, label)| SelectOption::new(value, label))
         .collect()
+}
+
+/// 该键位被哪个动作占用（占用者不是当前动作才算冲突）。
+fn mouse_key_owner(
+    key: MouseKey,
+    self_action: MouseAction,
+    settings: &Settings,
+) -> Option<MouseAction> {
+    if key == MouseKey::Disabled {
+        return None;
+    }
+    settings
+        .clipboard
+        .content
+        .mouse_bindings
+        .action_for(key)
+        .filter(|owner| *owner != self_action)
+}
+
+/// 下拉所在的绑定动作；只有复制/粘贴页的绑定下拉有这个身份。
+fn binding_action_of(setting_id: &str) -> Option<MouseAction> {
+    match setting_id {
+        "binding.copy" => Some(MouseAction::Copy),
+        "binding.paste" => Some(MouseAction::Paste),
+        _ => None,
+    }
+}
+
+/// 动作对应的设置项，点击被占用键位时跳转过去。查看绑定没有独立设置项。
+fn binding_action_target(action: MouseAction) -> Option<(TabId, &'static str)> {
+    match action {
+        MouseAction::Copy => Some((TabId::Paste, "binding.copy")),
+        MouseAction::Paste => Some((TabId::Paste, "binding.paste")),
+        MouseAction::OpenClipboard => Some((TabId::Shortcuts, "shortcuts.openClipboard")),
+        MouseAction::View => None,
+    }
+}
+
+/// 鼠标键位绑定下拉：展示所有键位，被其它动作占用的键位用警告色显示。
+fn mouse_binding_options(setting: &Setting, settings: &Settings) -> Option<Vec<SelectOption>> {
+    let action = binding_action_of(setting.id)?;
+
+    Some(
+        text::options(setting)
+            .into_iter()
+            .map(|(value, label)| {
+                let option = SelectOption::new(value.clone(), label);
+                match mouse_key_owner(mouse_key_from_value(&value), action, settings) {
+                    Some(_) => option.warning(),
+                    None => option,
+                }
+            })
+            .collect(),
+    )
+}
+
+fn mouse_key_from_value(value: &str) -> MouseKey {
+    match value {
+        "leftClick" => MouseKey::LeftClick,
+        "leftDoubleClick" => MouseKey::LeftDoubleClick,
+        "middle" => MouseKey::Middle,
+        "side1" => MouseKey::Side1,
+        "side2" => MouseKey::Side2,
+        _ => MouseKey::Disabled,
+    }
 }
 
 fn startup_group_label(value: &str) -> gpui::SharedString {

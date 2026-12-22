@@ -3,7 +3,7 @@
 //! `shortcuts.doubleTap` 同样在这里跟随，Windows 与 Win+V 共用钩子，macOS 只观察 NSEvent。
 //!
 //! Windows 鼠标钩子的两项功能：点击面板外部时隐藏（面板从不激活，收不到失焦通知，只能全局监听
-//! 按下），以及鼠标按键唤起（设置 `shortcuts.mouseTrigger`，与 1.x 相同，见
+//! 按下），以及鼠标按键唤起（设置 `clipboard.content.mouseBindings.openClipboard`，见
 //! `kwikpaste_os::win::mouse`）。
 //!
 //! macOS：失焦隐藏继续由面板自己的 global / local monitor 处理；鼠标按键唤起用 `NSEvent` 的 global
@@ -11,7 +11,7 @@
 
 use async_channel::Sender;
 use gpui::App;
-use kwikpaste_core::settings::Shortcuts;
+use kwikpaste_core::settings::Settings;
 
 use super::panel::PanelCommand;
 
@@ -58,15 +58,22 @@ pub fn serve(cx: &mut App, commands: Sender<PanelCommand>) {
         kwikpaste_os::win::win_v::accept_probe_input(true);
     }
     if let Some(core) = crate::core_host::core(cx) {
-        apply(&core.settings().shortcuts);
+        apply(&core.settings());
     }
 }
 
 /// 跟随设置：Win+V 和双击修饰键共用常驻键盘钩子，鼠标按键单独配置。
 #[cfg(target_os = "windows")]
-pub fn apply(shortcuts: &Shortcuts) {
+pub fn apply(settings: &Settings) {
     use kwikpaste_core::settings::MouseTrigger;
     use kwikpaste_os::win::mouse::{self, TriggerButton};
+
+    let shortcuts = &settings.shortcuts;
+    let trigger = settings
+        .clipboard
+        .content
+        .mouse_bindings
+        .open_clipboard_trigger();
 
     match kwikpaste_os::win::win_v::set_enabled(shortcuts.win_v) {
         Ok(()) => log::info!(
@@ -78,7 +85,7 @@ pub fn apply(shortcuts: &Shortcuts) {
     if let Err(err) = kwikpaste_os::win::win_v::set_double_tap(shortcuts.double_tap) {
         log::error!("double-tap could not be configured: {err}");
     }
-    let button = match shortcuts.mouse_trigger {
+    let button = match trigger {
         MouseTrigger::Disabled => None,
         MouseTrigger::Middle => Some(TriggerButton::Middle),
         MouseTrigger::Back => Some(TriggerButton::Back),
@@ -92,14 +99,21 @@ pub fn apply(shortcuts: &Shortcuts) {
 
 /// macOS：Win+V 不存在；鼠标按键唤起由 NSEvent global monitor 观察 OtherMouseDown。
 #[cfg(target_os = "macos")]
-pub fn apply(shortcuts: &Shortcuts) {
+pub fn apply(settings: &Settings) {
     use kwikpaste_core::settings::MouseTrigger;
     use kwikpaste_os::mac::mouse::{self, TriggerButton};
+
+    let shortcuts = &settings.shortcuts;
+    let trigger = settings
+        .clipboard
+        .content
+        .mouse_bindings
+        .open_clipboard_trigger();
 
     if let Err(err) = kwikpaste_os::mac::double_tap::set_double_tap(shortcuts.double_tap) {
         log::error!("double-tap could not be configured: {err}");
     }
-    let button = match shortcuts.mouse_trigger {
+    let button = match trigger {
         MouseTrigger::Disabled => None,
         MouseTrigger::Middle => Some(TriggerButton::Middle),
         MouseTrigger::Back => Some(TriggerButton::Back),
@@ -128,7 +142,7 @@ pub fn serve(cx: &mut App, commands: Sender<PanelCommand>) {
         log::error!("macOS mouse trigger monitor could not be installed: {err}");
     }
     if let Some(core) = crate::core_host::core(cx) {
-        apply(&core.settings().shortcuts);
+        apply(&core.settings());
     }
 }
 

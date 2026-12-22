@@ -187,8 +187,6 @@ pub struct Shortcuts {
     pub paste_plain: String,
     /// 仅 Windows：用 Win+V 唤起剪贴板窗口，替代系统剪贴板历史面板。默认关闭。
     pub win_v: bool,
-    /// 仅 Windows：单击这个鼠标按键打开或隐藏剪贴板窗口，按键原有的单击功能随之停用。默认关闭。
-    pub mouse_trigger: MouseTrigger,
     /// 双击修饰键开合剪贴板窗口。默认关闭。
     pub double_tap: DoubleTap,
     /// 仅 Windows（macOS 待实现）：前台应用全屏时（如游戏），全局快捷键、鼠标按键唤起和 Win+V
@@ -219,7 +217,6 @@ impl Default for Shortcuts {
             open_preference: "Alt+X".into(),
             paste_plain: String::new(),
             win_v: false,
-            mouse_trigger: MouseTrigger::Disabled,
             double_tap: DoubleTap::default(),
             pause_in_fullscreen: true,
             pause_app_ids: Vec::new(),
@@ -239,17 +236,6 @@ impl Default for Shortcuts {
             .into(),
         }
     }
-}
-
-/// 唤起剪贴板窗口的鼠标按键。侧键对应 Windows 的 XBUTTON1 / XBUTTON2，多数鼠标上是后退、前进。
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum MouseTrigger {
-    #[default]
-    Disabled,
-    Middle,
-    Back,
-    Forward,
 }
 
 /// 双击修饰键触发配置；旧文件缺字段时默认关闭。
@@ -559,19 +545,53 @@ mod tests {
         assert!(ids.contains(&"com.apple.keychainaccess".to_owned()));
         assert!(ids.contains(&"com.apple.Passwords".to_owned()));
     }
+
+    #[test]
+    fn binding_a_key_unbinds_the_previous_action_on_it() {
+        let mut bindings = MouseBindings::default();
+        bindings.bind(MouseAction::Copy, MouseKey::Middle);
+        assert_eq!(
+            bindings.action_for(MouseKey::Middle),
+            Some(MouseAction::Copy)
+        );
+
+        bindings.bind(MouseAction::Paste, MouseKey::Middle);
+        assert_eq!(bindings.copy, MouseKey::Disabled);
+        assert_eq!(
+            bindings.action_for(MouseKey::Middle),
+            Some(MouseAction::Paste)
+        );
+    }
+
+    #[test]
+    fn binding_disabled_clears_the_action_without_touching_others() {
+        let mut bindings = MouseBindings::default();
+        bindings.bind(MouseAction::Copy, MouseKey::Middle);
+        bindings.bind(MouseAction::Copy, MouseKey::Disabled);
+        assert_eq!(bindings.copy, MouseKey::Disabled);
+        assert_eq!(bindings.action_for(MouseKey::Middle), None);
+    }
+
+    #[test]
+    fn binding_default_derives_double_click_paste_for_emoji() {
+        assert_eq!(
+            MouseBindings::default().as_auto_paste(),
+            AutoPaste::DoubleClickPaste
+        );
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Content {
-    /// 点击列表项时的自动粘贴行为。
-    pub auto_paste: AutoPaste,
-    /// 中键点击列表项时执行的动作。
-    pub middle_click: MiddleClickAction,
+    /// 四个动作各自绑定的鼠标键位。一个键位只能被一个动作占用。
+    pub mouse_bindings: MouseBindings,
     /// 复制（写回剪贴板）时去除格式。
     pub copy_plain: bool,
     /// 从历史复制后隐藏剪贴板窗口。
     pub copy_then_hide_window: bool,
+    /// 从历史粘贴后隐藏剪贴板窗口。
+    pub paste_then_hide_window: bool,
     /// 粘贴时去除格式。
     pub paste_plain: bool,
     /// 粘贴文件记录时，默认写入路径文本而不是文件本身。
@@ -606,10 +626,10 @@ pub struct Content {
 impl Default for Content {
     fn default() -> Self {
         Self {
-            auto_paste: AutoPaste::DoubleClickPaste,
-            middle_click: MiddleClickAction::Disabled,
+            mouse_bindings: MouseBindings::default(),
             copy_plain: false,
             copy_then_hide_window: false,
+            paste_then_hide_window: true,
             paste_plain: false,
             paste_files_as_path: false,
             show_original_preview: true,
@@ -765,13 +785,14 @@ impl Display {
     }
 }
 
+/// 表情与颜文字面板的左键点击行为，由 [`MouseBindings`] 派生后传入，不再是独立设置项。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum AutoPaste {
     /// 点击只选中，不自动执行动作。
+    #[default]
     Disabled,
     SingleClickPaste,
-    #[default]
     DoubleClickPaste,
     SingleClickCopy,
     DoubleClickCopy,
@@ -779,16 +800,196 @@ pub enum AutoPaste {
     DoubleClickView,
 }
 
+/// 旧版「鼠标按键唤起窗口」的设置，仅用于迁移到 [`MouseBindings`]。
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum MouseTrigger {
+    #[default]
+    Disabled,
+    Middle,
+    Back,
+    Forward,
+}
+
+/// 旧版「中键点击动作」的设置，仅用于迁移到 [`MouseBindings`]。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum MiddleClickAction {
-    /// 中键点击仅选中，不自动执行动作。
     #[default]
     Disabled,
     SingleClickPaste,
     SingleClickPastePlain,
     SingleClickCopy,
     SingleClickCopyPlain,
+}
+
+/// 可被动作绑定的鼠标键位。
+///
+/// 侧键对应 Windows 的 XBUTTON1 / XBUTTON2，多数鼠标上是后退、前进。
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum MouseKey {
+    /// 未绑定。
+    #[default]
+    Disabled,
+    /// 左键单击。
+    LeftClick,
+    /// 左键双击。
+    LeftDoubleClick,
+    /// 中键。
+    Middle,
+    /// 侧键 X1（后退）。
+    Side1,
+    /// 侧键 X2（前进）。
+    Side2,
+}
+
+/// 绑定到鼠标键位的动作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MouseAction {
+    Copy,
+    Paste,
+    View,
+    OpenClipboard,
+}
+
+/// 四个动作各自绑定的鼠标键位。一个键位只能被一个动作占用。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MouseBindings {
+    pub copy: MouseKey,
+    pub paste: MouseKey,
+    pub view: MouseKey,
+    pub open_clipboard: MouseKey,
+}
+
+impl Default for MouseBindings {
+    fn default() -> Self {
+        Self {
+            copy: MouseKey::Disabled,
+            paste: MouseKey::LeftDoubleClick,
+            view: MouseKey::Disabled,
+            open_clipboard: MouseKey::Disabled,
+        }
+    }
+}
+
+impl MouseBindings {
+    /// 从旧版分散的点击/唤起设置迁移出统一绑定表。
+    ///
+    /// 旧设置里左键单/双击来自 `auto_paste`、中键来自 `middle_click`、中键与侧键唤起来自
+    /// `mouse_trigger`；同一键位上的唤起（`mouse_trigger`）优先于内容动作。
+    pub fn from_legacy(
+        auto_paste: AutoPaste,
+        middle_click: MiddleClickAction,
+        mouse_trigger: MouseTrigger,
+    ) -> Self {
+        let mut bindings = Self {
+            copy: MouseKey::Disabled,
+            paste: MouseKey::Disabled,
+            view: MouseKey::Disabled,
+            open_clipboard: MouseKey::Disabled,
+        };
+
+        match auto_paste {
+            AutoPaste::SingleClickPaste => bindings.paste = MouseKey::LeftClick,
+            AutoPaste::SingleClickCopy => bindings.copy = MouseKey::LeftClick,
+            AutoPaste::DoubleClickPaste => bindings.paste = MouseKey::LeftDoubleClick,
+            AutoPaste::DoubleClickCopy => bindings.copy = MouseKey::LeftDoubleClick,
+            AutoPaste::DoubleClickView => bindings.view = MouseKey::LeftDoubleClick,
+            AutoPaste::Disabled => {}
+        }
+
+        // 旧的中键纯文本变体保留纯文本语义，键位仍绑到中键。
+        match middle_click {
+            MiddleClickAction::SingleClickPaste | MiddleClickAction::SingleClickPastePlain
+                if bindings.paste == MouseKey::Disabled =>
+            {
+                bindings.paste = MouseKey::Middle
+            }
+            MiddleClickAction::SingleClickCopy | MiddleClickAction::SingleClickCopyPlain
+                if bindings.copy == MouseKey::Disabled =>
+            {
+                bindings.copy = MouseKey::Middle
+            }
+            _ => {}
+        }
+
+        // 唤起优先：同一键位上若有内容动作，改由唤起占用。
+        match mouse_trigger {
+            MouseTrigger::Middle => bindings.bind(MouseAction::OpenClipboard, MouseKey::Middle),
+            MouseTrigger::Back => bindings.bind(MouseAction::OpenClipboard, MouseKey::Side1),
+            MouseTrigger::Forward => bindings.bind(MouseAction::OpenClipboard, MouseKey::Side2),
+            MouseTrigger::Disabled => {}
+        }
+        bindings
+    }
+
+    /// 查某个键位在面板内被绑到哪个动作；未绑定或未占用返回 `None`。
+    pub fn action_for(&self, key: MouseKey) -> Option<MouseAction> {
+        if key == MouseKey::Disabled {
+            return None;
+        }
+        [
+            (self.copy, MouseAction::Copy),
+            (self.paste, MouseAction::Paste),
+            (self.view, MouseAction::View),
+            (self.open_clipboard, MouseAction::OpenClipboard),
+        ]
+        .into_iter()
+        .find_map(|(bound, action)| (bound == key).then_some(action))
+    }
+
+    /// 把一个动作绑到指定键位；该键位原先绑着的其它动作会被解绑，保证一键一位。
+    pub fn bind(&mut self, action: MouseAction, key: MouseKey) {
+        if key != MouseKey::Disabled {
+            if self.copy == key {
+                self.copy = MouseKey::Disabled;
+            }
+            if self.paste == key {
+                self.paste = MouseKey::Disabled;
+            }
+            if self.view == key {
+                self.view = MouseKey::Disabled;
+            }
+            if self.open_clipboard == key {
+                self.open_clipboard = MouseKey::Disabled;
+            }
+        }
+        match action {
+            MouseAction::Copy => self.copy = key,
+            MouseAction::Paste => self.paste = key,
+            MouseAction::View => self.view = key,
+            MouseAction::OpenClipboard => self.open_clipboard = key,
+        }
+    }
+
+    /// 打开剪贴板窗口的绑定对应的旧式唤起按键；左键单/双击无法作为全局钩子，按禁用处理。
+    pub fn open_clipboard_trigger(&self) -> MouseTrigger {
+        match self.open_clipboard {
+            MouseKey::Middle => MouseTrigger::Middle,
+            MouseKey::Side1 => MouseTrigger::Back,
+            MouseKey::Side2 => MouseTrigger::Forward,
+            MouseKey::LeftClick | MouseKey::LeftDoubleClick | MouseKey::Disabled => {
+                MouseTrigger::Disabled
+            }
+        }
+    }
+
+    /// 供表情与颜文字面板使用的左键点击行为：双击优先，其次单击。
+    pub fn as_auto_paste(&self) -> AutoPaste {
+        match self.action_for(MouseKey::LeftDoubleClick) {
+            Some(MouseAction::Copy) => AutoPaste::DoubleClickCopy,
+            Some(MouseAction::Paste) => AutoPaste::DoubleClickPaste,
+            Some(MouseAction::View) => AutoPaste::DoubleClickView,
+            Some(MouseAction::OpenClipboard) | None => match self.action_for(MouseKey::LeftClick) {
+                Some(MouseAction::Copy) => AutoPaste::SingleClickCopy,
+                Some(MouseAction::Paste) => AutoPaste::SingleClickPaste,
+                // 左键单击没有「查看」，也不该被唤起窗口占用后影响面板内点击。
+                Some(MouseAction::View | MouseAction::OpenClipboard) | None => AutoPaste::Disabled,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -1288,6 +1489,10 @@ pub struct Feedback {
     /// 复制提示音的音量百分比；手改文件超出 100 的值在播放时夹取。
     pub copy_sound_volume: u8,
     pub copy_sound_tone: CopySoundTone,
+    pub paste_sound: bool,
+    /// 粘贴提示音的音量百分比；手改文件超出 100 的值在播放时夹取。
+    pub paste_sound_volume: u8,
+    pub paste_sound_tone: CopySoundTone,
 }
 
 impl Default for Feedback {
@@ -1296,6 +1501,9 @@ impl Default for Feedback {
             copy_sound: false,
             copy_sound_volume: 100,
             copy_sound_tone: CopySoundTone::Classic,
+            paste_sound: false,
+            paste_sound_volume: 100,
+            paste_sound_tone: CopySoundTone::Classic,
         }
     }
 }

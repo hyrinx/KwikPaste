@@ -4,7 +4,7 @@
 //! - **粘贴**（列表 `ListIntent::Paste`、Enter；Mod+Enter 是纯文本粘贴；窗口内 Ctrl/⌘+数字粘贴第 N 张
 //!   可见卡片）：[`paste`]`(cx, id, plain, keep_visible)`。流程：`Core::prepare_paste` 按「粘贴时去除格式」
 //!   「粘贴文件为路径」写回剪贴板并记一次使用 → 让出前台（编辑态先把前台还给进入前的窗口；
-//!   `keep_visible` 为假时隐藏面板，固定面板时传真）→ 面板原先可见就等 50 ms → 注入粘贴键
+//!   `keep_visible` 为假且设置「粘贴后隐藏窗口」开启时隐藏面板，固定面板时传真）→ 面板原先可见就等 50 ms → 注入粘贴键
 //!   （Windows Ctrl+V，WindTerm 等少数终端 Shift+Insert；macOS ⌘V）。
 //!   列表经 `clipboard::view::host::PlatformHost` 调到这里（`keep_visible` 先传假）；粘贴的就是列表给的 id，「当前项是不是刚复制的那条」由列表负责。
 //! - **粘贴片段**（快捷信息、拆词选区）：[`paste_fragment`]，流程同上；只复制不粘贴用 [`copy_fragment`]。
@@ -69,7 +69,7 @@ pub fn paste_selection(
         if !merged {
             core.prepare_paste(&id, plain).await?;
         }
-        let report = yield_and_inject(cx, keep_visible).await?;
+        let report = yield_and_inject(&core, cx, keep_visible).await?;
         probe::pasted("item", &id, plain, report, started.elapsed());
         Ok(())
     })
@@ -85,7 +85,7 @@ pub fn paste_image_as_file(cx: &mut App, id: String, keep_visible: bool) -> Task
         let _phase = super::enter_phase(crate::health::Phase::Paste);
         let started = Instant::now();
         core.prepare_paste_image_as_file(&id).await?;
-        let report = yield_and_inject(cx, keep_visible).await?;
+        let report = yield_and_inject(&core, cx, keep_visible).await?;
         probe::pasted("image-file", &id, false, report, started.elapsed());
         Ok(())
     })
@@ -106,7 +106,7 @@ pub fn paste_fragment(
         let _phase = super::enter_phase(crate::health::Phase::Paste);
         let started = Instant::now();
         core.prepare_paste_fragment(&id, fragment).await?;
-        let report = yield_and_inject(cx, keep_visible).await?;
+        let report = yield_and_inject(&core, cx, keep_visible).await?;
         probe::pasted("fragment", &id, false, report, started.elapsed());
         Ok(())
     })
@@ -122,7 +122,7 @@ pub fn paste_text(cx: &mut App, text: String, keep_visible: bool) -> Task<Result
         let _phase = super::enter_phase(crate::health::Phase::Paste);
         let started = Instant::now();
         core.prepare_paste_text(&text).await?;
-        let report = yield_and_inject(cx, keep_visible).await?;
+        let report = yield_and_inject(&core, cx, keep_visible).await?;
         probe::pasted("text", &text, false, report, started.elapsed());
         Ok(())
     })
@@ -239,7 +239,7 @@ pub fn paste_translation(cx: &mut App, id: String, keep_visible: bool) -> Task<R
         let _phase = super::enter_phase(crate::health::Phase::Paste);
         let started = Instant::now();
         core.prepare_paste_translation(&id).await?;
-        let report = yield_and_inject(cx, keep_visible).await?;
+        let report = yield_and_inject(&core, cx, keep_visible).await?;
         probe::pasted("translation", &id, false, report, started.elapsed());
         Ok(())
     })
@@ -313,7 +313,7 @@ async fn run_quick_paste(core: &Core, offset: i64, cx: &mut AsyncApp) -> Result<
         return Ok(());
     }
 
-    let report = yield_and_inject(cx, false).await?;
+    let report = yield_and_inject(core, cx, false).await?;
     probe::pasted("quick", &ticket.item_id, false, report, started.elapsed());
     drop(ticket);
     Ok(())
@@ -331,7 +331,7 @@ async fn run_plain_paste(core: &Core, cx: &mut AsyncApp) -> Result<()> {
         return Ok(());
     }
 
-    let report = yield_and_inject(cx, false).await?;
+    let report = yield_and_inject(core, cx, false).await?;
     probe::pasted("plain", &ticket.item_id, true, report, started.elapsed());
     drop(ticket);
     Ok(())
@@ -347,7 +347,12 @@ pub struct InjectReport {
 }
 
 /// 让出前台（面板可见时），等一拍，注入粘贴键。
-async fn yield_and_inject(cx: &mut AsyncApp, keep_visible: bool) -> Result<InjectReport> {
+async fn yield_and_inject(
+    core: &Core,
+    cx: &mut AsyncApp,
+    keep_visible: bool,
+) -> Result<InjectReport> {
+    let keep_visible = keep_visible || !core.settings().clipboard.content.paste_then_hide_window;
     let (done, yielded) = async_channel::bounded(1);
     cx.update(|cx| {
         super::request(cx, PanelCommand::YieldForPaste { keep_visible, done });
@@ -362,6 +367,7 @@ async fn yield_and_inject(cx: &mut AsyncApp, keep_visible: bool) -> Result<Injec
         .map_err(|err| AppError::Other(err.into()))?;
     let foreground = foreground_window();
     keystroke::simulate_paste().map_err(|err| AppError::Other(err.into()))?;
+    core.play_paste_sound();
     Ok(InjectReport {
         panel_was_visible,
         foreground,

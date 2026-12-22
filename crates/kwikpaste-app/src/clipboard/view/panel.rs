@@ -263,7 +263,7 @@ impl ClipboardPanel {
                 .update(cx, |bar, cx| bar.set_smooth_scroll(speed, cx));
         }
         if let Some(view) = &self.emoji {
-            let auto_paste = settings.clipboard.content.auto_paste;
+            let auto_paste = settings.clipboard.content.mouse_bindings.as_auto_paste();
             let cell_stroke = settings.symbols.emoji.cell_stroke;
             view.update(cx, |view, cx| {
                 view.set_smooth_scroll(speed, cx);
@@ -272,7 +272,7 @@ impl ClipboardPanel {
             });
         }
         if let Some(view) = &self.kaomoji {
-            let auto_paste = settings.clipboard.content.auto_paste;
+            let auto_paste = settings.clipboard.content.mouse_bindings.as_auto_paste();
             view.update(cx, |view, cx| {
                 view.set_smooth_scroll(speed, cx);
                 view.set_auto_paste(auto_paste, cx);
@@ -867,7 +867,7 @@ impl ClipboardPanel {
             .push(cx.subscribe_in(&view, window, Self::on_emoji_event));
         let settings = self.list.read(cx).settings();
         let speed = settings.clipboard.window.smooth_scroll;
-        let auto_paste = settings.clipboard.content.auto_paste;
+        let auto_paste = settings.clipboard.content.mouse_bindings.as_auto_paste();
         let cell_stroke = settings.symbols.emoji.cell_stroke;
         view.update(cx, |view, cx| {
             view.set_smooth_scroll(speed, cx);
@@ -908,7 +908,7 @@ impl ClipboardPanel {
             .push(cx.subscribe_in(&view, window, Self::on_kaomoji_event));
         let settings = self.list.read(cx).settings();
         let speed = settings.clipboard.window.smooth_scroll;
-        let auto_paste = settings.clipboard.content.auto_paste;
+        let auto_paste = settings.clipboard.content.mouse_bindings.as_auto_paste();
         view.update(cx, |view, cx| {
             view.set_smooth_scroll(speed, cx);
             view.set_auto_paste(auto_paste, cx);

@@ -1,8 +1,8 @@
 //! 下拉选择器。弹层画在窗口内（gpui-component 的 popover），不会开新窗口、不抢焦点。
 
 use gpui::{
-    App, AppContext as _, Context, Entity, IntoElement, Rems, RenderOnce, SharedString,
-    Styled as _, Subscription, Window, prelude::FluentBuilder as _,
+    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Rems, RenderOnce,
+    SharedString, Styled as _, Subscription, Window, prelude::FluentBuilder as _,
 };
 use gpui_component::{
     IndexPath, Sizable as _,
@@ -17,6 +17,8 @@ use crate::strings::ui_strings;
 pub struct SelectOption {
     pub value: SharedString,
     pub label: SharedString,
+    /// 用警告色显示这一项的文案（例如被其它动作占用的键位）。
+    pub warning: bool,
 }
 
 impl SelectOption {
@@ -24,7 +26,14 @@ impl SelectOption {
         Self {
             value: value.into(),
             label: label.into(),
+            warning: false,
         }
+    }
+
+    /// 用警告色显示这一项。
+    pub fn warning(mut self) -> Self {
+        self.warning = true;
+        self
     }
 }
 
@@ -37,6 +46,14 @@ impl SearchableListItem for SelectOption {
 
     fn value(&self) -> &Self::Value {
         &self.value
+    }
+
+    fn render(&self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        gpui::div()
+            .when(self.warning, |row| {
+                row.text_color(crate::theme::semantic(cx).status.warning.text)
+            })
+            .child(self.label.clone())
     }
 }
 

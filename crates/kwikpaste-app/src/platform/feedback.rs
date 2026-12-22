@@ -138,13 +138,19 @@ fn triggers(settings: &Settings) -> Value {
 fn hooks(settings: &Settings) -> Value {
     #[cfg(target_os = "windows")]
     {
-        use kwikpaste_core::settings::{DoubleTapKey, MouseTrigger};
+        use kwikpaste_core::settings::DoubleTapKey;
         use kwikpaste_os::win::{keyboard, mouse, win_v};
         let shown = super::panel::is_shown();
+        let mouse_bound = settings
+            .clipboard
+            .content
+            .mouse_bindings
+            .open_clipboard_trigger()
+            != kwikpaste_core::settings::MouseTrigger::Disabled;
         json!({
             "keyboardTrigger": {"expected": settings.shortcuts.win_v || !matches!(settings.shortcuts.double_tap.key, DoubleTapKey::Disabled | DoubleTapKey::Command), "running": win_v::is_active()},
             "panelKeyboard": {"expected": shown, "running": keyboard::is_running()},
-            "mouse": {"expected": shown || settings.shortcuts.mouse_trigger != MouseTrigger::Disabled, "running": mouse::is_running()}
+            "mouse": {"expected": shown || mouse_bound, "running": mouse::is_running()}
         })
     }
     #[cfg(target_os = "macos")]

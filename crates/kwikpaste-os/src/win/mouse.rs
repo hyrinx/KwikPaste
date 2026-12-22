@@ -4,7 +4,7 @@
 //!   系统不会给它失焦通知，只能在全局监听按下。点击本身不吞，照常落到目标窗口。光标下的顶层窗口
 //!   是面板本身或本进程的不激活窗口（预览、贴到屏幕）时不算窗外，后者按下会通知宿主重新捕获导航键；
 //!   偏好设置这类会激活的本进程窗口算窗外（见 [`belongs_to_panel`]）。
-//! - 鼠标按键唤起（设置 `shortcuts.mouseTrigger`，开启期间钩子常驻）：选定按键（中键、后退、前进）
+//! - 鼠标按键唤起（设置 `clipboard.content.mouseBindings.openClipboard`，开启期间钩子常驻）：选定按键（中键、后退、前进）
 //!   的单击整个交给快贴，按下和松开都吞掉，松开时通知宿主开合面板；按键原有的单击功能随之停用。
 //!   侧键按住时鼠标移动多远都算单击；中键按住拖出阈值（系统拖动阈值的两倍）就把吞掉的按下补发
 //!   给应用（打上 [`OWN_INPUT_MARKER`]，钩子放行），自动滚动、平移画布照常。光标在本进程窗口上时
@@ -60,7 +60,7 @@ pub enum MouseEvent {
     Trigger,
 }
 
-/// 唤起面板的鼠标按键（设置 `shortcuts.mouseTrigger`）。
+/// 唤起面板的鼠标按键（设置 `clipboard.content.mouseBindings.openClipboard`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TriggerButton {
     Middle = 1,

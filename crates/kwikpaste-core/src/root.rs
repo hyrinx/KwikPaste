@@ -288,6 +288,17 @@ impl Core {
             .play_copy_sound(tone, volume_percent.min(100));
     }
 
+    /// 按当前设置播放一次粘贴提示音；关闭时静默。
+    pub fn play_paste_sound(&self) {
+        let feedback = self.0.settings.snapshot().clipboard.feedback;
+        if feedback.paste_sound {
+            self.0.platform().play_copy_sound(
+                feedback.paste_sound_tone,
+                feedback.paste_sound_volume.min(100),
+            );
+        }
+    }
+
     pub fn info(&self) -> &AppInfo {
         &self.0.info
     }

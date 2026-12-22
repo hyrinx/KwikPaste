@@ -13,7 +13,7 @@ use gpui::{
 use kwikpaste_core::{
     clipboard::{ClipboardFragment, SnippetKind},
     db::models::ClipboardItemQuery,
-    settings::{AutoPaste, Settings},
+    settings::{MouseAction, MouseKey, Settings},
 };
 use kwikpaste_ui::{
     ConfirmSpec, DialogSpec, TextArea, TextAreaInput, confirm, form_dialog,
@@ -351,9 +351,13 @@ impl ClipboardList {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let bindings = &self.settings.clipboard.content.mouse_bindings;
         let copy = matches!(
-            self.settings.clipboard.content.auto_paste,
-            AutoPaste::SingleClickCopy | AutoPaste::DoubleClickCopy
+            bindings.action_for(MouseKey::LeftDoubleClick),
+            Some(MouseAction::Copy)
+        ) || matches!(
+            bindings.action_for(MouseKey::LeftClick),
+            Some(MouseAction::Copy)
         );
 
         if copy {

@@ -211,18 +211,6 @@ impl Preferences {
                     header
                 }
             })
-            .when(
-                self.tab == TabId::Sync && !searching && !inline_search,
-                |header| {
-                    header.child(
-                        div()
-                            .min_w_0()
-                            .kp_text(TextSize::Xs)
-                            .text_color(tokens.text.secondary)
-                            .child(i18n::t("preferences:remoteSync.views.hint")),
-                    )
-                },
-            )
             .when_some(result_count.filter(|_| !inline_search), |header, count| {
                 header.child(
                     div()

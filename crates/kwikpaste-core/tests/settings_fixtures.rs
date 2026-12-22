@@ -225,8 +225,28 @@ fn customized_settings_round_trip_exactly() {
     expected["shortcuts"]["pastePlain"] = Value::String(String::new());
     expected["shortcuts"]["doubleTap"] = serde_json::json!({"key": "disabled", "side": "any"});
     expected["clipboard"]["content"]["hideFavoritesInAll"] = Value::Bool(false);
+    expected["clipboard"]["content"]["pasteThenHideWindow"] = Value::Bool(true);
+    // 旧夹具的分散鼠标设置迁移成统一绑定表，旧键不再写回。
+    expected["clipboard"]["content"]
+        .as_object_mut()
+        .unwrap()
+        .remove("autoPaste");
+    expected["clipboard"]["content"]
+        .as_object_mut()
+        .unwrap()
+        .remove("middleClick");
+    expected["shortcuts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("mouseTrigger");
+    expected["clipboard"]["content"]["mouseBindings"] = serde_json::json!({
+        "copy": "leftClick", "paste": "middle", "view": "disabled", "openClipboard": "side1"
+    });
     expected["clipboard"]["feedback"]["copySoundVolume"] = Value::from(100);
     expected["clipboard"]["feedback"]["copySoundTone"] = Value::from("classic");
+    expected["clipboard"]["feedback"]["pasteSound"] = Value::Bool(false);
+    expected["clipboard"]["feedback"]["pasteSoundVolume"] = Value::from(100);
+    expected["clipboard"]["feedback"]["pasteSoundTone"] = Value::from("classic");
     expected["clipboard"]["display"]["layout"] = Value::from("single");
     expected["clipboard"]["display"]["quickSnippetColors"] = Value::Bool(true);
     expected["clipboard"]["customRules"] = Value::Array(Vec::new());

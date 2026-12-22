@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use super::icons::PrefIcon;
 use kwikpaste_core::settings::paths::OFFLINE_MODE;
-use kwikpaste_core::settings::{ListDensity, ListStyle, Settings};
+use kwikpaste_core::settings::{ListDensity, ListStyle, MouseKey, Settings};
 
 /// 侧栏分类。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -266,26 +266,18 @@ impl Setting {
     }
 }
 
-const CLICK_ACTIONS: &[&str] = &[
+/// 鼠标键位绑定下拉的选项；文案统一取 `binding.options.<value>`。
+pub(super) const MOUSE_KEYS: &[&str] = &[
     "disabled",
-    "singleClickPaste",
-    "doubleClickPaste",
-    "singleClickCopy",
-    "doubleClickCopy",
-    "doubleClickView",
+    "leftClick",
+    "leftDoubleClick",
+    "middle",
+    "side1",
+    "side2",
 ];
 const COPY_SOUND_TONES: &[&str] = &["classic", "chirp", "bubble", "chime", "tick"];
-const MIDDLE_CLICK_ACTIONS: &[&str] = &[
-    "disabled",
-    "singleClickPaste",
-    "singleClickPastePlain",
-    "singleClickCopy",
-    "singleClickCopyPlain",
-];
 #[cfg(target_os = "windows")]
 const TRAY_CLICK: &[&str] = &["clipboard", "preference"];
-#[cfg(target_os = "windows")]
-const MOUSE_TRIGGERS: &[&str] = &["disabled", "middle", "back", "forward"];
 const SORTS: &[&str] = &["createdAtDesc", "updatedAtDesc", "useCountDesc"];
 const STORAGE_LIMIT_ACTIONS: &[&str] = &["remind", "cleanup"];
 const LANGUAGES: &[&str] = &["zh-CN", "en-US"];
@@ -600,23 +592,6 @@ fn shortcut_sections() -> Vec<Section> {
                 .keywords(DOUBLE_TAP_KEYWORDS)
                 .child_of("shortcuts.doubleTap", |_| false),
                 #[cfg(target_os = "windows")]
-                Setting::new(
-                    "shortcuts.mouseTrigger",
-                    Control::Select(Options::Values(MOUSE_TRIGGERS)),
-                )
-                .path("shortcuts.mouseTrigger")
-                .keywords(&[
-                    "mouse",
-                    "middle click",
-                    "middle button",
-                    "side button",
-                    "back",
-                    "forward",
-                    "xbutton",
-                    "wheel",
-                ])
-                .child_of("shortcuts.openClipboard", |_| false),
-                #[cfg(target_os = "windows")]
                 Setting::new("shortcuts.winV", Control::Switch)
                     .path("shortcuts.winV")
                     .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
@@ -703,23 +678,6 @@ pub(super) fn shortcut_settings() -> Vec<Setting> {
         .path("shortcuts.doubleTap.side")
         .keywords(DOUBLE_TAP_KEYWORDS)
         .child_of("shortcuts.doubleTap", |_| false),
-        #[cfg(target_os = "windows")]
-        Setting::new(
-            "shortcuts.mouseTrigger",
-            Control::Select(Options::Values(MOUSE_TRIGGERS)),
-        )
-        .path("shortcuts.mouseTrigger")
-        .keywords(&[
-            "mouse",
-            "middle click",
-            "middle button",
-            "side button",
-            "back",
-            "forward",
-            "xbutton",
-            "wheel",
-        ])
-        .child_of("shortcuts.openClipboard", |_| false),
         #[cfg(target_os = "windows")]
         Setting::new("shortcuts.winV", Control::Switch)
             .path("shortcuts.winV")
@@ -1032,42 +990,20 @@ fn window_sections() -> Vec<Section> {
 fn paste_sections() -> Vec<Section> {
     vec![
         Section {
-            id: "click",
+            id: "copy",
             settings: vec![
-                Setting::new(
-                    "paste.autoPaste",
-                    Control::Select(Options::Values(CLICK_ACTIONS)),
-                )
-                .path("clipboard.content.autoPaste")
-                .keywords(&["paste", "click", "auto"]),
-                Setting::new(
-                    "paste.middleClick",
-                    Control::Select(Options::Values(MIDDLE_CLICK_ACTIONS)),
-                )
-                .path("clipboard.content.middleClick")
-                .keywords(&["paste", "middle click", "mouse"]),
+                Setting::new("binding.copy", Control::Select(Options::Values(MOUSE_KEYS)))
+                    .path("clipboard.content.mouseBindings.copy")
+                    .keywords(&["copy", "binding", "mouse", "key", "鼠标", "键位", "绑定"]),
+                Setting::new("copy.plainDefault", Control::Switch)
+                    .path("clipboard.content.copyPlain")
+                    .keywords(&["copy", "plain", "format"])
+                    .child_of("binding.copy", |settings| {
+                        settings.clipboard.content.mouse_bindings.copy == MouseKey::Disabled
+                    }),
                 Setting::new("copy.hideWindow", Control::Switch)
                     .path("clipboard.content.copyThenHideWindow")
                     .keywords(&["copy", "hide", "window"]),
-            ],
-        },
-        Section {
-            id: "format",
-            settings: vec![
-                Setting::new("paste.plainDefault", Control::Switch)
-                    .path("clipboard.content.pastePlain")
-                    .keywords(&["plain", "paste", "format"]),
-                Setting::new("paste.fileMode", Control::Switch)
-                    .path("clipboard.content.pasteFilesAsPath")
-                    .keywords(&["file", "path", "paste"]),
-                Setting::new("copy.plainDefault", Control::Switch)
-                    .path("clipboard.content.copyPlain")
-                    .keywords(&["copy", "plain", "format"]),
-            ],
-        },
-        Section {
-            id: "sound",
-            settings: vec![
                 Setting::new("copy.sound", Control::Switch)
                     .path("clipboard.feedback.copySound")
                     .keywords(&["sound", "feedback", "copy", "音效", "提示音", "声音"]),
@@ -1085,6 +1021,47 @@ fn paste_sections() -> Vec<Section> {
                     .keywords(&["音量", "音效", "试听", "volume", "sound", "preview"])
                     .child_of("copy.sound", |settings| {
                         !settings.clipboard.feedback.copy_sound
+                    }),
+            ],
+        },
+        Section {
+            id: "paste",
+            settings: vec![
+                Setting::new(
+                    "binding.paste",
+                    Control::Select(Options::Values(MOUSE_KEYS)),
+                )
+                .path("clipboard.content.mouseBindings.paste")
+                .keywords(&["paste", "binding", "mouse", "key", "鼠标", "键位", "绑定"]),
+                Setting::new("paste.plainDefault", Control::Switch)
+                    .path("clipboard.content.pastePlain")
+                    .keywords(&["plain", "paste", "format"])
+                    .child_of("binding.paste", |settings| {
+                        settings.clipboard.content.mouse_bindings.paste == MouseKey::Disabled
+                    }),
+                Setting::new("paste.hideWindow", Control::Switch)
+                    .path("clipboard.content.pasteThenHideWindow")
+                    .keywords(&["paste", "hide", "window"]),
+                Setting::new("paste.fileMode", Control::Switch)
+                    .path("clipboard.content.pasteFilesAsPath")
+                    .keywords(&["file", "path", "paste"]),
+                Setting::new("paste.sound", Control::Switch)
+                    .path("clipboard.feedback.pasteSound")
+                    .keywords(&["sound", "feedback", "paste", "音效", "提示音", "声音"]),
+                Setting::new(
+                    "paste.sound.tone",
+                    Control::Segmented(Options::Values(COPY_SOUND_TONES)),
+                )
+                .path("clipboard.feedback.pasteSoundTone")
+                .keywords(&["音色", "音效", "提示音", "试听", "tone", "sound", "preview"])
+                .child_of("paste.sound", |settings| {
+                    !settings.clipboard.feedback.paste_sound
+                }),
+                Setting::new("paste.sound.volume", Control::Slider { min: 0, max: 100 })
+                    .path("clipboard.feedback.pasteSoundVolume")
+                    .keywords(&["音量", "音效", "试听", "volume", "sound", "preview"])
+                    .child_of("paste.sound", |settings| {
+                        !settings.clipboard.feedback.paste_sound
                     }),
             ],
         },
@@ -1745,62 +1722,90 @@ mod tests {
     }
 
     #[test]
-    fn copy_sound_rows_live_on_paste_after_format_and_collapse_with_the_switch() {
+    fn copy_and_paste_sound_rows_live_in_their_own_tabs_and_collapse_with_the_switch() {
         assert!(
             capture_sections()
                 .iter()
                 .flat_map(|section| &section.settings)
-                .all(|setting| !setting.id.starts_with("copy.sound"))
+                .all(|setting| !setting.id.starts_with("copy.sound")
+                    && !setting.id.starts_with("paste.sound"))
         );
         let sections = paste_sections();
-        let sound_index = sections
-            .iter()
-            .position(|section| section.id == "sound")
-            .unwrap();
-        assert_eq!(sections[sound_index - 1].id, "format");
-        let sound = &sections[sound_index];
         assert_eq!(
-            sound
-                .settings
+            sections
                 .iter()
-                .map(|setting| setting.id)
+                .map(|section| section.id)
                 .collect::<Vec<_>>(),
-            ["copy.sound", "copy.sound.tone", "copy.sound.volume"]
+            ["copy", "paste"]
         );
-        assert_eq!(
-            sound.settings[2].path,
-            Some("clipboard.feedback.copySoundVolume")
-        );
-        assert!(matches!(
-            sound.settings[2].control,
-            Control::Slider { min: 0, max: 100 }
-        ));
-        let mut settings = Settings::default();
-        assert!(!sound.settings[0].is_collapsed(&settings));
-        for row in &sound.settings[1..] {
-            assert_eq!(row.parent, Some("copy.sound"));
-            assert!(row.is_collapsed(&settings));
-        }
-        settings.clipboard.feedback.copy_sound = true;
-        assert!(
-            sound
-                .settings
+
+        let cases = [
+            (
+                &sections[0],
+                "copy.sound",
+                "clipboard.feedback.copySoundVolume",
+                true,
+            ),
+            (
+                &sections[1],
+                "paste.sound",
+                "clipboard.feedback.pasteSoundVolume",
+                false,
+            ),
+        ];
+        for (section, sound_id, volume_path, is_copy) in cases {
+            let sound = &section.settings;
+            let toggle_index = sound
                 .iter()
-                .all(|row| !row.is_collapsed(&settings))
-        );
-        for keyword in ["音效", "提示音", "声音"] {
-            assert!(super::super::view::search_matches(
-                keyword,
-                "",
-                sound.settings[0].keywords
+                .position(|setting| setting.id == sound_id)
+                .unwrap();
+            let ids: Vec<_> = sound[toggle_index..].iter().map(|row| row.id).collect();
+            assert_eq!(
+                ids,
+                [
+                    sound_id,
+                    &format!("{sound_id}.tone"),
+                    &format!("{sound_id}.volume")
+                ]
+            );
+            let volume = &sound[toggle_index + 2];
+            assert_eq!(volume.path, Some(volume_path));
+            assert!(matches!(
+                volume.control,
+                Control::Slider { min: 0, max: 100 }
             ));
-        }
-        for keyword in ["音量", "音效", "试听", "volume", "sound", "preview"] {
-            assert!(super::super::view::search_matches(
-                keyword,
-                "",
-                sound.settings[2].keywords
-            ));
+
+            let mut settings = Settings::default();
+            assert!(!sound[toggle_index].is_collapsed(&settings));
+            for row in &sound[toggle_index + 1..] {
+                assert_eq!(row.parent, Some(sound_id));
+                assert!(row.is_collapsed(&settings));
+            }
+            if is_copy {
+                settings.clipboard.feedback.copy_sound = true;
+            } else {
+                settings.clipboard.feedback.paste_sound = true;
+            }
+            assert!(
+                sound[toggle_index..]
+                    .iter()
+                    .all(|row| !row.is_collapsed(&settings))
+            );
+
+            for keyword in ["音效", "提示音", "声音"] {
+                assert!(super::super::view::search_matches(
+                    keyword,
+                    "",
+                    sound[toggle_index].keywords
+                ));
+            }
+            for keyword in ["音量", "音效", "试听", "volume", "sound", "preview"] {
+                assert!(super::super::view::search_matches(
+                    keyword,
+                    "",
+                    volume.keywords
+                ));
+            }
         }
     }
     #[test]

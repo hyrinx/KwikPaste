@@ -126,10 +126,10 @@ pub fn follow(cx: &mut App) {
             log::warn!("could not update Dock icon visibility: {err}");
         }
         if delta.touches("shortcuts.winV")
-            || delta.touches("shortcuts.mouseTrigger")
+            || delta.touches("clipboard.content.mouseBindings")
             || delta.touches("shortcuts.doubleTap")
         {
-            mouse::apply(&settings.shortcuts);
+            mouse::apply(settings);
         }
         if delta.touches("appearance.material") || delta.touches("appearance.theme") {
             material::apply(cx);

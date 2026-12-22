@@ -31,8 +31,8 @@ pub const QUICK_SNIPPET_COLORS: &str = "clipboard.display.quickSnippetColors";
 pub const CATEGORY_TAGS: &str = "clipboard.categoryTags";
 /// 打开剪贴板窗口时回到列表顶部（`Window::scroll_to_top_on_open`）。
 pub const SCROLL_TO_TOP_ON_OPEN: &str = "clipboard.window.scrollToTopOnOpen";
-/// 点击列表项时的自动粘贴行为（`Content::auto_paste`）。
-pub const AUTO_PASTE: &str = "clipboard.content.autoPaste";
+/// 鼠标键位到动作的统一绑定表（`Content::mouse_bindings`）。
+pub const MOUSE_BINDINGS: &str = "clipboard.content.mouseBindings";
 /// 历史列表默认排序（`Content::sort`）。
 pub const SORT: &str = "clipboard.content.sort";
 
@@ -67,7 +67,7 @@ mod tests {
         QUICK_SNIPPETS,
         CATEGORY_TAGS,
         SCROLL_TO_TOP_ON_OPEN,
-        AUTO_PASTE,
+        MOUSE_BINDINGS,
         SORT,
     ];
 
@@ -107,7 +107,7 @@ mod tests {
         for path in LIST_LAYOUT {
             assert!(delta.touches(path), "{path}");
         }
-        assert!(!delta.touches(AUTO_PASTE));
+        assert!(!delta.touches(MOUSE_BINDINGS));
         assert!(SettingsDelta::replaced().touches(SCROLL_TO_TOP_ON_OPEN));
     }
 }

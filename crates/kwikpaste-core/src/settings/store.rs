@@ -1023,7 +1023,7 @@ mod tests {
     }
 
     #[test]
-    fn released_shortcut_settings_keep_mouse_trigger_disabled() {
+    fn released_shortcut_settings_keep_mouse_bind_defaults() {
         let released = r#"{
             "shortcuts": {
                 "openClipboard": "Alt+C",
@@ -1036,8 +1036,8 @@ mod tests {
 
         assert!(parsed.shortcuts.win_v);
         assert_eq!(
-            parsed.shortcuts.mouse_trigger,
-            crate::settings::MouseTrigger::Disabled
+            parsed.clipboard.content.mouse_bindings.open_clipboard,
+            crate::settings::MouseKey::Disabled
         );
         assert!(parsed.shortcuts.pause_in_fullscreen);
         assert!(parsed.shortcuts.pause_app_ids.is_empty());
@@ -1088,16 +1088,31 @@ mod tests {
     }
 
     #[test]
-    fn mouse_trigger_round_trips_side_buttons() {
-        let parsed: Settings =
-            serde_json::from_str(r#"{"shortcuts": {"mouseTrigger": "forward"}}"#).unwrap();
+    fn mouse_bindings_round_trip_all_keys() {
+        let parsed: Settings = serde_json::from_str(
+            r#"{"clipboard":{"content":{"mouseBindings":{
+                "copy":"side1","paste":"middle","view":"side2","openClipboard":"leftClick"
+            }}}}"#,
+        )
+        .unwrap();
+        let bindings = &parsed.clipboard.content.mouse_bindings;
+        assert_eq!(bindings.copy, crate::settings::MouseKey::Side1);
+        assert_eq!(bindings.paste, crate::settings::MouseKey::Middle);
+        assert_eq!(bindings.view, crate::settings::MouseKey::Side2);
         assert_eq!(
-            parsed.shortcuts.mouse_trigger,
-            crate::settings::MouseTrigger::Forward
+            bindings.open_clipboard,
+            crate::settings::MouseKey::LeftClick
         );
 
         let json = serde_json::to_value(&parsed).unwrap();
-        assert_eq!(json["shortcuts"]["mouseTrigger"], "forward");
+        assert_eq!(
+            json["clipboard"]["content"]["mouseBindings"]["copy"],
+            "side1"
+        );
+        assert_eq!(
+            json["clipboard"]["content"]["mouseBindings"]["openClipboard"],
+            "leftClick"
+        );
     }
 
     #[test]
