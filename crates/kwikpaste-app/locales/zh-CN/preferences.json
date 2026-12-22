@@ -317,8 +317,7 @@
     "add": "新增分组",
     "builtin": "内置分组",
     "custom": "自定义分组",
-    "empty": "还没有自定义分组，点「新增分组」创建。",
-    "hint": "勾选决定是否在分组栏显示，拖动行可调整顺序，改动即时生效。"
+    "empty": "还没有自定义分组，点上方「新增分组」创建。"
   },
   "imageText": {
     "checking": "正在检查系统的文字识别能力…",
@@ -582,7 +581,6 @@
       "favorites": "收藏",
       "groups": "自定义分组",
       "hidden": "已隐藏的分组",
-      "manageGroups": "管理分组",
       "marks": "标记",
       "noGroups": "还没有自定义分组",
       "noted": "有备注",
@@ -918,7 +916,7 @@
         "title": "复制"
       },
       "deleteProtection": {
-        "title": "删除保护"
+        "title": "删除"
       },
       "diagnostics": {
         "title": "诊断与恢复"
@@ -951,7 +949,7 @@
         "title": "动效"
       },
       "groupBar": {
-        "title": "分组栏设置"
+        "title": "分组"
       },
       "network": {
         "title": "网络"
@@ -960,7 +958,7 @@
         "title": "自动整理规则"
       },
       "organizing": {
-        "title": "收藏与分组"
+        "title": "收藏"
       },
       "overview": {
         "title": "概览"
@@ -1058,11 +1056,6 @@
             "5": "5"
           },
           "title": "文件最多显示数量"
-        },
-        "groupBar": {
-          "controlLabel": "管理",
-          "description": "前往「分组栏设置」调整内置分组与自定义分组的显示和顺序。",
-          "title": "分组栏按钮"
         },
         "headerRow": {
           "description": "在内容上方显示来源、类型和时间；关闭后每条记录更矮。",
@@ -1419,14 +1412,9 @@
         "autoFavorite": {
           "title": "有备注时自动收藏"
         },
-        "customGroups": {
-          "controlLabel": "管理",
-          "description": "前往「分组栏设置」管理自定义分组的顺序与显示。",
-          "title": "自定义分组"
-        },
         "groupBarLayout": {
-          "description": "左侧调整内置分组，右侧调整自定义分组；勾选显示、拖动排序，改动即时生效。",
-          "title": "分组栏"
+          "description": "勾选决定分组栏显示哪些分组，拖动行调整顺序；左列内置、右列自定义，改动即时生效。",
+          "title": "分组"
         },
         "hideFavoritesInAll": {
           "description": "收藏的记录只在「收藏」里显示，搜索时仍能找到。",
@@ -1815,7 +1803,7 @@
         "title": "通用"
       },
       "organize": {
-        "title": "分组与整理"
+        "title": "收藏"
       },
       "paste": {
         "title": "复制与粘贴"

@@ -378,7 +378,7 @@ struct Preferences {
     _pause_apps_search_subscription: Subscription,
     /// 分类标签颜色输入框，按标签种类索引。
     tag_colors: std::collections::HashMap<TagKind, TextInput>,
-    /// 「分组栏设置」页签的内置与自定义分组双列面板。
+    /// 「分组」页签的内置与自定义分组双列面板。
     group_bar_layout: Option<gpui::Entity<group_bar_layout::GroupBarLayout>>,
 }
 
@@ -1827,9 +1827,6 @@ impl Preferences {
                     "localData.clearHistory" => this.clear_history(window, cx),
                     "localData.dataDirectory" => this.open_directory(PreferenceDirectory::Data, cx),
                     "localData.logDirectory" => this.open_directory(PreferenceDirectory::Logs, cx),
-                    "appearance.groupBar" | "organizing.customGroups" => {
-                        this.open_group_bar_layout(window, cx)
-                    }
                     "actions.visible" => {
                         this.open_action_visibility(window, cx);
                         cx.notify();
@@ -1933,16 +1930,6 @@ impl Preferences {
                     values::patch("clipboard.content.itemActions", json!(enabled)),
                 )
             },
-            window,
-            cx,
-        );
-    }
-
-    /// 两个旧入口统一跳转到「分组与整理 > 分组栏设置」页签。
-    fn open_group_bar_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.navigate_to(
-            TabId::Organize,
-            Some("organizing.groupBarLayout"),
             window,
             cx,
         );
@@ -2898,12 +2885,6 @@ impl Preferences {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let setting_id = match setting_id {
-            Some("appearance.groupBar" | "organizing.customGroups") => {
-                Some("organizing.groupBarLayout")
-            }
-            other => other,
-        };
         let opening = self.tab != tab;
         if self.tab == TabId::Data {
             self.changes.data_offset = self.scroll.offset();

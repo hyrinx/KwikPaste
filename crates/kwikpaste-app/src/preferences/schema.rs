@@ -134,8 +134,6 @@ pub enum Control {
     CaptureOrder,
     /// 卡片上显示哪些快捷按钮及顺序（1.x `sortableCheckboxTree`）。
     ActionVisibility,
-    /// 分组栏上显示哪些内置按钮及顺序，与 `ActionVisibility` 共用排序弹框。
-    GroupBarEntries,
     /// 左右并列的内置与自定义分组栏设置，直接拖动排序与勾选显隐。
     GroupBarLayout,
     /// 忽略的应用：一行加「管理」对话框。
@@ -833,20 +831,6 @@ fn appearance_sections() -> Vec<Section> {
                 .path("clipboard.display.customLayout.paddingY")
                 .keywords(&["density", "padding", "height"])
                 .child_of("appearance.listDensity", not_custom_density),
-                Setting::new("appearance.groupBar", Control::GroupBarEntries)
-                    .path("clipboard.window.groupBar")
-                    .keywords(&[
-                        "group",
-                        "bar",
-                        "favorite",
-                        "category",
-                        "text",
-                        "image",
-                        "files",
-                        "order",
-                        "分组栏",
-                        "快捷入口",
-                    ]),
             ],
         },
         Section {
@@ -1198,8 +1182,6 @@ fn organize_sections() -> Vec<Section> {
         Section {
             id: "organizing",
             settings: vec![
-                Setting::new("organizing.customGroups", Control::Action { danger: false })
-                    .keywords(&["group", "folder", "organize"]),
                 Setting::new("organizing.hideFavoritesInAll", Control::Switch)
                     .path("clipboard.content.hideFavoritesInAll")
                     .keywords(&["favorite", "hide", "all", "收藏", "隐藏"]),
@@ -1579,14 +1561,6 @@ mod tests {
         assert_eq!(
             find("organizing.groupBarLayout"),
             (TabId::Organize, "groupBar", false)
-        );
-        assert_eq!(
-            find("organizing.customGroups"),
-            (TabId::Organize, "organizing", false)
-        );
-        assert_eq!(
-            find("appearance.groupBar"),
-            (TabId::Appearance, "layout", false)
         );
         assert_eq!(
             find("autoGroupRules"),

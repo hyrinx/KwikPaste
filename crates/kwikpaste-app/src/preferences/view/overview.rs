@@ -477,20 +477,7 @@ impl Preferences {
                         .h(rems(2.25))
                         .kp_text(TextSize::Sm)
                         .text_color(tokens.text.muted)
-                        .child(i18n::t("preferences:overview.organize.noGroups"))
-                        .child(
-                            Button::new(
-                                "overview-manage-groups",
-                                i18n::t("preferences:overview.organize.manageGroups"),
-                            )
-                            .link()
-                            .xsmall()
-                            .on_click(cx.listener(
-                                |this, _, window, cx| {
-                                    this.open_group_bar_layout(window, cx);
-                                },
-                            )),
-                        ),
+                        .child(i18n::t("preferences:overview.organize.noGroups")),
                 )
             })
             .children(group_rows);
