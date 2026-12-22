@@ -650,7 +650,7 @@ impl GroupManager {
         cx.notify();
     }
 
-    fn open_editor(&self, group: Option<Group>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_editor(&self, group: Option<Group>, window: &mut Window, cx: &mut Context<Self>) {
         let manager = cx.entity().downgrade();
         let on_changed = self.on_changed.clone();
         edit_group(
@@ -827,7 +827,6 @@ impl Render for GroupManager {
         let groups = self.groups.clone();
         let tokens = theme::semantic(cx);
         let embedded = self.embedded;
-        let adder = cx.entity().downgrade();
 
         div()
             .flex()
@@ -839,18 +838,6 @@ impl Render for GroupManager {
                         .kp_text(TextSize::Xs)
                         .text_color(tokens.text.muted)
                         .child(t("clipboard:groups.manageHint")),
-                )
-            })
-            .when(embedded, |content| {
-                content.child(
-                    div().flex().items_center().justify_end().child(
-                        Button::new("embedded-group-add", t("preferences:groupBarLayout.add"))
-                            .on_click(move |_, window, cx| {
-                                adder
-                                    .update(cx, |manager, cx| manager.open_editor(None, window, cx))
-                                    .ok();
-                            }),
-                    ),
                 )
             })
             .child(

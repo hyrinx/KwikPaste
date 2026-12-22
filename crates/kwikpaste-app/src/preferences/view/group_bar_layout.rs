@@ -1,16 +1,16 @@
-//! 「分组与整理 > 分组栏设置」：左右并列管理内置与自定义分组，拖动排序与勾选显隐即时生效。
+//! 「收藏 > 分组」：左右并列管理内置与自定义分组，拖动排序与勾选显隐即时生效。
 
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    WeakEntity, Window, div, rems,
+    WeakEntity, Window, div, px, rems,
 };
 use kwikpaste_core::settings::GroupBarEntry;
 use kwikpaste_ui::{
-    Checkbox, Icon, IconName, KpStyled as _,
-    theme::{self, SemanticTokens, TextSize, radius, space},
+    Button, Checkbox, Icon, IconName, KpStyled as _,
+    theme::{self, SemanticTokens, TextSize, px_rems, radius, space},
 };
 use serde_json::json;
 
@@ -148,7 +148,6 @@ impl GroupBarLayout {
     ) -> impl IntoElement {
         div()
             .flex()
-            .flex_1()
             .flex_col()
             .min_w_0()
             .gap(space(2.))
@@ -166,6 +165,9 @@ impl Render for GroupBarLayout {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::semantic(cx);
         let enabled = self.enabled.clone();
+        let adder = self.custom.downgrade();
+        let title = t("preferences:schema.settings.organizing.groupBarLayout.title");
+        let description = t("preferences:schema.settings.organizing.groupBarLayout.description");
         let rows = self.order.iter().enumerate().map(|(index, entry)| {
             let entry = *entry;
             let checked = enabled.contains(&entry);
@@ -253,17 +255,55 @@ impl Render for GroupBarLayout {
             .gap(space(3.))
             .child(
                 div()
-                    .kp_text(TextSize::Xs)
-                    .text_color(tokens.text.muted)
-                    .child(t("preferences:groupBarLayout.hint")),
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(space(3.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(space(0.5))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px_rems(15.))
+                                    .line_height(space(5.5))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(tokens.text.primary)
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .kp_text(TextSize::Xs)
+                                    .text_color(tokens.text.secondary)
+                                    .child(description),
+                            ),
+                    )
+                    .child(
+                        Button::new("group-bar-layout-add", t("preferences:groupBarLayout.add"))
+                            .on_click(move |_, window, cx| {
+                                adder
+                                    .update(cx, |manager, cx| manager.open_editor(None, window, cx))
+                                    .ok();
+                            }),
+                    ),
             )
             .child(
                 div()
                     .flex()
-                    .items_start()
-                    .gap(space(4.))
-                    .child(self.column(t("preferences:groupBarLayout.builtin"), builtin, tokens))
-                    .child(self.column(t("preferences:groupBarLayout.custom"), custom, tokens)),
+                    .items_stretch()
+                    .child(div().flex_1().min_w_0().pr(space(4.)).child(self.column(
+                        t("preferences:groupBarLayout.builtin"),
+                        builtin,
+                        tokens,
+                    )))
+                    .child(div().flex_none().w(px(1.)).bg(tokens.border.divider))
+                    .child(div().flex_1().min_w_0().pl(space(4.)).child(self.column(
+                        t("preferences:groupBarLayout.custom"),
+                        custom,
+                        tokens,
+                    ))),
             )
     }
 }

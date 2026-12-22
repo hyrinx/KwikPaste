@@ -206,7 +206,28 @@ impl Preferences {
             })
             .when(!inline_search, |header| {
                 if let Some(tabs) = header_tabs {
-                    header.child(tabs.flex_1().min_w_0())
+                    let surface = crate::platform::material::preferences_surface(cx);
+                    header.child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .child(tabs)
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .right_0()
+                                    .w(space(8.))
+                                    .bg(gpui::linear_gradient(
+                                        90.,
+                                        gpui::linear_color_stop(surface.opacity(0.), 0.),
+                                        gpui::linear_color_stop(surface, 1.),
+                                    )),
+                            ),
+                    )
                 } else {
                     header
                 }
@@ -263,7 +284,7 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         div()
             .flex()
-            .flex_wrap()
+            .flex_nowrap()
             .items_center()
             .gap_x(space(6.))
             .border_b_1()
@@ -277,6 +298,8 @@ impl Preferences {
                     .aria_selected(selected)
                     .tab_index(0)
                     .flex()
+                    .flex_none()
+                    .whitespace_nowrap()
                     .items_center()
                     .h(space(10.))
                     .kp_text(TextSize::Sm)
