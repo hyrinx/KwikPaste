@@ -39,45 +39,48 @@ fn contrast(foreground: Hsla, background: Hsla) -> f32 {
 fn preference_groups_stand_out_against_the_page() {
     for frosted in [false, true] {
         let light = intern(Appearance::Light, frosted);
-        let colors = &light.components.preferences;
+        let page = light.components.preferences.content_background;
         let group = light.semantic.surface.raised;
-        assert_eq!(colors.content_background.a, 1.);
+        assert_eq!(page.a, 1.);
         assert_eq!(group.a, 1.);
-        // 白色桌面会让半透明的浅灰底色最接近白色分组。
-        for page in [
-            colors.content_background,
-            gpui::white().blend(colors.content_backdrop),
-        ] {
-            assert!(page.l < group.l);
-            assert!(contrast(group, page) >= 1.05);
-        }
+        assert!(page.l < group.l);
+        assert!(contrast(group, page) >= 1.05);
 
         let dark = intern(Appearance::Dark, frosted);
-        let colors = &dark.components.preferences;
         assert_eq!(
-            colors.content_background,
+            dark.components.preferences.content_background,
             dark.semantic.surface.panel.alpha(1.)
-        );
-        assert_eq!(
-            colors.content_backdrop,
-            dark.semantic.surface.panel.alpha(0.94)
         );
     }
 }
 
 #[test]
-fn preference_surfaces_keep_text_readable_over_light_and_dark_desktops() {
-    for appearance in [Appearance::Light, Appearance::Dark] {
-        let theme = intern(appearance, true);
-        let colors = &theme.components.preferences;
-        assert!(colors.sidebar_backdrop.a < colors.content_backdrop.a);
-        for backdrop in [gpui::black(), gpui::white()] {
-            for layer in [colors.content_backdrop, colors.sidebar_backdrop] {
+fn preference_material_surfaces_reveal_system_backdrop() {
+    for frosted in [false, true] {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let theme = intern(appearance, frosted);
+            let kind = if frosted {
+                MaterialKind::Frosted
+            } else {
+                MaterialKind::Mica
+            };
+            let content = palette::material_surface(&theme.semantic, kind);
+            let sidebar = palette::material_chrome_surface(&theme.semantic, kind);
+            assert!(content.a < 1., "{appearance:?}: content hides the backdrop");
+            assert!(sidebar.a < 1., "{appearance:?}: sidebar hides the backdrop");
+
+            // 系统 Mica / 磨砂背板跟随主题深浅：浅色主题配浅色背板，深色主题配深色背板。
+            let backdrop = if appearance == Appearance::Light {
+                gpui::white()
+            } else {
+                gpui::black()
+            };
+            for layer in [content, sidebar] {
                 let surface = backdrop.blend(layer);
                 let primary = contrast(theme.semantic.text.primary, surface);
                 let secondary = contrast(theme.semantic.text.secondary, surface);
-                assert!(primary >= 7., "{appearance:?}: {primary}");
-                assert!(secondary >= 4.5, "{appearance:?}: {secondary}");
+                assert!(primary >= 7., "{appearance:?} {kind:?}: {primary}");
+                assert!(secondary >= 4.5, "{appearance:?} {kind:?}: {secondary}");
             }
         }
     }

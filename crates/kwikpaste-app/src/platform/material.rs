@@ -19,7 +19,8 @@
 //! # UI 怎么接
 //! 窗口外层 gpui-component `Root` 的不透明底色在材质下已经去掉（`kwikpaste_ui::set_root_translucent`），
 //! 根元素的底色按 [`current`]`(cx).effective` 选（[`panel_surface`]、[`shell_surface`]、
-//! [`chrome_surface`]），订阅 `cx.observe_global::<WindowMaterial>()`：
+//! [`chrome_surface`]、[`preferences_surface`]、[`preferences_sidebar_surface`]），订阅
+//! `cx.observe_global::<WindowMaterial>()`：
 //! - `Default`：不透明的 token 底色，窗口本身不透明；
 //! - `Mica`：不铺底色，直接露出系统 Mica（Mica 本身不透明，色调来自桌面壁纸）；
 //! - `Frosted`：主题换成磨砂那套 token（`theme::set_frosted`），所有不透明表面统一按
@@ -108,14 +109,23 @@ pub fn chrome_surface(cx: &App) -> Hsla {
     theme::palette::material_chrome_surface(tokens, theme_kind(current(cx).effective))
 }
 
-/// 设置正文和更新窗共用同一层底色，透明度以系统实际生效的材质为准。
+/// 设置正文和更新窗共用同一层底色。默认材质用不透明 token；材质下按系统实际生效的材质
+/// 取半透明色，让 Mica / 磨砂的背板透出来（与面板同一套 `material_surface` 比例）。
 pub fn preferences_surface(cx: &App) -> Hsla {
-    let colors = theme::components(cx).preferences;
-    if current(cx).is_translucent() {
-        colors.content_backdrop
-    } else {
-        colors.content_background
+    let material = current(cx).effective;
+    if material == Material::Default {
+        return theme::components(cx).preferences.content_background;
     }
+    theme::palette::material_surface(theme::semantic(cx), theme_kind(material))
+}
+
+/// 设置侧栏底色：默认材质与窗口底同色，材质下按 chrome 比例透出系统背板。
+pub fn preferences_sidebar_surface(cx: &App) -> Hsla {
+    let material = current(cx).effective;
+    if material == Material::Default {
+        return chrome_surface(cx);
+    }
+    theme::palette::material_chrome_surface(theme::semantic(cx), theme_kind(material))
 }
 
 /// 剪贴板面板的底色：默认材质是 `bg_container`，材质下是半透明的内容层。条目是扁平的行，

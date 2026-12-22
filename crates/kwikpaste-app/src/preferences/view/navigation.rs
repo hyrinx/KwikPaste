@@ -463,11 +463,7 @@ impl Preferences {
             .gap(space(if narrow { 1.5 } else { 3.5 }))
             .border_r_1()
             .border_color(tokens.border.divider)
-            .bg(if crate::platform::material::current(cx).is_translucent() {
-                theme::components(cx).preferences.sidebar_backdrop
-            } else {
-                crate::platform::material::chrome_surface(cx)
-            })
+            .bg(crate::platform::material::preferences_sidebar_surface(cx))
             .child(brand)
             .child(nav)
             .child(about)

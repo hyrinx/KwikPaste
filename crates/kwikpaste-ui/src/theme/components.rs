@@ -44,9 +44,6 @@ pub struct OnboardingTokens {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PreferencesTokens {
     pub content_background: Hsla,
-    /// 偏好窗口正文直接承载长说明，在系统背板上使用独立的不透明度。
-    pub content_backdrop: Hsla,
-    pub sidebar_backdrop: Hsla,
     pub nav_selected: Hsla,
     pub nav_hover: Hsla,
     pub choice_disabled_opacity: f32,
@@ -309,8 +306,6 @@ impl ComponentTokens {
             },
             preferences: PreferencesTokens {
                 content_background,
-                content_backdrop: content_background.alpha(0.94),
-                sidebar_backdrop: s.surface.window.alpha(0.86),
                 nav_selected: s.item.selected,
                 nav_hover: s.fill.subtle,
                 choice_disabled_opacity: 0.5,
