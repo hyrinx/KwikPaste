@@ -31,6 +31,8 @@ pub const QUICK_SNIPPET_COLORS: &str = "clipboard.display.quickSnippetColors";
 pub const CATEGORY_TAGS: &str = "clipboard.categoryTags";
 /// 打开剪贴板窗口时回到列表顶部（`Window::scroll_to_top_on_open`）。
 pub const SCROLL_TO_TOP_ON_OPEN: &str = "clipboard.window.scrollToTopOnOpen";
+/// 界面动效总开关（`Appearance::motion`）。
+pub const MOTION: &str = "appearance.motion";
 /// 鼠标键位到动作的统一绑定表（`Content::mouse_bindings`）。
 pub const MOUSE_BINDINGS: &str = "clipboard.content.mouseBindings";
 /// 历史列表默认排序（`Content::sort`）。
@@ -57,7 +59,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, SettingsDelta};
 
-    const ALL: [&str; 14] = [
+    const ALL: [&str; 15] = [
         CUSTOM_RULES,
         LAYOUT,
         TEXT_MAX_LINES,
@@ -69,6 +71,7 @@ mod tests {
         QUICK_SNIPPETS,
         CATEGORY_TAGS,
         SCROLL_TO_TOP_ON_OPEN,
+        MOTION,
         MOUSE_BINDINGS,
         SORT,
         PASTE_IMAGE_AS_FILE,

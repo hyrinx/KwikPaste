@@ -291,6 +291,8 @@ const LIST_PADDINGS_Y: &[u64] = &[2, 4, 6, 8];
 const DISPLAY_COUNTS: &[u64] = &[1, 2, 3, 4, 5];
 const WINDOW_POSITIONS: &[&str] = &["followCursor", "center", "remember"];
 const SMOOTH_SCROLLS: &[&str] = &["off", "fast", "standard", "slow"];
+/// 界面动效的播放方式，与 `MotionMode` 的 serde 值一致。
+const MOTION_MODES: &[&str] = &["followSystem", "always", "off"];
 /// 表情格子描边的四种效果，与 `EmojiCellStroke` 的 serde 值一致。
 const EMOJI_CELL_STROKES: &[&str] = &["off", "hover", "always", "strong"];
 const OPEN_RANGES: &[&str] = &["preserve", "all", "favorite"];
@@ -907,14 +909,6 @@ fn window_sections() -> Vec<Section> {
                 Setting::new("window.position", Control::Tiles(TilesKind::WindowPosition))
                     .path("clipboard.window.position")
                     .keywords(&["window", "position", "cursor"]),
-                Setting::new(
-                    "window.smoothScroll",
-                    Control::Segmented(Options::Values(SMOOTH_SCROLLS)),
-                )
-                .path("clipboard.window.smoothScroll")
-                .keywords(&[
-                    "scroll", "smooth", "wheel", "mouse", "speed", "滚动", "滚轮", "平滑", "速度",
-                ]),
                 Setting::new("window.scrollToTopOnOpen", Control::Switch)
                     .path("clipboard.window.scrollToTopOnOpen")
                     .keywords(&["window", "scroll", "top", "open"]),
@@ -936,6 +930,35 @@ fn window_sections() -> Vec<Section> {
                     .path("clipboard.window.selectGroupOnOpen")
                     .keywords(&["window", "group", "folder", "all", "open"])
                     .indented(),
+            ],
+        },
+        Section {
+            id: "motion",
+            settings: vec![
+                Setting::new(
+                    "motion.effects",
+                    Control::Segmented(Options::Values(MOTION_MODES)),
+                )
+                .path("appearance.motion")
+                .keywords(&[
+                    "motion",
+                    "animation",
+                    "animate",
+                    "transition",
+                    "reduce",
+                    "动效",
+                    "动画",
+                    "过渡",
+                    "减弱",
+                ]),
+                Setting::new(
+                    "window.smoothScroll",
+                    Control::Segmented(Options::Values(SMOOTH_SCROLLS)),
+                )
+                .path("clipboard.window.smoothScroll")
+                .keywords(&[
+                    "scroll", "smooth", "wheel", "mouse", "speed", "滚动", "滚轮", "平滑", "速度",
+                ]),
             ],
         },
         Section {
@@ -1519,6 +1542,11 @@ mod tests {
         assert_eq!(
             find("appearance.showOriginalPreview"),
             (TabId::Window, "preview", false)
+        );
+        assert_eq!(find("motion.effects"), (TabId::Window, "motion", false));
+        assert_eq!(
+            find("window.smoothScroll"),
+            (TabId::Window, "motion", false)
         );
         assert_eq!(find("capture.order"), (TabId::Capture, "capture", false));
         assert_eq!(

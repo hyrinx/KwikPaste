@@ -2,7 +2,7 @@
 //!
 //! 读到的值存成 [`SystemSignals`] 全局（UI 用 `cx.observe_global::<SystemSignals>` 订阅），并直接应用：
 //! - 文本大小 → `kwikpaste_ui::theme::set_text_scale`（rem 基准），面板的最小、默认尺寸同步补偿；
-//! - 减少动画 → `cx.set_reduce_motion`（gpui-base 只在启动时读一次，这里跟随运行中的变化）；
+//! - 减少动画 → 结合偏好设置 `appearance.motion` 写入 `cx.set_reduce_motion`（gpui-base 只在启动时读一次，这里跟随运行中的变化）；
 //! - 高对比度 → 只放进全局，配色由 UI 决定；
 //! - 透明效果、系统深色 → 窗口材质跟随（见 [`super::material`]）。
 //!
@@ -12,7 +12,7 @@
 use async_channel::Sender;
 use gpui::{App, Global};
 
-use kwikpaste_core::settings::TextSizeLevel;
+use kwikpaste_core::settings::{MotionMode, TextSizeLevel};
 
 use super::panel::PanelCommand;
 use crate::{core_host, selftest};
@@ -23,6 +23,7 @@ pub struct SystemSignals {
     /// Windows「文本大小」，1.0–2.25；macOS 恒为 1。
     pub text_scale: f64,
     pub high_contrast: bool,
+    /// 系统「减少动画」原始值（不含偏好设置里的「动效」与降级模式）。
     pub reduce_motion: bool,
     /// 系统「透明效果」打开（关掉时材质收敛为 default）。
     pub transparency: bool,
@@ -64,6 +65,37 @@ pub fn apply_text_size(level: TextSizeLevel, cx: &mut App) -> f64 {
     scale
 }
 
+/// 偏好设置里的「动效」变了：按当前系统信号重算并写入 `cx.reduce_motion()`。
+pub fn apply_motion(cx: &mut App) {
+    let Some(signals) = cx.try_global::<SystemSignals>().copied() else {
+        return;
+    };
+    let motion = core_host::core(cx).map_or(MotionMode::FollowSystem, |core| {
+        core.settings().appearance.motion
+    });
+    let reduce = effective_reduce_motion(signals.reduce_motion, motion);
+    if cx.reduce_motion() != reduce {
+        cx.set_reduce_motion(reduce);
+        cx.refresh_windows();
+    }
+}
+
+fn effective_reduce_motion(system: bool, motion: MotionMode) -> bool {
+    resolve_reduce_motion(system, motion, crate::health::degraded())
+}
+
+/// 降级模式（崩溃重启）始终停用动画，「始终开启」也不能覆盖。
+fn resolve_reduce_motion(system: bool, motion: MotionMode, degraded: bool) -> bool {
+    if degraded {
+        return true;
+    }
+    match motion {
+        MotionMode::FollowSystem => system,
+        MotionMode::Always => false,
+        MotionMode::Off => true,
+    }
+}
+
 fn read() -> SystemSignals {
     #[cfg(target_os = "windows")]
     let settings = kwikpaste_os::win::system::read();
@@ -79,22 +111,18 @@ fn read() -> SystemSignals {
             .unwrap_or(settings.text_scale)
             .clamp(1.0, 2.25),
         high_contrast: settings.high_contrast,
-        // 崩溃重启的降级模式关掉动画。
-        reduce_motion: settings.reduce_motion || crate::health::degraded(),
+        reduce_motion: settings.reduce_motion,
         transparency: settings.transparency,
         dark: settings.dark,
     }
 }
 
 fn apply(signals: SystemSignals, cx: &mut App) {
-    let scale = effective_scale(signals.text_scale, text_size_level(cx));
-    kwikpaste_ui::theme::set_text_scale(scale as f32, cx);
-    if cx.reduce_motion() != signals.reduce_motion {
-        cx.set_reduce_motion(signals.reduce_motion);
-        cx.refresh_windows();
-    }
     super::probe::signals(&signals);
     cx.set_global(signals);
+    let scale = effective_scale(signals.text_scale, text_size_level(cx));
+    kwikpaste_ui::theme::set_text_scale(scale as f32, cx);
+    apply_motion(cx);
     super::material::apply(cx);
 }
 
@@ -169,4 +197,26 @@ pub fn serve(cx: &mut App, _commands: Sender<PanelCommand>) {
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn motion_mode_decides_whether_system_reduce_motion_applies() {
+        assert!(resolve_reduce_motion(true, MotionMode::FollowSystem, false));
+        assert!(!resolve_reduce_motion(
+            false,
+            MotionMode::FollowSystem,
+            false
+        ));
+        assert!(!resolve_reduce_motion(true, MotionMode::Always, false));
+        assert!(resolve_reduce_motion(false, MotionMode::Off, false));
+    }
+
+    #[test]
+    fn degraded_mode_always_disables_motion() {
+        assert!(resolve_reduce_motion(false, MotionMode::Always, true));
+    }
 }

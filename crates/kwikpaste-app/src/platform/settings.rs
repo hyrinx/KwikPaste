@@ -114,6 +114,9 @@ pub fn follow(cx: &mut App) {
                 panel.request(PanelCommand::SetTextScale(scale));
             }
         }
+        if delta.touches(kwikpaste_core::settings::paths::MOTION) {
+            super::system::apply_motion(cx);
+        }
         if language_changed || delta.touches("general.trayIcon") {
             tray::apply(settings, cx);
         }

@@ -956,6 +956,9 @@
       "layout": {
         "title": "Layout"
       },
+      "motion": {
+        "title": "Motion"
+      },
       "network": {
         "title": "Network"
       },
@@ -1398,6 +1401,17 @@
           "title": "When Over Limit"
         }
       },
+      "motion": {
+        "effects": {
+          "description": "Controls transitions such as opening the panel, list scrolling, and toasts. “Follow System” matches your system's reduce-motion setting.",
+          "options": {
+            "always": "Always On",
+            "followSystem": "Follow System",
+            "off": "Off"
+          },
+          "title": "Interface Motion"
+        }
+      },
       "ocr": {
         "enabled": {
           "description": "Find images by the text inside them and copy that text. Recognition runs on this device and nothing is uploaded.",
@@ -1769,7 +1783,7 @@
           "title": "Range on Open"
         },
         "smoothScroll": {
-          "description": "How the list glides when you turn the mouse wheel; slower feels smoother. Off when the system turns animations off.",
+          "description": "How the list glides when you turn the mouse wheel; slower feels smoother. Requires interface motion; off when motion is turned off.",
           "options": {
             "fast": "Fast",
             "off": "Off",

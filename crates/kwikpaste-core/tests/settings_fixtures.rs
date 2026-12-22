@@ -261,6 +261,7 @@ fn customized_settings_round_trip_exactly() {
     expected["symbols"]["emoji"]["cellStroke"] = Value::from("strong");
     expected["appearance"]["preferencesSidebarCollapsed"] = Value::from(false);
     expected["appearance"]["textSize"] = Value::from("standard");
+    expected["appearance"]["motion"] = Value::from("followSystem");
     expected["general"]["offlineMode"] = Value::from(false);
     expected["sync"]["remote"] = serde_json::json!({
         "enabled": false, "text": true, "image": true, "settings": true, "writeClipboard": true,
