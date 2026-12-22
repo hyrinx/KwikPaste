@@ -2,6 +2,49 @@
 use super::*;
 use gpui::AnyElement;
 
+/// 页签文字按 `Sm` 字号排出来的宽度，用来判断页签栏是否需要渐隐提示。
+fn tab_label_width(label: &str, window: &Window) -> f32 {
+    let run = gpui::TextRun {
+        len: label.len(),
+        font: window.text_style().font(),
+        ..gpui::TextRun::default()
+    };
+
+    window
+        .text_system()
+        .layout_line(
+            label,
+            TextSize::Sm.font_size().to_pixels(window.rem_size()),
+            &[run],
+            None,
+        )
+        .width
+        .as_f32()
+}
+
+/// 页签栏文字总宽是否超过 header 留给页签的空间，超出时才需要右侧渐隐提示。
+fn tabs_need_fade(
+    labels: impl IntoIterator<Item = SharedString>,
+    inset: gpui::Pixels,
+    window: &Window,
+) -> bool {
+    let rem = window.rem_size();
+    let gap = space(6.).to_pixels(rem).as_f32();
+    let labels: Vec<_> = labels.into_iter().collect();
+    let content: f32 = labels
+        .iter()
+        .map(|label| tab_label_width(label, window))
+        .sum::<f32>()
+        + gap * labels.len().saturating_sub(1) as f32;
+
+    let available = window.viewport_size().width.as_f32()
+        - inset.as_f32() * 2.
+        - space(2.).to_pixels(rem).as_f32()
+        - rems(16.).to_pixels(rem).as_f32();
+
+    content > available
+}
+
 impl Preferences {
     /// 规则编辑、优先级和空间分析都从原位置进入，详情里不再嵌套一层列表。
     pub(super) fn open_settings_detail(
@@ -53,6 +96,7 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         let mut blocks = Vec::new();
         let mut header_tabs = None;
+        let mut tabs_fade = false;
         let mut back = false;
         let mut result_count = None;
         let mut scroll = &self.scroll;
@@ -124,12 +168,27 @@ impl Preferences {
                     TabId::About => self.about_section,
                     _ => self.data_section,
                 };
+                tabs_fade = tabs_need_fade(
+                    tab.sections
+                        .iter()
+                        .map(|section| text::section_title(section)),
+                    inset,
+                    window,
+                );
                 header_tabs = Some(self.section_tabs(tab, current, cx));
                 if let Some(section) = tab.sections.get(current) {
                     blocks.extend(self.render_section(section, false, window, cx));
                 }
             } else {
                 if self.tab == TabId::Sync {
+                    tabs_fade = tabs_need_fade(
+                        [
+                            i18n::t("preferences:remoteSync.views.lan"),
+                            i18n::t("preferences:remoteSync.views.remote"),
+                        ],
+                        inset,
+                        window,
+                    );
                     header_tabs = Some(self.sync_tabs(cx));
                 }
                 blocks.extend(tab.sections.iter().filter_map(|section| {
@@ -214,19 +273,21 @@ impl Preferences {
                             .min_w_0()
                             .overflow_hidden()
                             .child(tabs)
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .bottom_0()
-                                    .right_0()
-                                    .w(space(8.))
-                                    .bg(gpui::linear_gradient(
-                                        90.,
-                                        gpui::linear_color_stop(surface.opacity(0.), 0.),
-                                        gpui::linear_color_stop(surface, 1.),
-                                    )),
-                            ),
+                            .when(tabs_fade, |tabs_row| {
+                                tabs_row.child(
+                                    div()
+                                        .absolute()
+                                        .top_0()
+                                        .bottom_0()
+                                        .right_0()
+                                        .w(space(8.))
+                                        .bg(gpui::linear_gradient(
+                                            90.,
+                                            gpui::linear_color_stop(surface.opacity(0.), 0.),
+                                            gpui::linear_color_stop(surface, 1.),
+                                        )),
+                                )
+                            }),
                     )
                 } else {
                     header

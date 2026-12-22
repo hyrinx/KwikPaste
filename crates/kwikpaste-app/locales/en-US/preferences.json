@@ -985,7 +985,7 @@
         "title": "Paste"
       },
       "panelShortcuts": {
-        "title": "App Shortcuts"
+        "title": "Panel Shortcuts"
       },
       "permissions": {
         "title": "System Permissions"
@@ -1038,14 +1038,13 @@
       },
       "actions": {
         "deleteConfirm": {
-          "description": "Adjust protection for favorites and pinned items separately in the Deletion Protection tab.",
+          "description": "Adjust protection for favorites and pinned items separately in the Delete tab.",
           "title": "Confirm Regular Deletes"
         },
         "deleteFavoriteConfirm": {
           "title": "Confirm Favorite Deletes"
         },
         "deleteFavoriteItems": {
-          "description": "When off, favorited records can't be deleted.",
           "title": "Allow Favorite Deletes"
         },
         "deleteFavoriteItemsOnlyInFavoriteGroup": {
@@ -1056,7 +1055,6 @@
           "title": "Confirm Pinned Deletes"
         },
         "deletePinnedItems": {
-          "description": "When off, pinned records can't be deleted.",
           "title": "Allow Pinned Deletes"
         },
         "visible": {
@@ -1294,7 +1292,6 @@
       },
       "copy": {
         "hideWindow": {
-          "description": "Hide the clipboard window after copying from history.",
           "title": "Hide Window After Copy"
         },
         "plainDefault": {
@@ -1455,7 +1452,6 @@
           "title": "Paste Images as Files on Desktop"
         },
         "hideWindow": {
-          "description": "Hide the clipboard window after pasting from history.",
           "title": "Hide Window After Paste"
         },
         "plainDefault": {
@@ -1535,7 +1531,6 @@
           "title": "Hover Preview"
         },
         "space": {
-          "description": "Hold Space to preview the currently selected record.",
           "title": "Space Preview"
         },
         "textView": {
@@ -1619,7 +1614,6 @@
           "title": "Paste as Plain Text"
         },
         "pauseApps": {
-          "description": "",
           "title": "Pause Shortcuts in These Apps"
         },
         "pauseInFullscreen": {
@@ -1822,7 +1816,7 @@
         "title": "General"
       },
       "organize": {
-        "title": "Favorites"
+        "title": "Organize"
       },
       "paste": {
         "title": "Copy & Paste"

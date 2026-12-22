@@ -967,7 +967,7 @@
         "title": "粘贴"
       },
       "panelShortcuts": {
-        "title": "应用快捷键"
+        "title": "面板快捷键"
       },
       "permissions": {
         "title": "系统权限"
@@ -1020,14 +1020,13 @@
       },
       "actions": {
         "deleteConfirm": {
-          "description": "可在「删除保护」页签单独设置收藏与置顶记录的删除保护。",
+          "description": "可在「删除」页签单独设置收藏与置顶记录的删除保护。",
           "title": "删除普通记录前确认"
         },
         "deleteFavoriteConfirm": {
           "title": "删除收藏记录前确认"
         },
         "deleteFavoriteItems": {
-          "description": "关闭后，收藏记录不能删除。",
           "title": "允许删除收藏记录"
         },
         "deleteFavoriteItemsOnlyInFavoriteGroup": {
@@ -1038,7 +1037,6 @@
           "title": "删除置顶记录前确认"
         },
         "deletePinnedItems": {
-          "description": "关闭后，置顶记录不能删除。",
           "title": "允许删除置顶记录"
         },
         "visible": {
@@ -1276,7 +1274,6 @@
       },
       "copy": {
         "hideWindow": {
-          "description": "从历史复制后隐藏剪贴板窗口。",
           "title": "复制后隐藏窗口"
         },
         "plainDefault": {
@@ -1437,7 +1434,6 @@
           "title": "桌面粘贴图片为文件"
         },
         "hideWindow": {
-          "description": "从历史粘贴后隐藏剪贴板窗口。",
           "title": "粘贴后隐藏窗口"
         },
         "plainDefault": {
@@ -1517,7 +1513,6 @@
           "title": "悬停预览"
         },
         "space": {
-          "description": "按住空格键时预览当前选中的记录。",
           "title": "空格键预览"
         },
         "textView": {
@@ -1601,7 +1596,6 @@
           "title": "粘贴为纯文本"
         },
         "pauseApps": {
-          "description": "",
           "title": "在这些应用中停用快捷键"
         },
         "pauseInFullscreen": {
@@ -1803,7 +1797,7 @@
         "title": "通用"
       },
       "organize": {
-        "title": "收藏"
+        "title": "分组与整理"
       },
       "paste": {
         "title": "复制与粘贴"
