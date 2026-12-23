@@ -25,19 +25,25 @@ use super::layout::ImageBox;
 pub struct FileRow {
     pub path: Arc<str>,
     pub name: Arc<str>,
+    #[serde(default)]
     pub is_dir: bool,
     /// 文件类别（core `FileCategory`，由 core 按扩展名统一判定）；目录或未知后缀为空。
+    #[serde(default)]
     pub file_category: Option<FileCategory>,
     /// 路径是否仍在磁盘上；不在时文件名划删除线。
     #[serde(default = "default_true")]
     pub exists: bool,
     /// 文件修改时间（Unix 毫秒）；未知时不参与原文件缩略图的版本区分。
+    #[serde(default)]
     pub modified: Option<i64>,
     /// 文件类型图标（PNG 绝对路径）。
+    #[serde(default)]
     pub icon_path: Option<Arc<str>>,
     /// 单图预览时图片的像素尺寸（core 在 `attach_file_image_preview` 里从文件头读出并回填）；
     /// 非图片、读不出或按文件列表显示时为空，缺省时按方形预测占位尺寸。
+    #[serde(default)]
     pub width: Option<u32>,
+    #[serde(default)]
     pub height: Option<u32>,
 }
 
@@ -47,36 +53,53 @@ pub struct FileRow {
 pub struct ListItem {
     pub id: Arc<str>,
     pub kind: ItemKind,
+    #[serde(default)]
     pub sub_kind: Option<SubKind>,
+    #[serde(default)]
     pub group_id: Option<Arc<str>>,
     /// 图片记录是原图文件名（取缩略图时用）；文本类在列表载荷里是空串。
     #[serde(default)]
     pub content: Arc<str>,
     /// 列表摘要（core 已截断、已脱敏）；图片和文件为空。
+    #[serde(default)]
     pub summary: Option<Arc<str>>,
     /// 图片原始像素尺寸，用来预测缩略图的显示尺寸（附录 D L6）。
+    #[serde(default)]
     pub width: Option<u32>,
+    #[serde(default)]
     pub height: Option<u32>,
     pub is_favorite: bool,
     pub is_pinned: bool,
     pub is_sensitive: bool,
     pub platform: Platform,
+    #[serde(default)]
     pub note: Option<Arc<str>>,
     /// UTC 创建时间；时间标签由 UI 按本地时区格式化（附录 D §8 第 4 条）。
     pub created_at: DateTime<Utc>,
+    #[serde(default)]
     pub source_app_id: Option<Arc<str>>,
+    #[serde(default)]
     pub source_app_name: Option<Arc<str>>,
     /// 来源应用图标（PNG 绝对路径）。
+    #[serde(default)]
     pub source_app_icon_path: Option<Arc<str>>,
+    #[serde(default)]
     pub origin_device_id: Option<Arc<str>>,
+    #[serde(default)]
     pub origin_device_name: Option<Arc<str>>,
     /// 已存在的缩略图绝对路径；还没生成时为空，由 UI 向数据源要。
+    #[serde(default)]
     pub image_thumbnail_path: Option<Arc<str>>,
+    #[serde(default)]
     pub file_entries: Option<Vec<FileRow>>,
+    #[serde(default)]
     pub files_preview_kind: Option<FilesPreview>,
+    #[serde(default)]
     pub available_actions: Vec<ItemAction>,
     /// core 校验过的 CSS 颜色串（颜色子类型才有；脱敏时为空）。
+    #[serde(default)]
     pub color_preview: Option<Arc<str>>,
+    #[serde(default)]
     pub quick_snippets: Vec<QuickSnippet>,
     /// core 展示层算好的图片显示尺寸（`ClipboardItemView::image_display_size`，不进 JSON）。
     /// 夹具没有它，视图按同一公式自己预测（[`super::layout::predict_image_box`]）。

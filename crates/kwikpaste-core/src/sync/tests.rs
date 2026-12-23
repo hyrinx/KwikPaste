@@ -531,10 +531,9 @@ fn pairing_errors_are_reported_in_the_ui_language() {
         pair(PairTarget::Device("nobody".to_owned()), &code),
         label(Language::EnUS, Key::SyncDeviceNotFound)
     );
+    let self_code = alpha.core.lan_sync_state().pairing_code.unwrap();
     assert_eq!(
-        pair(PairTarget::Address(loopback_v4(&alpha)), {
-            &alpha.core.lan_sync_state().pairing_code.unwrap()
-        }),
+        pair(PairTarget::Address(loopback_v4(&alpha)), &self_code),
         label(Language::EnUS, Key::SyncSelfPairing)
     );
 

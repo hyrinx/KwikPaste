@@ -1019,6 +1019,7 @@
       },
       "actions": {
         "deleteConfirm": {
+          "description": "在「删除」页签分别调整收藏与置顶记录的保护。",
           "title": "删除普通记录前确认"
         },
         "deleteFavoriteConfirm": {
@@ -1275,6 +1276,7 @@
           "title": "复制后隐藏窗口"
         },
         "plainDefault": {
+          "description": "去掉 HTML、RTF 等格式。",
           "title": "默认复制为纯文本"
         },
         "sound": {
@@ -1291,6 +1293,7 @@
             "title": "提示音音色"
           },
           "volume": {
+            "description": "拖动调整，松手保存；0% 为静音。",
             "title": "提示音音量"
           }
         },
@@ -1450,6 +1453,7 @@
             "title": "提示音音色"
           },
           "volume": {
+            "description": "拖动调整，松手保存；0% 为静音。",
             "title": "提示音音量"
           }
         },

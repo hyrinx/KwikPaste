@@ -662,7 +662,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::clipboard::model::item::FilesPreview;
+    use crate::clipboard::model::item::{FilesPreview, ItemAction};
 
     #[test]
     fn restore_original_action_deserializes() {

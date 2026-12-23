@@ -578,7 +578,8 @@ mod tests {
     fn every_schema_path_names_a_real_setting() {
         let defaults = serde_json::to_value(Settings::default()).unwrap();
 
-        for path in ALL_SCHEMA_PATHS {
+        for key in SettingKey::ALL {
+            let path = key.path();
             assert!(
                 defaults.pointer(&pointer(path)).is_some(),
                 "{path} is not a settings key"

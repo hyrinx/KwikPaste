@@ -1477,8 +1477,8 @@ mod tests {
             .find(|row| row.id == "shortcuts.doubleTapSide")
             .unwrap();
         assert!(!key.advanced && !side.advanced);
-        assert_eq!(key.path, Some("shortcuts.doubleTap.key"));
-        assert_eq!(side.path, Some("shortcuts.doubleTap.side"));
+        assert_eq!(key.path, Some(SettingKey::DoubleTapKey));
+        assert_eq!(side.path, Some(SettingKey::DoubleTapSide));
         assert_eq!(side.parent, Some(key.id));
         // doubleTap 不是开关：父项开启了多个触发方式（双击/鼠标等），始终可配，子项不被收起。
         let mut settings = Settings::default();
@@ -1841,7 +1841,7 @@ mod tests {
                 ]
             );
             let volume = &sound[toggle_index + 2];
-            assert_eq!(volume.path, Some(volume_path));
+            assert_eq!(volume.path_str(), volume_path);
             assert!(matches!(
                 volume.control,
                 Control::Slider { min: 0, max: 100 }
