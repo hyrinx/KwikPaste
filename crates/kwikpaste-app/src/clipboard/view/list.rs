@@ -40,7 +40,7 @@ use gpui::{
 };
 use kwikpaste_core::{
     CoreEvent,
-    clipboard::{SnippetKind, email_icon_url, favicon_key},
+    clipboard::{FileCategory, SnippetKind, email_icon_url, favicon_key},
     ops::{ReorderAnchor, ReorderSection},
     settings::{MouseAction, MouseKey, PanelAction, Settings, SmoothScroll, effective_panel_keys},
 };
@@ -90,6 +90,71 @@ const MAX_HEIGHT_SAMPLES: u64 = 5000;
 const THUMBNAIL_PATHS_MAX: usize = 512;
 /// 列表视图里最多保留的已缩放应用/文件图标数。
 const ICON_CACHE_CAPACITY: usize = 128;
+/// 面板可见期间对可见文件行做存在性巡检的间隔。
+const FILE_LIVENESS_INTERVAL: Duration = Duration::from_secs(1);
+/// 列表行表为空/还没测量过时，按视口能容纳的大约行数估计可见范围（与 `consume_snapshot` 同口径）。
+const FILE_LIVENESS_FALLBACK_ROWS: usize = 10;
+
+/// 巡检探针：`(记录 id, 文件行路径, 该行缓存里的 exists)`。
+type FileProbe = (Arc<str>, Arc<str>, bool);
+
+/// 一次存在性巡检的变更：`(记录 id, 路径, 新的 exists)`。
+type FileExistsChange = (Arc<str>, Arc<str>, bool);
+
+/// 收集模型上 `rows` 范围里的文件行探针。只取 files 记录；同一条记录的多行都保留。
+fn collect_visible_file_probes(
+    model: &ListModel,
+    rows: impl IntoIterator<Item = usize>,
+) -> Vec<FileProbe> {
+    let mut probes = Vec::new();
+    for index in rows {
+        let Some(item) = model.get(index) else {
+            continue;
+        };
+        if item.kind != ItemKind::Files {
+            continue;
+        }
+        for row in item.file_rows() {
+            probes.push((item.id.clone(), row.path.clone(), row.exists));
+        }
+    }
+    probes
+}
+
+/// 对探针逐个 stat，只返回与缓存不一致的变更。路径已消失时 `metadata` 为 `Err`，按不存在处理。
+fn file_liveness_changes(probes: &[FileProbe]) -> Vec<FileExistsChange> {
+    probes
+        .iter()
+        .filter_map(|(id, path, cached_exists)| {
+            let exists = std::path::Path::new(path.as_ref()).metadata().is_ok();
+            (exists != *cached_exists).then(|| (id.clone(), path.clone(), exists))
+        })
+        .collect()
+}
+
+/// 一条文件记录的版式要不要跟着某个文件行的存在性翻转：
+/// 单图文件（`ImagePreview`）的文件没了就降级成文件列表，文件还在而缓存说没了就升回图片预览；
+/// 其余记录（多文件、目录、非图片的普通文件）版式不变。
+fn file_preview_kind_after_exists(
+    item: &ListItem,
+    path: &str,
+    exists: bool,
+) -> Option<FilesPreview> {
+    if item.kind != ItemKind::Files {
+        return None;
+    }
+    let rows = item.file_rows();
+    let is_single_image = rows.len() == 1
+        && rows.first().is_some_and(|row| {
+            &*row.path == path && row.file_category == Some(FileCategory::Image)
+        });
+
+    match item.files_preview_kind {
+        Some(FilesPreview::ImagePreview) if !exists => Some(FilesPreview::List),
+        Some(FilesPreview::List) if exists && is_single_image => Some(FilesPreview::ImagePreview),
+        _ => None,
+    }
+}
 
 /// 列表发出的事件：粘贴类是已交给宿主的通知；拆词面板与快捷键列表还没做，先只发事件。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -319,6 +384,8 @@ pub struct ClipboardList {
     reorder: Option<ReorderDrag>,
     reorder_geometry: Rc<RefCell<ReorderGeometry>>,
     reorder_scroll_task: Option<Task<()>>,
+    /// 面板可见时对可见文件行做存在性巡检的任务；面板隐藏时置空即取消。
+    file_liveness_task: Option<Task<()>>,
     pending_reorder_release: Option<Point<Pixels>>,
     pending_drag_out: Option<Arc<str>>,
     /// 左键按下的卡片；拖出开始时清掉，点击时据此执行单击动作。
@@ -408,6 +475,7 @@ impl ClipboardList {
             reorder: None,
             reorder_geometry: Rc::default(),
             reorder_scroll_task: None,
+            file_liveness_task: None,
             pending_reorder_release: None,
             pending_drag_out: None,
             armed_click: None,
@@ -549,6 +617,7 @@ impl ClipboardList {
                     self.reload(cx);
                 }
                 window.focus(&self.focus, cx);
+                self.start_file_liveness_patrol(cx);
                 cx.notify();
             }
             PanelEvent::EditingEnded => {
@@ -569,6 +638,7 @@ impl ClipboardList {
             }
             PanelEvent::Hidden => {
                 self.visible = false;
+                self.file_liveness_task = None;
                 self.entrance = Default::default();
                 self.cancel_reorder(cx);
                 self.motion.reveal = None;
@@ -1163,6 +1233,121 @@ impl ClipboardList {
             }
         }
         cx.notify();
+    }
+
+    /// 面板可见时启动文件存在性巡检：以 `FILE_LIVENESS_INTERVAL` 为间隔统计可见范围内
+    /// 文件行的真实存在性，与缓存不符就局部更新对应卡片。
+    /// 任务挂在视图实体上、不绑窗口：面板每次隐藏都会换一个窗口，绑窗口的上下文会让任务在
+    /// 第一次 `update_in` 时拿不到窗口而静默退出，看起来就是“巡检没生效”。
+    /// 相同任务已挂着时直接复用；面板隐藏时由 `PanelEvent::Hidden` 取消。
+    fn start_file_liveness_patrol(&mut self, cx: &mut Context<Self>) {
+        if self.file_liveness_task.is_some() {
+            return;
+        }
+
+        let entity = cx.entity().downgrade();
+        self.file_liveness_task = Some(cx.spawn(async move |_, cx| {
+            loop {
+                cx.background_executor().timer(FILE_LIVENESS_INTERVAL).await;
+
+                // 先从 UI 侧取一趟可见文件行；面板已隐藏或实体已销毁就退出循环。
+                let probes = entity
+                    .update(cx, |list, _| {
+                        if !list.visible {
+                            return None;
+                        }
+                        Some(list.collect_file_liveness_probes())
+                    })
+                    .unwrap_or(None);
+                let Some(probes) = probes else {
+                    break;
+                };
+                if probes.is_empty() {
+                    continue;
+                }
+
+                // stat 放在后台线程池，避免阻塞 UI 渲染。
+                let changes = cx
+                    .background_executor()
+                    .spawn(async move { file_liveness_changes(&probes) })
+                    .await;
+                if changes.is_empty() {
+                    continue;
+                }
+
+                entity
+                    .update(cx, |list, cx| {
+                        for (id, path, exists) in changes {
+                            list.apply_file_exists(&id, &path, exists, cx);
+                        }
+                    })
+                    .ok();
+            }
+        }));
+    }
+
+    /// 当前可见范围（模型下标，半开）：以行表里实际画出来的行为准（含 OVERDRAW 的预排版行）；
+    /// 行表还没测量/为空时退回从视口逻辑顶部起算的大致行数，避免首帧前巡检不到任何东西。
+    fn visible_rows(&self) -> std::ops::Range<usize> {
+        let snapshot = self.snapshot.borrow();
+        if let (Some(first), Some(last)) = (snapshot.rows.first(), snapshot.rows.last()) {
+            return first.ix..last.ix + 1;
+        }
+        drop(snapshot);
+        let top = self.state.logical_scroll_top().item_ix;
+        top..(top + FILE_LIVENESS_FALLBACK_ROWS).min(self.rows.count)
+    }
+
+    /// 收集当前可见范围内全部文件行的探针 `(id, path, 缓存里的 exists)`。
+    fn collect_file_liveness_probes(&self) -> Vec<(Arc<str>, Arc<str>, bool)> {
+        collect_visible_file_probes(&self.model, self.visible_rows())
+    }
+
+    /// 把一次 stat 的结论回写文件行：仍按 id + path 定位，避免行序/翻页造成的漂移；
+    /// 路径已不在缓存（比如面板隐藏后行被释放）时静默跳过。
+    /// 结论与缓存一致时不动模型，省掉一次无意义的行高重测。
+    ///
+    /// 单图文件记录（`ImagePreview`）的版式由 `files_preview_kind` 决定，光改 `row.exists`
+    /// 不够：卡片还会走 `image_body`，继续显示图片缓存里的旧位图。这里按文件是否还在
+    /// 把版式在 `ImagePreview` / `List` 之间切换；降级时顺手丢掉该路径的缓存位图。
+    fn apply_file_exists(&mut self, id: &str, path: &str, exists: bool, cx: &mut Context<Self>) {
+        let Some(item) = self.model.find(id).cloned() else {
+            return;
+        };
+        let changed = item
+            .file_rows()
+            .iter()
+            .any(|row| &*row.path == path && row.exists != exists);
+        if !changed {
+            return;
+        }
+        let target_kind = file_preview_kind_after_exists(&item, path, exists);
+        self.patch_item(
+            id,
+            |item| {
+                let Some(rows) = item.file_entries.as_mut() else {
+                    return;
+                };
+                let Some(row) = rows.iter_mut().find(|row| &*row.path == path) else {
+                    return;
+                };
+                row.exists = exists;
+                if target_kind.is_some() {
+                    item.files_preview_kind = target_kind;
+                }
+            },
+            cx,
+        );
+
+        if target_kind == Some(FilesPreview::List) {
+            let path = std::path::Path::new(path).to_path_buf();
+            self.window
+                .update(cx, |_, window, cx| {
+                    self.images
+                        .update(cx, |images, cx| images.forget_path(&path, window, cx));
+                })
+                .ok();
+        }
     }
 
     fn start_reorder_autoscroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2489,5 +2674,198 @@ impl Render for ClipboardList {
             }
             None => root,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::{
+        FileProbe, collect_visible_file_probes, file_liveness_changes,
+        file_preview_kind_after_exists,
+    };
+    use crate::clipboard::model::{
+        item::{FilesPreview, ListItem},
+        list_model::{ListModel, Page},
+    };
+
+    fn file_item(id: &str, rows: &[(&str, bool)]) -> ListItem {
+        let entries: Vec<_> = rows
+            .iter()
+            .map(|(path, exists)| {
+                serde_json::json!({
+                    "path": path,
+                    "name": path,
+                    "exists": exists,
+                })
+            })
+            .collect();
+        let value = serde_json::json!({
+            "id": id,
+            "kind": "files",
+            "isFavorite": false,
+            "isPinned": false,
+            "isSensitive": false,
+            "platform": "windows",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "filesPreviewKind": "list",
+            "fileEntries": entries,
+        });
+        serde_json::from_value(value).expect("valid file item")
+    }
+
+    fn text_item(id: &str) -> ListItem {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "kind": "text",
+            "isFavorite": false,
+            "isPinned": false,
+            "isSensitive": false,
+            "platform": "windows",
+            "createdAt": "2026-01-01T00:00:00Z",
+        }))
+        .expect("valid text item")
+    }
+
+    fn model_with(items: Vec<ListItem>) -> ListModel {
+        let mut model = ListModel::new();
+        let request = model.reset_and_reload();
+        let total = items.len();
+        let page = Page {
+            items: items.into_iter().map(std::sync::Arc::new).collect(),
+            total,
+        };
+        model.apply(&request, page).expect("current token");
+        model
+    }
+
+    /// 每条用例独立的临时目录，避免并行测试互相踩文件。
+    fn temp_dir(name: &str) -> PathBuf {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "kwikpaste-file-liveness-{name}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn probes_cover_only_files_items_in_range() {
+        let model = model_with(vec![
+            text_item("t0"),
+            file_item("f1", &[("C://a.txt", true), ("C://b.txt", false)]),
+            text_item("t2"),
+            file_item("f3", &[("C://c.txt", true)]),
+        ]);
+
+        let probes = collect_visible_file_probes(&model, 1..3);
+        assert_eq!(
+            probes
+                .iter()
+                .map(|(id, path, exists)| (id.as_ref(), path.as_ref(), *exists))
+                .collect::<Vec<_>>(),
+            vec![("f1", "C://a.txt", true), ("f1", "C://b.txt", false)]
+        );
+
+        assert!(collect_visible_file_probes(&model, 5..9).is_empty());
+    }
+
+    #[test]
+    fn changes_only_report_rows_whose_exists_flipped() {
+        let dir = temp_dir("changes");
+        let present = dir.join("present.txt");
+        let missing = dir.join("missing.txt");
+        std::fs::write(&present, "x").expect("write file");
+
+        let probes: Vec<FileProbe> = vec![
+            ("f1".into(), present.to_string_lossy().as_ref().into(), true),
+            ("f1".into(), missing.to_string_lossy().as_ref().into(), true),
+            ("f2".into(), present.to_string_lossy().as_ref().into(), true),
+            (
+                "f2".into(),
+                missing.to_string_lossy().as_ref().into(),
+                false,
+            ),
+        ];
+        let changes = file_liveness_changes(&probes);
+        let mut changes: Vec<_> = changes
+            .iter()
+            .map(|(id, path, exists)| (id.as_ref(), path.as_ref(), *exists))
+            .collect();
+        changes.sort();
+        assert_eq!(
+            changes,
+            vec![("f1", missing.to_string_lossy().as_ref(), false)]
+        );
+
+        // 删除后同一份探针要报出 true -> false。
+        std::fs::remove_file(&present).expect("remove file");
+        let probes: Vec<FileProbe> =
+            vec![("f2".into(), present.to_string_lossy().as_ref().into(), true)];
+        let changes = file_liveness_changes(&probes);
+        assert_eq!(changes.len(), 1);
+        assert!(!changes[0].2);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn single_image_item(id: &str, path: &str, exists: bool, kind: FilesPreview) -> ListItem {
+        let value = serde_json::json!({
+            "id": id,
+            "kind": "files",
+            "isFavorite": false,
+            "isPinned": false,
+            "isSensitive": false,
+            "platform": "windows",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "filesPreviewKind": if kind == FilesPreview::ImagePreview { "imagePreview" } else { "list" },
+            "fileEntries": [{
+                "path": path,
+                "name": path,
+                "exists": exists,
+                "fileCategory": "image",
+            }],
+        });
+        serde_json::from_value(value).expect("valid single image item")
+    }
+
+    #[test]
+    fn single_image_preview_demotes_when_file_missing() {
+        let item = single_image_item("p1", "C:/pics/a.png", false, FilesPreview::ImagePreview);
+        // 文件没了：图片卡片降级为文件列表，文件名才能画删除线。
+        assert_eq!(
+            file_preview_kind_after_exists(&item, "C:/pics/a.png", false),
+            Some(FilesPreview::List)
+        );
+        // 多文件 / 普通记录没有版式可切。
+        let multi = file_item("m1", &[("C:/a.png", false), ("C:/b.txt", true)]);
+        assert_eq!(
+            file_preview_kind_after_exists(&multi, "C:/a.png", false),
+            None
+        );
+        let text = text_item("t1");
+        assert_eq!(
+            file_preview_kind_after_exists(&text, "C:/a.png", false),
+            None
+        );
+    }
+
+    #[test]
+    fn single_image_preview_promotes_when_file_returns() {
+        let item = single_image_item("p2", "C:/pics/a.png", true, FilesPreview::List);
+        assert_eq!(
+            file_preview_kind_after_exists(&item, "C:/pics/a.png", true),
+            Some(FilesPreview::ImagePreview)
+        );
+        // 普通（非图片）单文件不会升级成图片预览。
+        let doc = file_item("d1", &[("C:/docs/a.pdf", true)]);
+        assert_eq!(
+            file_preview_kind_after_exists(&doc, "C:/docs/a.pdf", true),
+            None
+        );
     }
 }

@@ -173,6 +173,25 @@ impl KpImageCache {
         }
     }
 
+    /// 丢掉某个文件路径的全部尺寸条目（文件被删/换后，旧的 `Ready` 位图不能再留在缓存里）。
+    pub fn forget_path(&mut self, path: &Path, window: &mut Window, cx: &mut App) {
+        let stale: Vec<ImageKey> = self
+            .entries
+            .keys()
+            .filter(|key| key.path.as_ref() == path)
+            .cloned()
+            .collect();
+        for key in stale {
+            if let Some(Entry {
+                slot: Slot::Ready(image),
+                ..
+            }) = self.entries.remove(&key)
+            {
+                cx.drop_image(image, Some(window));
+            }
+        }
+    }
+
     fn evict_for_one(&mut self, window: &mut Window, cx: &mut App) {
         if self.entries.len() < self.capacity {
             return;

@@ -100,7 +100,7 @@ impl ListModel {
 
     #[allow(
         dead_code,
-        reason = "1.x 的同名逻辑，加载态与预览接进来之前只有单测在用"
+        reason = "加载态与预览接进来之前只有单测在用"
     )]
     pub fn view(&self) -> Range<usize> {
         self.view.clone()
