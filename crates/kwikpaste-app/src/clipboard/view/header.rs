@@ -19,7 +19,7 @@ use gpui::{
 use kwikpaste_core::settings::PanelAction;
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, Input, KpStyled as _, MenuEntry, MenuItem,
-    MenuTrigger, Submenu, TextInput, TextInputEvent, TooltipExt as _, icon_button,
+    MenuTrigger, Submenu, TextInput, TextInputEvent, TooltipExt as _, icon_button, motion,
     theme::{self, TextSize, space},
 };
 
@@ -597,7 +597,7 @@ impl Header {
         let look = if self.filters.is_empty() {
             Look::Text
         } else {
-            Look::Selected
+            Look::Selected(1.)
         };
 
         // 图标按钮的悬停已给了提示框，预取图标挂在外层的鼠标移动上（已缓存的图标再请求不会重复解码）。
@@ -722,6 +722,20 @@ impl Render for Header {
         let chips = self.render_chips(window, cx);
         let filter_button = self.render_filter_button(cx);
         let search_width = measure_search_width(self.search_width, cx.entity().downgrade());
+        let pin = motion::toggle(
+            "clipboard-header-pin",
+            self.pinned,
+            theme::motion::MICRO,
+            window,
+            cx,
+        );
+        let focus = motion::toggle(
+            "clipboard-search",
+            self.input.is_focused(window, cx),
+            theme::motion::MICRO,
+            window,
+            cx,
+        );
         let tokens = theme::semantic(cx);
         let shortcuts = self
             .hints
@@ -821,6 +835,7 @@ impl Render for Header {
                     .child(
                         Input::search(&self.input)
                             .small()
+                            .search_focus(focus)
                             .hint_key(hint(PanelAction::FocusSearch))
                             .accessibility_label(t("clipboard:header.searchPlaceholder"))
                             // 表情 / 颜文字页面的筛选菜单（时间 / 应用 / 类型）不适用，只留输入框。
@@ -835,18 +850,10 @@ impl Render for Header {
                 icon_button(
                     cx,
                     "clipboard-header-pin",
-                    if self.pinned {
-                        Glyph::Rotated(IconName::PinWindow, radians(-FRAC_PI_4))
-                    } else {
-                        Glyph::Icon(IconName::PinWindow)
-                    },
+                    Glyph::Rotated(IconName::PinWindow, radians(-FRAC_PI_4 * pin)),
                     pin_label,
                     hint(PanelAction::PinWindow),
-                    if self.pinned {
-                        Look::Selected
-                    } else {
-                        Look::Text
-                    },
+                    Look::Selected(pin),
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(HeaderEvent::TogglePin))),
             )

@@ -274,13 +274,14 @@ fn toast_row(entry: &Entry, top: f32, reduce_motion: bool) -> AnyElement {
         .into_any_element()
 }
 
-/// 进场：自上方 8 px 淡入；退场：淡出。系统关闭动画时直接显示与移除。
+/// 进场：自上方 8 px 淡入；退场：淡出，快于进场。系统关闭动画时直接显示与移除。
 fn animate(capsule: gpui::Div, generation: u64, leaving: bool, reduce_motion: bool) -> AnyElement {
     if reduce_motion {
         return capsule.into_any_element();
     }
 
-    let [x1, y1, x2, y2] = motion::EASE_OUT_CIRC;
+    let duration = if leaving { motion::EXIT } else { motion::ENTER };
+    let [x1, y1, x2, y2] = motion::EASE_OUT;
     let id = ElementId::NamedInteger(
         if leaving {
             "kp-toast-leave"
@@ -295,7 +296,7 @@ fn animate(capsule: gpui::Div, generation: u64, leaving: bool, reduce_motion: bo
         .relative()
         .with_animation(
             id,
-            Animation::new(motion::MID).with_easing(cubic_bezier(x1, y1, x2, y2)),
+            Animation::new(duration).with_easing(cubic_bezier(x1, y1, x2, y2)),
             move |capsule, delta| {
                 if leaving {
                     capsule.opacity(1. - delta)

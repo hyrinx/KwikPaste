@@ -14,26 +14,9 @@ pub mod recent;
 pub mod texts;
 pub mod view;
 
-use std::time::Duration;
-
-use kwikpaste_core::settings::SmoothScroll;
-
 pub use data::{EmojiCategoryId, EmojiTab, tabs};
 pub use texts::{EmojiLanguage, EmojiTexts, set_texts, texts};
 pub use view::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView};
-
-/// 分类页签切换的基准时长：与 `theme::motion::SWITCH` 同值，档位在此基础上缩放。
-const TAB_SWITCH: Duration = Duration::from_millis(180);
-
-/// 页签切换动效时长：跟随全局平滑滚动档位，关闭时为零（直接落位）。
-pub fn tab_slide_duration(speed: SmoothScroll) -> Duration {
-    match speed {
-        SmoothScroll::Off => Duration::ZERO,
-        SmoothScroll::Fast => TAB_SWITCH.mul_f32(0.78),
-        SmoothScroll::Standard => TAB_SWITCH,
-        SmoothScroll::Slow => TAB_SWITCH.mul_f32(1.45),
-    }
-}
 
 /// 表情数据已在构建期解析为静态表，这里只保留幂等预热入口（不再解压或解析）。
 pub fn warm() {

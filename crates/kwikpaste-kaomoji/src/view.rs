@@ -16,8 +16,7 @@ use gpui::{
 use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, MenuEntry, MenuItem, ScrollArea,
-    TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, panel_footer,
-    tab_strip,
+    TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, panel_footer, tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -183,8 +182,6 @@ pub struct KaomojiView {
     /// 指针下的条目（底栏据此显示分类与名称）。
     hovered: Option<HoverInfo>,
     content_padding_x: f32,
-    /// 页签选中块的落位与本次滑动。
-    tabs_slide: TabSlide,
     /// 下次渲染后要定位到的分类锚点。
     pending: Option<KaomojiCategoryId>,
     /// 下次渲染后回到内容顶部（搜索词变化时）。
@@ -213,7 +210,6 @@ impl KaomojiView {
             scroll: ScrollHandle::new(),
             hovered: None,
             content_padding_x: DEFAULT_CONTENT_PADDING,
-            tabs_slide: TabSlide::new(0),
             pending: None,
             scroll_top_pending: false,
         }
@@ -492,7 +488,6 @@ impl KaomojiView {
             ));
         }
 
-        self.tabs_slide.set_selected(selected);
         div()
             .flex()
             .flex_none()
@@ -503,9 +498,9 @@ impl KaomojiView {
             .child(tab_strip(
                 "kaomoji-tab-strip",
                 buttons,
-                self.tabs_slide,
+                Some(selected),
                 theme::panel::TAB_GAP,
-                crate::tab_slide_duration(self.smooth_scroll),
+                kwikpaste_ui::motion::indicator_duration(self.smooth_scroll != SmoothScroll::Off),
                 cx,
             ))
             .into_any_element()

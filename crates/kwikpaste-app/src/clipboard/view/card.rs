@@ -36,6 +36,7 @@ use crate::{
         layout::{ImageBox, LayoutSpec, predict_image_box},
         time_label::time_label,
     },
+    clipboard::view::effects::Effects,
     i18n::{t, t_args},
 };
 
@@ -74,6 +75,8 @@ pub struct CardState {
     pub active: bool,
     /// 指针在卡片上：铺一层悬停底色。
     pub hovered: bool,
+    /// 列表行的过渡效果（悬停动作、收藏弹出、图片淡入、当前项滑动）。
+    pub effects: Effects,
     pub image: Option<Visual>,
     /// 来源应用图标；有路径时由列表里的独立图标缓存提供。
     pub app_icon: Option<Visual>,
@@ -147,6 +150,7 @@ pub fn card(
 ) -> gpui::Stateful<Div> {
     let tokens = env.tokens;
     let layout = env.layout;
+    let effects = state.effects;
     let links = state.on_link.is_some();
     let body = content(
         env,
@@ -157,6 +161,7 @@ pub fn card(
         state.favicon,
         state.show_original,
         state.on_link,
+        effects.image,
     );
     let favorite = state.favorite;
     let pinned = item.is_pinned;
@@ -184,7 +189,8 @@ pub fn card(
     } else if state.checked {
         Some(env.components.card_row.checked)
     } else if state.active {
-        Some(env.components.card_row.active)
+        // 当前项跟随指针滑动时，底色由列表的 moving_highlight 画，这里不重复铺。
+        (!effects.moving).then_some(env.components.card_row.active)
     } else if state.hovered {
         // 比当前项浅一档，指针扫过时不会和当前项混淆。
         Some(env.components.card_row.hover)
@@ -222,9 +228,15 @@ pub fn card(
                 item,
                 hint,
                 state.app_icon.clone(),
-                actions,
+                actions.map(|actions| {
+                    div()
+                        .flex()
+                        .opacity(effects.actions)
+                        .child(actions)
+                        .into_any_element()
+                }),
                 checkbox,
-                status_marks(tokens, favorite, pinned, sensitive),
+                status_marks(tokens, favorite, pinned, sensitive, effects),
             ))
             .child(body)
             .children(snippets(env, item, 0, links, on_snippet))
@@ -251,7 +263,7 @@ pub fn card(
                     .children(snippets(env, item, 0, links, on_snippet)),
             )
             .when(favorite || pinned || sensitive, |frame| {
-                frame.child(status_marks(tokens, favorite, pinned, sensitive))
+                frame.child(status_marks(tokens, favorite, pinned, sensitive, effects))
             })
             .child(
                 div()
@@ -286,6 +298,7 @@ pub fn card(
                         .border_color(tokens.border.default)
                         .bg(tokens.surface.overlay)
                         .shadow(tokens.shadow.card.to_vec())
+                        .opacity(effects.actions)
                         .child(actions),
                 )
             })
@@ -833,6 +846,7 @@ fn content(
     favicon: Option<Visual>,
     show_original: bool,
     on_link: Option<LinkHandler>,
+    image_opacity: f32,
 ) -> AnyElement {
     // 有备注时显示备注；悬停且开了“显示原文”时换回原内容（1.x `NoteContentSwitcher`）。
     if let Some(note) = &item.note
@@ -856,7 +870,7 @@ fn content(
             }
         }
         ItemKind::Image => {
-            let body = image_body(env, item, index, image);
+            let body = image_body(env, item, index, image, image_opacity);
             match &item.image_text_snippet {
                 Some(snippet) => div()
                     .flex()
@@ -869,7 +883,7 @@ fn content(
             }
         }
         ItemKind::Files if item.files_preview_kind == Some(FilesPreview::ImagePreview) => {
-            image_body(env, item, index, image)
+            image_body(env, item, index, image, image_opacity)
         }
         ItemKind::Files => files_body(env, item, item.file_rows(), file_icons),
     }
@@ -1081,6 +1095,7 @@ fn image_body(
     item: &ListItem,
     index: usize,
     image: Option<Visual>,
+    opacity: f32,
 ) -> AnyElement {
     let tokens = env.tokens;
     let Some(target) = image_target(item, env.layout) else {
@@ -1101,9 +1116,14 @@ fn image_body(
                     .flex_none()
                     .w(width)
                     .h(height)
+                    .when(opacity < 1., |tile| {
+                        tile.rounded(radius::SM)
+                            .bg(tokens.fill.subtle.opacity(1. - opacity))
+                    })
                     .child(
                         img(ImageSource::Render(image))
                             .size_full()
+                            .opacity(opacity)
                             .rounded(radius::SM),
                     )
                     .child(
@@ -1415,7 +1435,13 @@ pub fn snippet_dot(color: KindTag) -> Div {
 }
 
 /// 两种密度的状态图标保持相同尺寸和垂直对齐。
-fn status_marks(tokens: &SemanticTokens, favorite: bool, pinned: bool, sensitive: bool) -> Div {
+fn status_marks(
+    tokens: &SemanticTokens,
+    favorite: bool,
+    pinned: bool,
+    sensitive: bool,
+    effects: Effects,
+) -> Div {
     let size = TextSize::Sm.font_size();
     div()
         .flex()
@@ -1427,7 +1453,10 @@ fn status_marks(tokens: &SemanticTokens, favorite: bool, pinned: bool, sensitive
             marks.child(
                 Icon::new(IconName::Star)
                     .size(size)
-                    .color(tokens.status.warning.solid),
+                    .when(effects.star_scale != 1., |icon| {
+                        icon.scale(effects.star_scale)
+                    })
+                    .color(tokens.status.warning.solid.opacity(effects.favorite)),
             )
         })
         .when(pinned, |marks| {

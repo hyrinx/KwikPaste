@@ -53,6 +53,7 @@ use super::{
     bench::Bench,
     card::{self, CardEnv, CardState, LinkHandler, SnippetEvent, SnippetHandler, Visual},
     editing::{self, EditTarget},
+    effects::{Effects, RowAnimations},
     frame::{FrameTimer, FrameTiming, ListFrame, PaintedCallback, Snapshot, WidthHint},
     host::ItemHost,
     image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
@@ -194,6 +195,8 @@ struct Hints {
 #[derive(Debug, Default)]
 pub(super) struct Motion {
     last_frame: Option<Instant>,
+    /// 上一帧的列表顶行，行动效只在位置不再变化时播。
+    last_top: Option<(usize, Pixels)>,
     /// 本帧用的时间步长（秒）；空闲后的第一帧按一个 60 Hz 帧算，免得一步跳太远（r2-02 §3.5）。
     dt: f32,
     /// 正在平滑露出的列表行。
@@ -266,6 +269,10 @@ pub struct ClipboardList {
     heights: HeightSamples,
     hints: Hints,
     pub(super) motion: Motion,
+    /// 列表行动效状态表（悬停动作、收藏弹出、图片淡入）。
+    row_animations: RowAnimations,
+    /// 面板打开时列表与页脚的入场动效进度。
+    entrance: kwikpaste_ui::motion::Entrance,
     /// 跑分时额外留出的右边距（px），用来制造“宽度变化”（不能调 `Window::resize`）。
     pub(super) extra_right: f32,
     pub(super) bench: Option<Rc<RefCell<Bench>>>,
@@ -369,6 +376,8 @@ impl ClipboardList {
             heights: HeightSamples::default(),
             hints: Hints::default(),
             motion: Motion::default(),
+            row_animations: RowAnimations::default(),
+            entrance: Default::default(),
             extra_right: 0.,
             bench: None,
             timing: None,
@@ -517,6 +526,8 @@ impl ClipboardList {
         match event {
             PanelEvent::Shown => {
                 self.visible = true;
+                self.entrance = kwikpaste_ui::motion::Entrance::start(cx);
+                self.row_animations.highlight = None;
                 // `scrollToTopOnOpen` 默认开启：清掉选中、回到顶部，当前项就是第一个可见行；
                 // 光标下的卡片要等指针动过才能抢走当前项。挂起的刷新当场发出。
                 self.controller.on_shown();
@@ -558,6 +569,7 @@ impl ClipboardList {
             }
             PanelEvent::Hidden => {
                 self.visible = false;
+                self.entrance = Default::default();
                 self.cancel_reorder(cx);
                 self.motion.reveal = None;
                 self.motion.wheel = 0.;
@@ -716,6 +728,7 @@ impl ClipboardList {
 
     /// 查询条件变了：清空行表、回到顶部、显示加载态后拉第一页（1.x `resetAndReload`）。
     fn reload_from_scratch(&mut self, cx: &mut Context<Self>) {
+        self.row_animations.highlight = None;
         self.state.reset(0);
         self.state.scroll_to(ListOffset {
             item_ix: 0,
@@ -1667,10 +1680,19 @@ impl ClipboardList {
                 )
                 .into()
             });
-        let actions = (hovered && !selecting)
+        let copied = self.copied.as_ref().is_some_and(|(id, _)| *id == item.id);
+        let effects = self.row_animations.sample(
+            &item.id,
+            hovered,
+            item.is_favorite,
+            copied,
+            image.as_ref(),
+            window,
+        );
+        let actions = ((hovered || effects.actions > 0.) && !selecting)
             .then(|| visible_actions(&self.settings.clipboard.content.item_actions, &item))
             .filter(|actions| !actions.is_empty())
-            .map(|actions| self.quick_actions(&item, actions, can_delete, cx));
+            .map(|actions| self.quick_actions(&item, actions, can_delete, effects, cx));
         let checkbox = selecting.then(|| self.checkbox(&item, can_delete));
         let on_snippet = (!selecting && !item.quick_snippets.is_empty()).then(|| {
             let entity = cx.entity().downgrade();
@@ -1722,6 +1744,7 @@ impl ClipboardList {
         let state = CardState {
             active,
             hovered,
+            effects,
             image,
             app_icon,
             favicon,
@@ -1729,7 +1752,7 @@ impl ClipboardList {
             show_original: hovered && self.settings.clipboard.content.show_original_preview,
             hint,
             checked: selecting && self.selection.is_checked(&item.id),
-            favorite: item.is_favorite && !self.filter().favorites(),
+            favorite: (item.is_favorite || effects.favorite > 0.) && !self.filter().favorites(),
             after_highlight,
             actions,
             checkbox,
@@ -1875,6 +1898,53 @@ impl ClipboardList {
         }
         element
     }
+
+    /// 当前项滑动到悬停的卡片（1.x `movingHighlight`）：底色在列表下面绘制，命中、快捷键和预览
+    /// 始终以实际选中项为准。
+    fn moving_highlight(&mut self, window: &Window, now: Instant) -> Option<gpui::Div> {
+        let previous = self.row_animations.highlight.take();
+        let hovered = self.hovered.as_ref()?;
+        let index = self.controller.active_index(&self.model);
+        let item = self.model.get(index)?;
+        if hovered != &item.id || self.pointer != Pointer::Moved {
+            return None;
+        }
+        let viewport = self.state.viewport_bounds();
+        let bounds = self.state.bounds_for_item(index)?;
+        let inset = px_rems(self.layout.item_padding_x).to_pixels(window.rem_size());
+        let gap = px_rems(self.layout.item_gap).to_pixels(window.rem_size());
+        let target = Bounds::from_corners(
+            point(inset, bounds.top() - viewport.top() + gap),
+            point(
+                viewport.size.width - inset,
+                bounds.bottom() - viewport.top(),
+            ),
+        );
+        let glide = kwikpaste_ui::motion::Glide::follow(
+            previous,
+            index,
+            target,
+            gpui::Axis::Vertical,
+            theme::motion::MICRO,
+            now,
+        );
+        self.row_animations.highlight = Some(glide);
+        let current = glide.position(now);
+        if current == target {
+            return None;
+        }
+        self.row_animations.moving = true;
+        window.request_animation_frame();
+        Some(
+            div()
+                .absolute()
+                .left(current.left())
+                .top(current.top())
+                .w(current.size.width)
+                .h(current.size.height)
+                .when(!self.layout.seamless, |bg| bg.rounded(theme::radius::LG)),
+        )
+    }
 }
 
 /// 滚轮平滑滚动各档的缓动时间常数（秒），约 3τ 走完一格；关闭时为 `None`，每格直接跳到位。
@@ -1944,9 +2014,29 @@ impl Render for ClipboardList {
         }
         self.apply_hints();
         self.run_motion(window, cx);
-        self.controller
-            .set_first_visible(self.state.logical_scroll_top().item_ix);
+        let top = self.state.logical_scroll_top();
+        self.controller.set_first_visible(top.item_ix);
+        // 触控板、滚动条直接修改 ListState，不经过平滑滚轮。
+        let position = (top.item_ix, top.offset_in_item);
+        let stationary = self
+            .motion
+            .last_top
+            .replace(position)
+            .is_none_or(|last| last == position);
+        let animate_rows = stationary
+            && self.motion_idle()
+            && self.visible
+            && !self.reduce_motion(cx)
+            && !self.selection.active()
+            && !self.reorder.as_ref().is_some_and(|drag| drag.active);
+        self.row_animations.begin(render_start, animate_rows);
         self.consume_reload_at_top(cx);
+        let highlight = if animate_rows && !window.last_input_was_keyboard() {
+            self.moving_highlight(window, render_start)
+        } else {
+            self.row_animations.highlight = None;
+            None
+        };
 
         let tokens = theme::semantic(cx);
         let layout = self.layout;
@@ -1967,6 +2057,13 @@ impl Render for ClipboardList {
         };
 
         let empty = self.model.loaded_initial() && self.model.total() == 0;
+        let empty_progress = kwikpaste_ui::motion::toggle(
+            "clipboard-empty-state",
+            empty,
+            theme::motion::ENTER,
+            window,
+            cx,
+        );
         let content: AnyElement = if empty {
             div()
                 .flex()
@@ -1974,6 +2071,7 @@ impl Render for ClipboardList {
                 .flex_1()
                 .min_h_0()
                 .window_drag_area()
+                .opacity(empty_progress)
                 .child(self.render_empty(cx))
                 .into_any_element()
         } else {
@@ -2027,6 +2125,9 @@ impl Render for ClipboardList {
                 .w_full()
                 .overflow_hidden()
                 .pr(px(self.extra_right))
+                .when_some(highlight, |list, bg| {
+                    list.child(bg.bg(theme::components(cx).card_row.active))
+                })
                 .child(ListFrame::new(
                     list_element,
                     self.state.clone(),
@@ -2090,6 +2191,7 @@ impl Render for ClipboardList {
                     CardState {
                         active: false,
                         hovered: false,
+                        effects: Effects::settled(false, false, false),
                         image,
                         app_icon,
                         favicon,
@@ -2273,7 +2375,11 @@ impl Render for ClipboardList {
         .top_0()
         .left_0()
         .size_full();
+        let [items, _, footer] = self.entrance.sample(window, cx);
         let list_area = div()
+            .when(items < 1., |area| {
+                area.opacity(theme::components(cx).entrance.list.at(items))
+            })
             .relative()
             .flex()
             .flex_col()
@@ -2362,7 +2468,7 @@ impl Render for ClipboardList {
             .child(root_bounds)
             .child(list_area)
             .children(reorder_overlay)
-            .child(self.render_footer(cx));
+            .child(self.render_footer(footer, cx));
         let entity = cx.entity().downgrade();
         let root = context_menu(root, move |_, cx| {
             entity

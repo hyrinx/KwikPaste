@@ -111,24 +111,28 @@ pub mod panel {
 /// CSS cubic-bezier 的四个控制点。
 pub type CubicBezier = [f32; 4];
 
-/// 动效时长与缓动：数值来自既有 antd motion duration/easing 契约。
+/// 动效时长与缓动：四档语义时长配合两条标准缓动曲线，视图层不写内联时长或自定义曲线。
 pub mod motion {
     use super::CubicBezier;
     use std::time::Duration;
 
-    pub const FAST: Duration = Duration::from_millis(100);
-    pub const MID: Duration = Duration::from_millis(200);
-    pub const SLOW: Duration = Duration::from_millis(300);
-    pub const COLORS: Duration = Duration::from_millis(150);
-    pub const POP: Duration = Duration::from_millis(160);
-    pub const SWITCH: Duration = Duration::from_millis(180);
+    /// 指针反馈、颜色过渡与指示器位移。
+    pub const MICRO: Duration = Duration::from_millis(100);
+    /// 入场分组之间的错开间隔。
+    pub const STEP: Duration = Duration::from_millis(22);
+    /// 提示退场，始终快于入场。
+    pub const EXIT: Duration = Duration::from_millis(120);
+    /// 列表、内容、浮层入场与状态切换。
+    pub const ENTER: Duration = Duration::from_millis(180);
+    /// 侧栏等大块几何的可逆开合。
+    pub const SURFACE: Duration = Duration::from_millis(240);
+    /// toast 停留时长（不是动画时长）。
     pub const TOAST: Duration = Duration::from_secs(3);
 
-    pub const EASE_OUT: CubicBezier = [0.215, 0.61, 0.355, 1.];
-    pub const EASE_IN_OUT: CubicBezier = [0.645, 0.045, 0.355, 1.];
-    pub const EASE_OUT_CIRC: CubicBezier = [0.08, 0.82, 0.17, 1.];
-    pub const MOTION_EASE_OUT: CubicBezier = [0., 0., 0.58, 1.];
-    pub const PANEL: CubicBezier = [0.22, 1., 0.36, 1.];
+    /// 所有入场、颜色过渡与指示器。
+    pub const EASE_OUT: CubicBezier = [0.22, 1., 0.36, 1.];
+    /// 可逆的几何开合。
+    pub const EASE_IN_OUT: CubicBezier = [0.65, 0., 0.35, 1.];
 
     pub fn duration(duration: Duration, reduce_motion: bool) -> Duration {
         if reduce_motion {

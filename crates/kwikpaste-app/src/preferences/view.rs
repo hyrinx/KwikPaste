@@ -15,7 +15,7 @@ use kwikpaste_core::{
     settings::Settings,
     settings::{
         CaptureKind, Content, CopySoundTone, GroupBarEntry, ItemAction, MouseAction, MouseKey,
-        RetentionRule, RetentionUnit, SettingsDelta,
+        RetentionRule, RetentionUnit, SettingsDelta, SmoothScroll,
     },
     sync::LanSyncState,
 };

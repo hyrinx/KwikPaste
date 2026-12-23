@@ -11,7 +11,9 @@ use gpui::{
     ElementId, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled as _, Window, div, rems,
 };
-use gpui_base::{ElementExt as _, Placement, TooltipRequest, TooltipTransition};
+use gpui_base::{
+    ElementExt as _, Placement, TooltipRequest, TooltipTransition, animation::cubic_bezier,
+};
 
 use crate::{
     overlay,
@@ -79,10 +81,11 @@ pub(crate) fn render_tooltip(
         return content.into_any_element();
     }
 
+    let [x1, y1, x2, y2] = motion::EASE_OUT;
     content
         .with_animation(
             ElementId::NamedInteger("kp-tooltip".into(), epoch as u64),
-            Animation::new(motion::FAST),
+            Animation::new(motion::MICRO).with_easing(cubic_bezier(x1, y1, x2, y2)),
             |content, delta| content.opacity(delta),
         )
         .into_any_element()

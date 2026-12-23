@@ -10,6 +10,7 @@ mod card;
 pub use card::tag_emoji;
 mod editing;
 mod editor;
+mod effects;
 mod frame;
 mod group_bar;
 pub mod group_dialogs;

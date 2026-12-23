@@ -16,8 +16,8 @@ use gpui::{
 use kwikpaste_core::settings::{AutoPaste, EmojiCellStroke, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry,
-    MenuItem, TabSlide, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
-    panel_footer, tab_strip,
+    MenuItem, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, panel_footer,
+    tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -223,8 +223,6 @@ pub struct EmojiView {
     rows_preserve_scroll: bool,
     /// 下次渲染后要定位到的区块（页签锚点）。
     pending: Option<EmojiCategoryId>,
-    /// `Rail` 页签选中块的落位与本次滑动（切换时从旧页签滑到新页签）。
-    tabs_slide: TabSlide,
     /// 预烘焙 PNG 图集：格子只画图片，不再走系统字体字形。
     pub(crate) png: crate::png_cache::PngCache,
     /// 最近一次折叠状态落盘的耗时（微秒，自测诊断用）。
@@ -550,7 +548,6 @@ impl EmojiView {
             rows_dirty: true,
             rows_preserve_scroll: false,
             pending: None,
-            tabs_slide: TabSlide::new(0),
             png: crate::png_cache::PngCache::embedded(),
             last_fold_save_us: 0.,
         }
@@ -918,7 +915,6 @@ impl EmojiView {
             ));
         }
 
-        self.tabs_slide.set_selected(selected);
         div()
             .flex()
             .flex_none()
@@ -929,9 +925,9 @@ impl EmojiView {
             .child(tab_strip(
                 "emoji-tab-strip",
                 buttons,
-                self.tabs_slide,
+                Some(selected),
                 theme::panel::TAB_GAP,
-                crate::tab_slide_duration(self.smooth_scroll),
+                kwikpaste_ui::motion::indicator_duration(self.smooth_scroll != SmoothScroll::Off),
                 cx,
             ))
             .into_any_element()

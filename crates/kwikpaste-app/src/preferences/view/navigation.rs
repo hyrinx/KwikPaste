@@ -1,5 +1,14 @@
 //! 偏好窗口的导航、搜索框及页面间跳转。侧栏展开状态持久化，搜索临时展开不改用户偏好。
 use super::*;
+use gpui::{Axis, Corners, fill};
+
+/// 把选项标识混入结构签名（FNV-1a）：同一序列得到同一签名，增删或换项时改变。
+fn hash_label(mut hash: u64, label: &str) -> u64 {
+    for byte in label.bytes() {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash.wrapping_mul(0x0000_0100_0000_01b3)
+}
 
 /// 从点击时的实际宽度和滚动位置继续，途中反向不跳到端点。
 #[derive(Clone, Copy)]
@@ -25,6 +34,17 @@ fn last_visible_child(handle: &ScrollHandle, index: usize, children: usize) -> u
         .unwrap_or(index)
 }
 
+/// 导航项选中底色过渡与全局平滑滚动档位一致，启用系统减少动画时直接落位。
+fn nav_highlight(
+    id: gpui::ElementId,
+    selected: bool,
+    duration: std::time::Duration,
+    window: &mut Window,
+    cx: &gpui::App,
+) -> f32 {
+    kwikpaste_ui::motion::toggle(id, selected, duration, window, cx)
+}
+
 impl Preferences {
     /// 等菜单布局完成后再定位，避免使用上一次展开状态的行号。
     fn reveal_nav_item(&self, index: usize, children: usize, window: &mut Window) {
@@ -40,14 +60,14 @@ impl Preferences {
         let Some(transition) = self.sidebar_transition else {
             return 1.;
         };
-        let t = transition.start.elapsed().as_secs_f32() / theme::motion::MID.as_secs_f32();
+        let t = transition.start.elapsed().as_secs_f32() / theme::motion::SURFACE.as_secs_f32();
         if t >= 1. {
             self.sidebar_transition = None;
             return 1.;
         }
 
         window.request_animation_frame();
-        t * t * (3. - 2. * t)
+        kwikpaste_ui::motion::ease_in_out(t)
     }
 
     /// 扩展是列表末组。过渡期间保留子项的占位，只平滑补偿收起后超出的滚动量。
@@ -106,6 +126,12 @@ impl Preferences {
     ) -> impl IntoElement {
         let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
         let tabs = schema::tabs(portable);
+        // 选中块在相邻导航项之间滑动；长行程用入场时长，平滑滚动关闭时直接落位。
+        let nav_duration = if self.settings.clipboard.window.smooth_scroll == SmoothScroll::Off {
+            std::time::Duration::ZERO
+        } else {
+            theme::motion::ENTER
+        };
         let tokens = theme::semantic(cx);
         let component_tokens = theme::components(cx).preferences;
         let narrow = Self::narrow_window(window);
@@ -130,7 +156,9 @@ impl Preferences {
             - px(1.);
         let icon_inset = (rail - rems(1.).to_pixels(rem_size)) * 0.5;
         let button_inset = (rail - theme::control_height::SM.to_pixels(rem_size)) * 0.5;
-        let nav_item = |key: gpui::ElementId,
+        let nav_item = |_window: &mut Window,
+                        _cx: &gpui::App,
+                        key: gpui::ElementId,
                         title: gpui::SharedString,
                         icon: PrefIcon,
                         selected: bool,
@@ -158,12 +186,8 @@ impl Preferences {
                 })
                 .rounded(theme::radius::LG)
                 .kp_text(TextSize::Sm)
-                // 选中项是中性灰底（同剪贴板面板的当前项），悬停浅一档。
-                .when(selected, |item| {
-                    item.bg(component_tokens.nav_selected)
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(tokens.text.primary)
-                })
+                // 选中态的底色由侧栏的滑动块绘制，行内只切换文字与图标颜色。
+                .when(selected, |item| item.text_color(tokens.text.primary))
                 .when(!selected, |item| {
                     item.text_color(tokens.text.secondary).hover(|style| {
                         style
@@ -197,15 +221,11 @@ impl Preferences {
                 })
         };
         let open_extension = self.open_extension(cx).map(|status| status.id);
-        let mut nav = div()
-            .id("preferences-sidebar-nav")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .gap(space(0.5))
-            .overflow_y_scroll()
-            .track_scroll(&self.sidebar_scroll);
+        // 结构签名：选项序列增删或重排时变化、选中项变化时不变；指示块据此决定是否接续滑动。
+        let mut structure: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut child_count = 0usize;
+        let mut selected_child = None;
+        let mut items: Vec<gpui::AnyElement> = Vec::new();
         let reveal =
             self.sidebar_transition.is_none() && std::mem::take(&mut self.reveal_sidebar_tab);
         let mut index = 0;
@@ -215,25 +235,30 @@ impl Preferences {
                 index += 1;
                 // 标题与分隔线共用同一高度，避免收尾时下面整组图标上跳。
                 let slot = div().flex_none().h(space(7.5));
-                nav = nav.child(if show_labels {
-                    slot.pt(space(3.))
-                        .px(space(2.5))
-                        .kp_text(TextSize::Xs)
-                        .text_color(tokens.text.muted)
-                        .truncate()
-                        .opacity(label_opacity)
-                        .child(i18n::t(match tab.group {
-                            schema::Group::Clipboard => "preferences:sidebar.clipboard",
-                            _ => "preferences:sidebar.services",
-                        }))
-                } else {
-                    slot.flex()
-                        .items_center()
-                        .w(rail)
-                        .px(space(2.))
-                        .opacity(1. - openness * 2.)
-                        .child(div().w_full().h(px(1.)).bg(tokens.border.divider))
-                });
+                items.push(
+                    (if show_labels {
+                        slot.pt(space(3.))
+                            .px(space(2.5))
+                            .kp_text(TextSize::Xs)
+                            .text_color(tokens.text.muted)
+                            .truncate()
+                            .opacity(label_opacity)
+                            .child(i18n::t(match tab.group {
+                                schema::Group::Clipboard => "preferences:sidebar.clipboard",
+                                _ => "preferences:sidebar.services",
+                            }))
+                    } else {
+                        slot.flex()
+                            .items_center()
+                            .w(rail)
+                            .px(space(2.))
+                            .opacity(1. - openness * 2.)
+                            .child(div().w_full().h(px(1.)).bg(tokens.border.divider))
+                    })
+                    .into_any_element(),
+                );
+                structure = hash_label(structure, "#group");
+                child_count += 1;
             }
             group = Some(tab.group);
             let id = tab.id;
@@ -260,6 +285,8 @@ impl Preferences {
             let selected =
                 !searching && id == self.tab && !(open_extension.is_some() && submenu_open);
             let mut item = nav_item(
+                window,
+                cx,
                 id.key().into(),
                 text::tab_title_of(tab),
                 tab.icon,
@@ -318,7 +345,12 @@ impl Preferences {
             if reveal && selected {
                 self.reveal_nav_item(index, if submenu_open { pages.len() } else { 0 }, window);
             }
-            nav = nav.child(item);
+            if selected {
+                selected_child = Some(child_count);
+            }
+            items.push(item.into_any_element());
+            structure = hash_label(structure, id.key());
+            child_count += 1;
             index += 1;
             if !has_submenu || (collapsed && self.sidebar_transition.is_none()) {
                 continue;
@@ -329,9 +361,16 @@ impl Preferences {
                 if reveal && selected {
                     self.reveal_nav_item(index, 0, window);
                 }
+                if selected {
+                    selected_child = Some(child_count);
+                }
+                structure = hash_label(structure, extension.as_str());
+                child_count += 1;
                 index += 1;
-                nav = nav.child(
+                items.push(
                     nav_item(
+                        window,
+                        cx,
                         gpui::SharedString::from(format!("extension-page-{extension}")).into(),
                         extensions::name(&extension),
                         extensions::icon(&extension),
@@ -341,10 +380,32 @@ impl Preferences {
                     .when(!show_labels, |item| item.invisible())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_extension_page(extension.clone(), window, cx);
-                    })),
+                    }))
+                    .into_any_element(),
                 );
             }
         }
+        let nav = kwikpaste_ui::motion::indicator_with_revision(
+            "preferences-sidebar-selection",
+            nav_duration,
+            Axis::Vertical,
+            structure,
+            move |_, _, _| selected_child,
+            move |bounds, window, cx| {
+                let color = theme::components(cx).preferences.nav_selected;
+                let radius = theme::radius::LG.to_pixels(window.rem_size());
+                window.paint_quad(fill(bounds, color).corner_radii(Corners::all(radius)));
+            },
+        )
+        .id("preferences-sidebar-nav")
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .gap(space(0.5))
+        .overflow_y_scroll()
+        .track_scroll(&self.sidebar_scroll)
+        .children(items);
         let (toggle_icon, toggle_label) = if collapsed {
             (
                 PrefIcon::PanelLeftOpen,
@@ -426,13 +487,29 @@ impl Preferences {
             })
             .justify_end()
             .child(toggle.mr(button_inset * (1. - openness)));
+        let about_selected = !searching && self.tab == TabId::About;
+        let about_highlight = nav_highlight(
+            "preferences-sidebar-about".into(),
+            about_selected,
+            theme::motion::MICRO,
+            window,
+            cx,
+        );
         let about = nav_item(
+            window,
+            cx,
             "about".into(),
             text::tab_title(TabId::About),
             PrefIcon::Info,
-            !searching && self.tab == TabId::About,
+            about_selected,
             false,
         )
+        // 「关于」固定在滚动导航之外，没有滑动块可用，保留底色渐入。
+        .bg(kwikpaste_ui::motion::mix(
+            component_tokens.nav_selected.opacity(0.),
+            component_tokens.nav_selected,
+            about_highlight,
+        ))
         .when(
             show_labels && i18n::language() == i18n::Language::ZhCn,
             |item| {

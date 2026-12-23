@@ -17,9 +17,9 @@ use kwikpaste_core::settings::{GroupBarEntry, SmoothScroll};
 use kwikpaste_emoji::EmojiCategoryId;
 use kwikpaste_kaomoji::KaomojiCategoryId;
 use kwikpaste_ui::{
-    Glyph, IconButtonLook as Look, IconName, MenuEntry, MenuItem, MenuTrigger, TabSlide,
-    context_menu, group_icon_path, icon_button, separator, tab_strip,
-    theme::{panel, space},
+    Glyph, IconButtonLook as Look, IconName, MenuEntry, MenuItem, MenuTrigger, context_menu,
+    group_icon_path, icon_button, motion, separator, tab_strip,
+    theme::{self, panel, space},
 };
 
 use crate::{
@@ -89,8 +89,6 @@ pub struct GroupBar {
     /// 选择器模式：`None` 为剪贴板；`Some` 时分类区渲染表情或颜文字页签，
     /// 值是当前选中的分类页签。
     picker: Option<PickerMode>,
-    /// 表情页签选中块的落位（切换时从旧页签滑到新页签）。
-    tabs_slide: TabSlide,
     /// 工具分类页签的横向滚动位置。
     tabs_scroll: ScrollHandle,
     /// 最近一次滚进可见区的页签（工具种类、序号、页签数）：变化时在下一帧对齐滚动。
@@ -167,7 +165,6 @@ impl GroupBar {
             category: None,
             group_id: None,
             picker: None,
-            tabs_slide: TabSlide::new(0),
             tabs_scroll: ScrollHandle::new(),
             tabs_reveal: None,
             smooth_scroll: SmoothScroll::default(),
@@ -246,7 +243,7 @@ impl GroupBar {
     }
 
     /// 收藏开关：选中时只看收藏，再点取消回到全部。
-    fn favorite_button(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn favorite_button(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let selected = self.range == Range::Favorite;
         let (icon, label) = entry_glyph(GroupBarEntry::Favorite);
         let hint = self.hints.then(|| SharedString::from("Q"));
@@ -257,7 +254,7 @@ impl GroupBar {
             Glyph::Icon(icon),
             label,
             hint,
-            look(selected),
+            look("group-favorite", selected, window, cx),
         )
         .role(Role::Tab)
         .aria_selected(selected)
@@ -266,7 +263,7 @@ impl GroupBar {
     }
 
     /// 左侧功能切换里的「剪贴板」按钮。
-    fn clipboard_button(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn clipboard_button(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let selected = self.picker.is_none();
         icon_button(
             cx,
@@ -274,7 +271,7 @@ impl GroupBar {
             Glyph::Icon(IconName::ClipboardList),
             t("clipboard:groups.clipboard"),
             None,
-            look(selected),
+            look("group-clipboard", selected, window, cx),
         )
         .role(Role::Tab)
         .aria_selected(selected)
@@ -283,7 +280,7 @@ impl GroupBar {
     }
 
     /// 表情页面的入口按钮。
-    fn emoji_button(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn emoji_button(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let open = matches!(self.picker, Some(PickerMode::Emoji(_)));
         icon_button(
             cx,
@@ -291,7 +288,7 @@ impl GroupBar {
             Glyph::Icon(IconName::Smile),
             kwikpaste_emoji::texts(cx).entry,
             None,
-            look(open),
+            look("group-emoji", open, window, cx),
         )
         .role(Role::Tab)
         .aria_selected(open)
@@ -300,7 +297,7 @@ impl GroupBar {
     }
 
     /// 颜文字页面的入口按钮：与表情入口并排。
-    fn kaomoji_button(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn kaomoji_button(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let open = matches!(self.picker, Some(PickerMode::Kaomoji(_)));
         icon_button(
             cx,
@@ -308,7 +305,7 @@ impl GroupBar {
             Glyph::Icon(IconName::Kaomoji),
             kwikpaste_kaomoji::texts(cx).entry,
             None,
-            look(open),
+            look("group-kaomoji", open, window, cx),
         )
         .role(Role::Tab)
         .aria_selected(open)
@@ -408,7 +405,7 @@ impl GroupBar {
                     buttons,
                     selected,
                     count,
-                    kwikpaste_emoji::tab_slide_duration(self.smooth_scroll),
+                    motion::indicator_duration(self.smooth_scroll != SmoothScroll::Off),
                 )
             }
             PickerMode::Kaomoji(current) => {
@@ -434,12 +431,10 @@ impl GroupBar {
                     buttons,
                     selected,
                     count,
-                    kwikpaste_kaomoji::tab_slide_duration(self.smooth_scroll),
+                    motion::indicator_duration(self.smooth_scroll != SmoothScroll::Off),
                 )
             }
         };
-        self.tabs_slide.set_selected(selected);
-
         let key = (kind, selected, count);
         if self.tabs_reveal != Some(key) {
             self.tabs_reveal = Some(key);
@@ -454,7 +449,7 @@ impl GroupBar {
         let strip = tab_strip(
             strip_id,
             buttons,
-            self.tabs_slide,
+            Some(selected),
             panel::TAB_GAP,
             duration,
             cx,
@@ -470,7 +465,12 @@ impl GroupBar {
             .into_any_element()
     }
 
-    fn category_button(&self, kind: Category, cx: &mut Context<Self>) -> AnyElement {
+    fn category_button(
+        &self,
+        kind: Category,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (id, entry) = match kind {
             Category::Text => ("group-text", GroupBarEntry::Text),
             Category::Image => ("group-image", GroupBarEntry::Image),
@@ -481,30 +481,40 @@ impl GroupBar {
             Category::Cloud => ("group-cloud", GroupBarEntry::Cloud),
         };
         let (icon, label) = entry_glyph(entry);
+        let selected = self.category == Some(kind);
+        // 选中态的底色由分类区里的滑动指示块画，按钮自己只加深图标（与表情页签一致）。
+        let look = if selected {
+            Look::TabActive
+        } else {
+            Look::Text
+        };
 
-        icon_button(
-            cx,
-            id,
-            Glyph::Icon(icon),
-            label,
-            None,
-            look(self.category == Some(kind)),
-        )
-        .on_click(cx.listener(move |_, _, _, cx| cx.emit(GroupBarEvent::ToggleCategory(kind))))
-        .role(Role::Tab)
-        .aria_selected(self.category == Some(kind))
-        .into_any_element()
+        icon_button(cx, id, Glyph::Icon(icon), label, None, look)
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(GroupBarEvent::ToggleCategory(kind))))
+            .role(Role::Tab)
+            .aria_selected(selected)
+            .into_any_element()
     }
 
     /// 剪贴板分类区的一个偏好按钮：收藏是开关，其余是分类。
-    fn entry_button(&self, entry: GroupBarEntry, cx: &mut Context<Self>) -> AnyElement {
+    fn entry_button(
+        &self,
+        entry: GroupBarEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         match entry_category(entry) {
-            Some(kind) => self.category_button(kind, cx),
-            None => self.favorite_button(cx),
+            Some(kind) => self.category_button(kind, window, cx),
+            None => self.favorite_button(window, cx),
         }
     }
 
-    fn custom_button(&self, group: &Group, cx: &mut Context<Self>) -> AnyElement {
+    fn custom_button(
+        &self,
+        group: &Group,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let selected = self.group_id.as_deref() == Some(&*group.id);
         let id = group.id.clone();
         let entity = cx.entity().downgrade();
@@ -516,7 +526,12 @@ impl GroupBar {
             Glyph::Path(group_icon_path(&group.icon)),
             SharedString::from(group.name.to_string()),
             None,
-            look(selected),
+            look(
+                SharedString::from(format!("group-custom-{}", group.id)),
+                selected,
+                window,
+                cx,
+            ),
         )
         .role(Role::Tab)
         .aria_selected(selected)
@@ -527,7 +542,12 @@ impl GroupBar {
         context_menu(button, move |_, _| group_menu(&menu_group, entity.clone()))
     }
 
-    fn more_button(&self, overflow: Vec<Group>, cx: &mut Context<Self>) -> AnyElement {
+    fn more_button(
+        &self,
+        overflow: Vec<Group>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let selected = overflow
             .iter()
             .any(|group| self.group_id.as_deref() == Some(&*group.id));
@@ -542,7 +562,7 @@ impl GroupBar {
                 Glyph::Icon(IconName::Ellipsis),
                 t("clipboard:groups.more"),
                 hint,
-                look(selected),
+                look("group-more-button", selected, window, cx),
             ))
             .dropdown(move |_, _| {
                 let mut entries: Vec<MenuEntry> = overflow
@@ -595,18 +615,48 @@ impl GroupBar {
         })
     }
 
-    /// 剪贴板分类区：收藏开关与各分类，按偏好顺序。
-    fn clipboard_entries(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        self.entries
+    /// 剪贴板分类区：收藏开关与各分类按偏好顺序排成一行，外面包一个滑动指示块。
+    /// 指示块只高亮当前激活的分类页签；收藏是独立开关，与选中分类可同时点亮，保持自带
+    /// 的 Chip 底色过渡。时长跟随全局平滑滚动档位，与表情页签一致。
+    fn clipboard_entries(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let buttons: Vec<AnyElement> = self
+            .entries
             .iter()
             .copied()
-            .map(|entry| self.entry_button(entry, cx))
-            .collect()
+            .map(|entry| self.entry_button(entry, window, cx))
+            .collect();
+        let selected = self.category.and_then(|kind| {
+            self.entries
+                .iter()
+                .position(|entry| entry_category(*entry) == Some(kind))
+        });
+        let duration = motion::indicator_duration(self.smooth_scroll != SmoothScroll::Off);
+
+        tab_strip(
+            "clipboard-category-slide",
+            buttons,
+            selected,
+            panel::BAR_GAP,
+            duration,
+            cx,
+        )
     }
 }
 
-fn look(selected: bool) -> Look {
-    if selected { Look::Chip } else { Look::Text }
+/// 范围、分类和自定义分组可以同时选中，按按钮分别过渡。
+fn look(
+    id: impl Into<gpui::ElementId>,
+    selected: bool,
+    window: &mut Window,
+    cx: &gpui::App,
+) -> Look {
+    Look::Chip(motion::toggle(
+        id,
+        selected,
+        theme::motion::MICRO,
+        window,
+        cx,
+    ))
 }
 
 /// 自定义分组的右键菜单：编辑、隐藏、删除（1.x `buildGroupActionMenuItems`）。
@@ -693,7 +743,10 @@ impl Render for GroupBar {
         match self.mode {
             // 双栏右栏：左侧工具切换，中间当前工具分类页签，没有自定义分组。
             BarMode::Tools => {
-                leading = vec![self.emoji_button(cx), self.kaomoji_button(cx)];
+                leading = vec![
+                    self.emoji_button(window, cx),
+                    self.kaomoji_button(window, cx),
+                ];
                 match self.picker {
                     Some(picker) => {
                         leading.push(separator(cx).into_any_element());
@@ -713,9 +766,9 @@ impl Render for GroupBar {
             // 单栏：左侧功能切换；选择器页面中间是工具页签，剪贴板页面中间是收藏与分类。
             BarMode::Full => {
                 leading = vec![
-                    self.clipboard_button(cx),
-                    self.emoji_button(cx),
-                    self.kaomoji_button(cx),
+                    self.clipboard_button(window, cx),
+                    self.emoji_button(window, cx),
+                    self.kaomoji_button(window, cx),
                 ];
                 if let Some(picker) = self.picker {
                     leading.push(separator(cx).into_any_element());
@@ -724,11 +777,11 @@ impl Render for GroupBar {
                 }
                 leading.push(separator(cx).into_any_element());
                 separators = 1;
-                leading.extend(self.clipboard_entries(cx));
+                leading.push(self.clipboard_entries(window, cx));
             }
             // 双栏左栏：只有剪贴板的收藏、分类与自定义分组。
             BarMode::Clipboard => {
-                leading = self.clipboard_entries(cx);
+                leading = vec![self.clipboard_entries(window, cx)];
             }
         }
 
@@ -740,7 +793,8 @@ impl Render for GroupBar {
             .collect();
         let inline = bar_layout(
             width,
-            leading.len().saturating_sub(separators),
+            // 收藏与分类被包进同一个滑动指示块容器，布局按实际按钮数而不是容器数计数。
+            leading.len().saturating_sub(separators + 1) + self.entries.len(),
             separators + 1,
             visible.len(),
         );
@@ -749,12 +803,12 @@ impl Render for GroupBar {
         let customs: Vec<AnyElement> = visible
             .iter()
             .take(inline)
-            .map(|group| self.custom_button(group, cx))
+            .map(|group| self.custom_button(group, window, cx))
             .collect();
         let action = if overflow.is_empty() {
             self.create_button(cx)
         } else {
-            self.more_button(overflow, cx)
+            self.more_button(overflow, window, cx)
         };
 
         bar.children(leading)

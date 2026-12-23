@@ -1,6 +1,6 @@
 //! 偏好窗口的内容区。列表、搜索、详情的滚动位置相互独立。
 use super::*;
-use gpui::AnyElement;
+use gpui::{AnyElement, fill, point};
 
 /// 页签文字按 `Sm` 字号排出来的宽度，用来判断页签栏是否需要渐隐提示。
 fn tab_label_width(label: &str, window: &Window) -> f32 {
@@ -342,97 +342,113 @@ impl Preferences {
         current: usize,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
+        let tabs: Vec<(&'static str, SharedString)> = tabs.into_iter().collect();
         let tokens = theme::semantic(cx);
-        div()
-            .flex()
-            .flex_nowrap()
-            .items_center()
-            .gap_x(space(6.))
-            .border_b_1()
-            .border_color(tokens.border.divider)
-            .children(tabs.into_iter().enumerate().map(|(index, (id, label))| {
-                let selected = index == current;
-                div()
-                    .id(id)
-                    .role(Role::Tab)
-                    .aria_label(label.clone())
-                    .aria_selected(selected)
-                    .tab_index(0)
-                    .flex()
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .items_center()
-                    .h(space(10.))
-                    .kp_text(TextSize::Sm)
-                    .border_b_2()
-                    .border_color(if selected {
-                        tokens.accent.solid
-                    } else {
-                        tokens.accent.solid.opacity(0.)
-                    })
-                    .text_color(tokens.text.secondary)
-                    .cursor_pointer()
-                    .when(selected, |item| {
-                        item.text_color(tokens.text.primary)
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                    })
-                    .hover(|style| style.text_color(tokens.text.primary))
-                    .focus_visible(|style| style.text_color(tokens.accent.text))
-                    .child(label)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if selected {
-                            return;
+        // 「选中」页签下方一条 accent 指示块，在页签之间平滑滑动；长行程用入场时长，
+        // 平滑滚动关闭时直接落位。
+        let selected = (current < tabs.len()).then_some(current);
+        let duration = if self.settings.clipboard.window.smooth_scroll == SmoothScroll::Off {
+            std::time::Duration::ZERO
+        } else {
+            theme::motion::ENTER
+        };
+        kwikpaste_ui::motion::indicator_with_duration(
+            "preferences-page-tabs",
+            duration,
+            move |_, _, _| selected,
+            move |bounds, window, cx| {
+                let accent = theme::semantic(cx).accent.solid;
+                let indicator = Bounds::from_corners(
+                    point(bounds.left(), bounds.bottom() - px(3.)),
+                    point(bounds.right(), bounds.bottom()),
+                );
+                window
+                    .paint_quad(fill(indicator, accent).corner_radii(gpui::Corners::all(px(1.5))));
+            },
+        )
+        .flex()
+        .flex_nowrap()
+        .items_center()
+        .gap_x(space(6.))
+        .border_b_1()
+        .border_color(tokens.border.divider)
+        .children(tabs.into_iter().enumerate().map(|(index, (id, label))| {
+            let selected = index == current;
+            div()
+                .id(id)
+                .role(Role::Tab)
+                .aria_label(label.clone())
+                .aria_selected(selected)
+                .tab_index(0)
+                .flex()
+                .flex_none()
+                .whitespace_nowrap()
+                .items_center()
+                .h(space(10.))
+                .kp_text(TextSize::Sm)
+                .text_color(tokens.text.secondary)
+                .cursor_pointer()
+                .when(selected, |item| {
+                    item.text_color(tokens.text.primary)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                })
+                .hover(|style| style.text_color(tokens.text.primary))
+                .focus_visible(|style| style.text_color(tokens.accent.text))
+                .child(label)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if selected {
+                        return;
+                    }
+                    this.commit_focused_input(window, cx);
+                    this.stop_recording(cx);
+                    match this.tab {
+                        TabId::General => {
+                            this.general_section = index;
                         }
-                        this.commit_focused_input(window, cx);
-                        this.stop_recording(cx);
-                        match this.tab {
-                            TabId::General => {
-                                this.general_section = index;
-                            }
-                            TabId::Appearance => {
-                                this.appearance_section = index;
-                            }
-                            TabId::Window => {
-                                this.window_section = index;
-                            }
-                            TabId::Symbols => {
-                                this.symbols_section = index;
-                            }
-                            TabId::Paste => {
-                                this.paste_section = index;
-                            }
-                            TabId::Organize => {
-                                this.organize_section = index;
-                            }
-                            TabId::Capture => {
-                                this.capture_section = index;
-                            }
-                            TabId::Shortcuts => {
-                                this.shortcut_section = index;
-                            }
-                            TabId::Data => {
-                                this.data_section = index;
-                            }
-                            TabId::Extensions => {
-                                this.extensions_section = index;
-                            }
-                            TabId::About => {
-                                this.about_section = index;
-                            }
-                            TabId::Sync => this.set_sync_view(
-                                if index == 0 {
-                                    remote_sync::SyncView::Lan
-                                } else {
-                                    remote_sync::SyncView::Remote
-                                },
-                                cx,
-                            ),
+                        TabId::Appearance => {
+                            this.appearance_section = index;
                         }
-                        this.highlighted = None;
-                        this.scroll.set_offset(gpui::point(px(0.), px(0.)));
-                        cx.notify();
-                    }))
-            }))
+                        TabId::Window => {
+                            this.window_section = index;
+                        }
+                        TabId::Symbols => {
+                            this.symbols_section = index;
+                        }
+                        TabId::Paste => {
+                            this.paste_section = index;
+                        }
+                        TabId::Organize => {
+                            this.organize_section = index;
+                        }
+                        TabId::Capture => {
+                            this.capture_section = index;
+                        }
+                        TabId::Shortcuts => {
+                            this.shortcut_section = index;
+                        }
+                        TabId::Data => {
+                            this.data_section = index;
+                        }
+                        TabId::Extensions => {
+                            this.extensions_section = index;
+                        }
+                        TabId::About => {
+                            this.about_section = index;
+                        }
+                        TabId::Sync => this.set_sync_view(
+                            if index == 0 {
+                                remote_sync::SyncView::Lan
+                            } else {
+                                remote_sync::SyncView::Remote
+                            },
+                            cx,
+                        ),
+                    }
+                    this.highlighted = None;
+                    this.scroll.set_offset(gpui::point(px(0.), px(0.)));
+                    cx.notify();
+                }))
+        }))
     }
 
     /// 高级项就近展开，目标锚点放在实际设置行上，避免从搜索返回时滚到分组顶部。

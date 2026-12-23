@@ -12,23 +12,6 @@ pub mod recent;
 pub mod texts;
 pub mod view;
 
-use std::time::Duration;
-
-use kwikpaste_core::settings::SmoothScroll;
-
 pub use data::{KaomojiCategoryId, KaomojiTab, tabs};
 pub use texts::{KaomojiLanguage, KaomojiTexts, set_texts, texts};
 pub use view::{KaomojiEvent, KaomojiLayout, KaomojiPaths, KaomojiView};
-
-/// 分类页签切换的基准时长：与 `theme::motion::SWITCH` 同值，档位在此基础上缩放。
-const TAB_SWITCH: Duration = Duration::from_millis(180);
-
-/// 页签切换动效时长：跟随全局平滑滚动档位，关闭时为零（直接落位）。
-pub fn tab_slide_duration(speed: SmoothScroll) -> Duration {
-    match speed {
-        SmoothScroll::Off => Duration::ZERO,
-        SmoothScroll::Fast => TAB_SWITCH.mul_f32(0.78),
-        SmoothScroll::Standard => TAB_SWITCH,
-        SmoothScroll::Slow => TAB_SWITCH.mul_f32(1.45),
-    }
-}

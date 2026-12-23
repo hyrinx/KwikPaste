@@ -17,11 +17,14 @@ use kwikpaste_ui::{
 
 use super::ClipboardList;
 use crate::{
-    clipboard::model::{
-        actions::{QuickAction, is_copy},
-        empty_state::{category_key, empty_text},
-        item::ListItem,
-        shortcut,
+    clipboard::{
+        model::{
+            actions::{QuickAction, is_copy},
+            empty_state::{category_key, empty_text},
+            item::ListItem,
+            shortcut,
+        },
+        view::effects::Effects,
     },
     i18n::{t, t_args, t_count},
     platform::window_drag::WindowDragArea as _,
@@ -53,6 +56,7 @@ fn presentation(
     action: QuickAction,
     item: &ListItem,
     copied: bool,
+    favorite: f32,
 ) -> (IconName, SharedString, gpui::Hsla) {
     let color = match action {
         QuickAction::Copy | QuickAction::CopyPlain if copied => {
@@ -62,11 +66,19 @@ fn presentation(
                 tokens.status.success.solid,
             );
         }
-        QuickAction::Star if item.is_favorite => {
+        QuickAction::Star => {
             return (
                 IconName::Star,
-                t("clipboard:quickActions.starActive"),
-                tokens.status.warning.solid,
+                t(if item.is_favorite {
+                    "clipboard:quickActions.starActive"
+                } else {
+                    "clipboard:quickActions.star"
+                }),
+                kwikpaste_ui::motion::mix(
+                    tokens.text.secondary,
+                    tokens.status.warning.solid,
+                    favorite,
+                ),
             );
         }
         QuickAction::PinItem if item.is_pinned => {
@@ -110,11 +122,12 @@ impl ClipboardList {
         item: &Arc<ListItem>,
         actions: Vec<QuickAction>,
         can_delete: bool,
+        effects: Effects,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = theme::semantic(cx);
         let disabled_opacity = theme::components(cx).quick_action.disabled_opacity;
-        let buttons = actions.into_iter().map(|action| {
+        let buttons = actions.into_iter().enumerate().map(|(index, action)| {
             // 受删除保护：删除按钮留在原位置灰，提示里说明原因。
             let protected = action == QuickAction::Delete && !can_delete;
             let copied = is_copy(action)
@@ -122,7 +135,7 @@ impl ClipboardList {
                     .copied
                     .as_ref()
                     .is_some_and(|(id, copied)| *id == item.id && *copied == action);
-            let (icon, label, color) = presentation(tokens, action, item, copied);
+            let (icon, label, color) = presentation(tokens, action, item, copied, effects.favorite);
             let hover_color = if color == tokens.text.secondary {
                 tokens.text.primary
             } else {
@@ -133,12 +146,64 @@ impl ClipboardList {
             } else {
                 tokens.fill.default
             };
-            let item = item.clone();
-
-            div()
-                .id(ElementId::Name(action_name(action).into()))
-                .role(gpui::Role::Button)
-                .aria_label(label.clone())
+            let scale = effects.action_scale(index)
+                * if action == QuickAction::Star {
+                    effects.star_scale
+                } else {
+                    1.
+                };
+            // 复制成功时普通图标与对勾交叉淡入，重置后直接换回。
+            let glyph: AnyElement = if copied && effects.copied < 1. {
+                let progress = effects.copied.clamp(0., 1.);
+                let (base_icon, _, base_color) =
+                    presentation(tokens, action, item, false, effects.favorite);
+                let (done_icon, _, done_color) =
+                    presentation(tokens, action, item, true, effects.favorite);
+                let size = TextSize::Sm.font_size();
+                div()
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .opacity(1. - progress)
+                            .child(
+                                Icon::new(base_icon)
+                                    .size(size)
+                                    .color(base_color)
+                                    .when(scale != 1., |icon| icon.scale(scale)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .opacity(progress)
+                            .child(
+                                Icon::new(done_icon)
+                                    .size(size)
+                                    .color(done_color)
+                                    .when(scale != 1., |icon| icon.scale(scale)),
+                            ),
+                    )
+                    .into_any_element()
+            } else {
+                Icon::new(icon)
+                    .size(TextSize::Sm.font_size())
+                    .when(scale != 1., |icon| icon.scale(scale))
+                    .when(action == QuickAction::PinItem, |icon| {
+                        icon.rotate(radians(-std::f32::consts::FRAC_PI_4))
+                    })
+                    .into_any_element()
+            };
+            let button = div()
                 .flex()
                 .flex_none()
                 .size(space((20.) / 4.))
@@ -146,6 +211,18 @@ impl ClipboardList {
                 .justify_center()
                 .rounded(radius::SM)
                 .text_color(color)
+                .child(glyph);
+            // 移出即撤销命中、读屏角色和提示，淡出的残影不能拦截下一次点击。
+            if self.hovered.as_ref() != Some(&item.id) {
+                return button
+                    .when(protected, |button| button.opacity(disabled_opacity))
+                    .into_any_element();
+            }
+            let item = item.clone();
+            button
+                .id(ElementId::Name(action_name(action).into()))
+                .role(gpui::Role::Button)
+                .aria_label(label.clone())
                 .map(|button| {
                     if protected {
                         button.cursor_default().opacity(disabled_opacity)
@@ -156,13 +233,6 @@ impl ClipboardList {
                             .active(move |style| style.bg(tokens.fill.pressed))
                     }
                 })
-                .child(
-                    Icon::new(icon)
-                        .size(TextSize::Sm.font_size())
-                        .when(action == QuickAction::PinItem, |icon| {
-                            icon.rotate(radians(-std::f32::consts::FRAC_PI_4))
-                        }),
-                )
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |list, _, window, cx| {
@@ -176,12 +246,14 @@ impl ClipboardList {
                 } else {
                     label
                 })
+                .into_any_element()
         });
 
         div()
             .flex()
             .items_center()
             .gap(space((2.) / 4.))
+            .opacity(effects.actions)
             .children(buttons)
             .into_any_element()
     }
@@ -286,7 +358,7 @@ impl ClipboardList {
 
     /// 页脚：左侧当前项序号与总条数，右侧多选入口、快捷键列表和偏好设置（1.x `Footer.tsx`）；
     /// 多选时换成多选栏。
-    pub(super) fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_footer(&self, progress: f32, cx: &mut Context<Self>) -> AnyElement {
         if self.selection.active() {
             return self.render_selection_bar(cx);
         }
@@ -314,6 +386,9 @@ impl ClipboardList {
         };
 
         panel_footer()
+            .when(progress < 1., |row| {
+                row.opacity(theme::components(cx).entrance.footer.at(progress))
+            })
             .child(
                 div()
                     .flex()
