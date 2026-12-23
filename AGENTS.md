@@ -77,6 +77,7 @@ node scripts/gpui/vendor.mjs gpui --check
 - 仓储与业务函数用 `async`，返回 `Result<T, …>`；可失败的路径不要 panic。
 - 错误类型用 `thiserror` 定义，内部传播用 `anyhow`；日志走 `crates/kwikpaste-app/src/health/` 里的 logger。
 - Cargo 依赖版本不要写 patch 级完整版本；所有依赖优先写主版本号，如 `"2"`，确需收窄时最多写到 minor，如 `"0.9"`，除非有明确锁定原因。例外：`gpui`、`gpui-platform*`、`gpui-base`、`gpui-component` 必须在根 `Cargo.toml` 用 `=` 精确钉版，并与 `src-gpui` 副本的版本一致（版本对不上时 `[patch]` 会悄悄失效）；只在 GPUI 升级时改。
+- `crates/kwikpaste-core` 已与其他 crate 统一使用 workspace 的 edition 2024，但数据契约相关依赖的版本必须保守：`sqlx` 及其 `libsqlite3-sys`（SQLite 版本、迁移校验和）、serde 系、`chrono`、`blake3`（去重指纹）都不要随手升级，改动前先确认已发布数据兼容。
 - SQL 用 `sqlx::query` / `query_as`，不用 `query!` 宏，避免维护离线缓存。
 - 已发布版本的 schema 变更必须新增 migration；已发布 migration 不回改。
 - `*.sql` 不加任何 `eol` / `-text` / `binary` 规则，也不引入带 `ignored-chars` 的 `sqlx.toml`：已发布版本在 Windows 存 CRLF 校验和、在 macOS 存 LF，任何一种都会让存量用户启动失败。
@@ -119,6 +120,7 @@ node scripts/gpui/vendor.mjs gpui --check
 - release profile 不开 `debug-assertions`。
 - 原生界面的颜色只能从 `theme::semantic(cx)` / `theme::components(cx)` 读取；新增颜色或状态必须先进入 palette 或组件 token，不能在视图里写内联色调。
 - 自测入口必须同时满足 `--selftest-*` 参数和 `KWIKPASTE_SELFTEST=1`。
+- `CoreHost` 作为 GPUI `Global` 只在 `platform::host` 的启动路径赋值一次；主面板、偏好页、录入窗口等所有视图经 `core_host::core(cx)` 只读消费同一实例，不在窗口或视图里另建 core。约束说明见 `crates/kwikpaste-app/src/core_host.rs` 模块文档。
 
 ## 外部文档
 
