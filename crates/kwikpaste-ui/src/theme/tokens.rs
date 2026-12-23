@@ -1,4 +1,4 @@
-//! 主题度量：字号、圆角、控件高度、间距与动效。
+//! 主题度量：字号、圆角、控件高度、间距与动画。
 //!
 //! 数值沿用原生 1.x 的视觉契约，作为无色的公共度量；颜色必须通过语义或组件 token 读取。
 
@@ -111,15 +111,13 @@ pub mod panel {
 /// CSS cubic-bezier 的四个控制点。
 pub type CubicBezier = [f32; 4];
 
-/// 动效时长与缓动：四档语义时长配合两条标准缓动曲线，视图层不写内联时长或自定义曲线。
+/// 动画时长与缓动：四档语义时长配合两条标准缓动曲线，视图层不写内联时长或自定义曲线。
 pub mod motion {
     use super::CubicBezier;
     use std::time::Duration;
 
     /// 指针反馈、颜色过渡与指示器位移。
     pub const MICRO: Duration = Duration::from_millis(100);
-    /// 入场分组之间的错开间隔。
-    pub const STEP: Duration = Duration::from_millis(22);
     /// 提示退场，始终快于入场。
     pub const EXIT: Duration = Duration::from_millis(120);
     /// 列表、内容、浮层入场与状态切换。

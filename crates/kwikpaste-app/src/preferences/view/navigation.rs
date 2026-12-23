@@ -34,6 +34,14 @@ fn last_visible_child(handle: &ScrollHandle, index: usize, children: usize) -> u
         .unwrap_or(index)
 }
 
+/// 悬浮与选中共用的浮起阴影：强度与最初悬浮底色 `fill.subtle` 同档，只留一丝边缘层次。
+fn nav_state_shadow(cx: &gpui::App) -> Vec<gpui::BoxShadow> {
+    let semantic = theme::semantic(cx);
+    let mut shadow = semantic.shadow.card[0].clone();
+    shadow.color = shadow.color.alpha(semantic.fill.subtle.a);
+    vec![shadow]
+}
+
 /// 导航项选中底色过渡与全局平滑滚动档位一致，启用系统减少动画时直接落位。
 fn nav_highlight(
     id: gpui::ElementId,
@@ -126,7 +134,7 @@ impl Preferences {
     ) -> impl IntoElement {
         let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
         let tabs = schema::tabs(portable);
-        // 选中块在相邻导航项之间滑动；长行程用入场时长，平滑滚动关闭时直接落位。
+        // 选中块在同一列内滑动；平滑滚动关闭时直接落位。
         let nav_duration = if self.settings.clipboard.window.smooth_scroll == SmoothScroll::Off {
             std::time::Duration::ZERO
         } else {
@@ -157,12 +165,14 @@ impl Preferences {
         let icon_inset = (rail - rems(1.).to_pixels(rem_size)) * 0.5;
         let button_inset = (rail - theme::control_height::SM.to_pixels(rem_size)) * 0.5;
         let nav_item = |_window: &mut Window,
-                        _cx: &gpui::App,
+                        cx: &gpui::App,
                         key: gpui::ElementId,
                         title: gpui::SharedString,
                         icon: PrefIcon,
                         selected: bool,
                         nested: bool| {
+            let hover_shadow = nav_state_shadow(cx);
+
             div()
                 .id(key)
                 .role(Role::Tab)
@@ -192,6 +202,7 @@ impl Preferences {
                     item.text_color(tokens.text.secondary).hover(|style| {
                         style
                             .bg(component_tokens.nav_hover)
+                            .shadow(hover_shadow.clone())
                             .text_color(tokens.text.primary)
                     })
                 })
@@ -385,16 +396,25 @@ impl Preferences {
                 );
             }
         }
-        let nav = kwikpaste_ui::motion::indicator_with_revision(
+        let nav = kwikpaste_ui::motion::indicator_with_scroll_bounds(
             "preferences-sidebar-selection",
             nav_duration,
             Axis::Vertical,
             structure,
-            move |_, _, _| selected_child,
+            self.sidebar_scroll.clone(),
+            selected_child,
             move |bounds, window, cx| {
-                let color = theme::components(cx).preferences.nav_selected;
-                let radius = theme::radius::LG.to_pixels(window.rem_size());
-                window.paint_quad(fill(bounds, color).corner_radii(Corners::all(radius)));
+                let tokens = theme::components(cx).preferences;
+                let accent = theme::semantic(cx).accent.solid;
+                let corners = Corners::all(theme::radius::LG.to_pixels(window.rem_size()));
+                let shadows = nav_state_shadow(cx);
+                window.paint_drop_shadows(bounds, corners, &shadows);
+                window.paint_quad(fill(bounds, tokens.nav_hover).corner_radii(corners));
+                let bar = gpui::Bounds::new(
+                    gpui::point(bounds.left(), bounds.top() + px(8.)),
+                    gpui::size(px(3.), (bounds.size.height - px(16.)).max(px(0.))),
+                );
+                window.paint_quad(fill(bar, accent).corner_radii(Corners::all(px(1.5))));
             },
         )
         .id("preferences-sidebar-nav")
@@ -498,18 +518,41 @@ impl Preferences {
         let about = nav_item(
             window,
             cx,
-            "about".into(),
+            "sidebar-about".into(),
             text::tab_title(TabId::About),
             PrefIcon::Info,
             about_selected,
             false,
         )
-        // 「关于」固定在滚动导航之外，没有滑动块可用，保留底色渐入。
+        // 「关于」固定在滚动导航之外，没有滑动块可用，保留与悬浮同款的浮起层和强调条渐入。
+        .relative()
         .bg(kwikpaste_ui::motion::mix(
-            component_tokens.nav_selected.opacity(0.),
-            component_tokens.nav_selected,
+            component_tokens.nav_hover.opacity(0.),
+            component_tokens.nav_hover,
             about_highlight,
         ))
+        .when(about_highlight > 0., |item| {
+            item.shadow(
+                nav_state_shadow(cx)
+                    .into_iter()
+                    .map(|mut shadow| {
+                        shadow.color = shadow.color.alpha(shadow.color.a * about_highlight);
+                        shadow
+                    })
+                    .collect(),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(8.))
+                    .w(px(3.))
+                    .h(px(20.))
+                    .rounded(px(1.5))
+                    .bg(theme::semantic(cx).accent.solid)
+                    .opacity(about_highlight),
+            )
+        })
         .when(
             show_labels && i18n::language() == i18n::Language::ZhCn,
             |item| {

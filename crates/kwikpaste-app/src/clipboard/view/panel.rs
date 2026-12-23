@@ -13,8 +13,9 @@ use gpui::{
 use kwikpaste_core::{
     CoreEvent,
     settings::{
-        ListLayout, Settings, SmoothScroll, WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL,
-        WindowOpenCategorySelection, WindowOpenRangeSelection, paths::LAYOUT,
+        GroupBarEntry, ListLayout, Settings, SmoothScroll, WINDOW_OPEN_GROUP_PREFIX,
+        WINDOW_OPEN_SELECTION_ALL, WindowOpenCategorySelection, WindowOpenRangeSelection,
+        paths::LAYOUT,
     },
 };
 use kwikpaste_emoji::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView, data::EmojiCategoryId};
@@ -55,6 +56,30 @@ use crate::{
 
 /// 菜单打开时主窗口的按键动作都不响应：菜单不处理的键（例如 ←/→ 落在没有子菜单的项上、Mod+D）
 /// 会冒泡到主窗口的绑定，而按键只该作用于菜单（1.x 的菜单是独立窗口，按键到不了列表）。
+/// 切分类时按目标在分类栏中的相对位置决定入场方向：向右 +1、向左 -1、未变 0。
+/// 「全部」位于分类栏最左侧之前，因此进出「全部」也有明确方向。
+fn category_slide_direction(
+    before: Option<Category>,
+    after: Option<Category>,
+    entries: &[GroupBarEntry],
+) -> f32 {
+    if before == after {
+        return 0.;
+    }
+    let categories = bar_categories(entries);
+    let position = |category: Option<Category>| -> Option<isize> {
+        category
+            .and_then(|kind| categories.iter().position(|&entry| entry == kind))
+            .map(|index| index as isize)
+            .or(if category.is_none() { Some(-1) } else { None })
+    };
+    match (position(before), position(after)) {
+        (Some(from), Some(to)) if to > from => 1.,
+        (Some(from), Some(to)) if to < from => -1.,
+        _ => 0.,
+    }
+}
+
 fn unless_menu<A: 'static>(
     handler: impl Fn(&mut ClipboardPanel, &A, &mut Window, &mut Context<ClipboardPanel>) + 'static,
 ) -> impl Fn(&mut ClipboardPanel, &A, &mut Window, &mut Context<ClipboardPanel>) + 'static {
@@ -94,6 +119,8 @@ pub struct ClipboardPanel {
     side_active: bool,
     /// 已经排了一次切换布局，等它执行。
     layout_pending: bool,
+    /// 显示/隐藏与设置同步引发的分类变化不触发入场动画。
+    suppress_category_slide: bool,
     core_events: Option<Entity<CoreEvents>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -167,6 +194,7 @@ impl ClipboardPanel {
             side: None,
             side_active: false,
             layout_pending: false,
+            suppress_category_slide: false,
             core_events: None,
             _subscriptions: subscriptions,
         };
@@ -199,6 +227,7 @@ impl ClipboardPanel {
             ListIntent::OpenPreferences => self.emit_intent(PanelIntent::OpenPreferences, cx),
             ListIntent::ClearFilters => {
                 self.clear_search(window, cx);
+                self.suppress_category_slide = true;
                 self.update_filter(
                     |filter| {
                         filter.category = None;
@@ -206,6 +235,7 @@ impl ClipboardPanel {
                     },
                     cx,
                 );
+                self.suppress_category_slide = false;
             }
             ListIntent::Paste { id, plain } => {
                 log::debug!("paste intent handled by panel host: {id} plain={plain}");
@@ -246,7 +276,9 @@ impl ClipboardPanel {
             let entries = entries.clone();
             self.groups
                 .update(cx, |bar, cx| bar.set_entries(entries, cx));
+            self.suppress_category_slide = true;
             self.update_filter(|_| {}, cx);
+            self.suppress_category_slide = false;
         }
         let split = settings.clipboard.display.layout == ListLayout::Split;
         if split != self.side.is_some() {
@@ -255,7 +287,7 @@ impl ClipboardPanel {
         self.header
             .update(cx, |header, cx| header.set_split(split, cx));
         let speed = settings.clipboard.window.smooth_scroll;
-        // 表情页签的切换动效与列表平滑滚动是同一个档位。
+        // 表情页签的切换动画与列表平滑滚动是同一个档位。
         self.groups
             .update(cx, |bar, cx| bar.set_smooth_scroll(speed, cx));
         if let Some(side) = &self.side {
@@ -582,11 +614,23 @@ impl ClipboardPanel {
     /// 改筛选条件：列表重载，分组栏跟着高亮。分组栏上隐藏的按钮不会被选中（Mod+Q、打开时选中）。
     fn update_filter(&mut self, change: impl FnOnce(&mut ListFilter), cx: &mut Context<Self>) {
         let mut filter = self.list.read(cx).filter().clone();
+        let before = filter.category;
         change(&mut filter);
         filter.keep_to_bar(self.groups.read(cx).entries());
+        let direction = if self.suppress_category_slide {
+            0.
+        } else {
+            let bar = self.groups.read(cx);
+            category_slide_direction(before, filter.category, bar.entries())
+        };
         self.groups
             .update(cx, |bar, cx| bar.set_filter(&filter, cx));
-        self.list.update(cx, |list, cx| list.set_filter(filter, cx));
+        self.list.update(cx, |list, cx| {
+            list.set_filter(filter, cx);
+            if direction != 0. {
+                list.start_category_slide(direction, cx);
+            }
+        });
     }
 
     fn toggle_group(&mut self, id: Arc<str>, cx: &mut Context<Self>) {
@@ -1366,7 +1410,8 @@ impl ClipboardPanel {
             &self.group_list,
             self.groups_loaded,
         );
-        // 「打开时选中」的范围、分类、自定义分组在单双栏都作用于剪贴板列表。
+        // 「打开时选中」的范围、分类、自定义分组在单双栏都作用于剪贴板列表；窗口显隐不做入场动画。
+        self.suppress_category_slide = true;
         self.update_filter(
             |filter| {
                 if clear {
@@ -1400,6 +1445,7 @@ impl ClipboardPanel {
             },
             cx,
         );
+        self.suppress_category_slide = false;
 
         if settings.search.default_focus {
             editing::begin(EditTarget::Search, EditTrigger::Keyboard, cx);

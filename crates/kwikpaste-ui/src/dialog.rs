@@ -47,7 +47,7 @@ pub(crate) fn dialog_frame(dialog: Dialog, width: Pixels, cx: &App) -> Dialog {
         .px(DIALOG_PADDING)
         .py(space(4.))
         .gap(DIALOG_GAP)
-        // 只用淡入：对话框不位移，和 toast、提示的克制动效一致。
+        // 只用淡入：对话框不位移，和 toast、提示的克制动画一致。
         .entrance(DialogEntrance::Fade)
 }
 

@@ -358,7 +358,7 @@ impl ClipboardList {
 
     /// 页脚：左侧当前项序号与总条数，右侧多选入口、快捷键列表和偏好设置（1.x `Footer.tsx`）；
     /// 多选时换成多选栏。
-    pub(super) fn render_footer(&self, progress: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.selection.active() {
             return self.render_selection_bar(cx);
         }
@@ -386,9 +386,6 @@ impl ClipboardList {
         };
 
         panel_footer()
-            .when(progress < 1., |row| {
-                row.opacity(theme::components(cx).entrance.footer.at(progress))
-            })
             .child(
                 div()
                     .flex()

@@ -260,7 +260,7 @@ struct Hints {
 #[derive(Debug, Default)]
 pub(super) struct Motion {
     last_frame: Option<Instant>,
-    /// 上一帧的列表顶行，行动效只在位置不再变化时播。
+    /// 上一帧的列表顶行，行动画只在位置不再变化时播。
     last_top: Option<(usize, Pixels)>,
     /// 本帧用的时间步长（秒）；空闲后的第一帧按一个 60 Hz 帧算，免得一步跳太远（r2-02 §3.5）。
     dt: f32,
@@ -334,10 +334,10 @@ pub struct ClipboardList {
     heights: HeightSamples,
     hints: Hints,
     pub(super) motion: Motion,
-    /// 列表行动效状态表（悬停动作、收藏弹出、图片淡入）。
+    /// 列表行动画状态表（悬停动作、收藏弹出、图片淡入）。
     row_animations: RowAnimations,
-    /// 面板打开时列表与页脚的入场动效进度。
-    entrance: kwikpaste_ui::motion::Entrance,
+    /// 切分类时列表内容按目标方向入场的进度。
+    category_slide: kwikpaste_ui::motion::Slide,
     /// 跑分时额外留出的右边距（px），用来制造“宽度变化”（不能调 `Window::resize`）。
     pub(super) extra_right: f32,
     pub(super) bench: Option<Rc<RefCell<Bench>>>,
@@ -444,7 +444,7 @@ impl ClipboardList {
             hints: Hints::default(),
             motion: Motion::default(),
             row_animations: RowAnimations::default(),
-            entrance: Default::default(),
+            category_slide: Default::default(),
             extra_right: 0.,
             bench: None,
             timing: None,
@@ -594,7 +594,7 @@ impl ClipboardList {
         match event {
             PanelEvent::Shown => {
                 self.visible = true;
-                self.entrance = kwikpaste_ui::motion::Entrance::start(cx);
+                self.category_slide = Default::default();
                 self.row_animations.highlight = None;
                 // `scrollToTopOnOpen` 默认开启：清掉选中、回到顶部，当前项就是第一个可见行；
                 // 光标下的卡片要等指针动过才能抢走当前项。挂起的刷新当场发出。
@@ -639,7 +639,7 @@ impl ClipboardList {
             PanelEvent::Hidden => {
                 self.visible = false;
                 self.file_liveness_task = None;
-                self.entrance = Default::default();
+                self.category_slide = Default::default();
                 self.cancel_reorder(cx);
                 self.motion.reveal = None;
                 self.motion.wheel = 0.;
@@ -2560,11 +2560,17 @@ impl Render for ClipboardList {
         .top_0()
         .left_0()
         .size_full();
-        let [items, _, footer] = self.entrance.sample(window, cx);
+        let (slide_opacity, slide_offset) = self.category_slide.sample(window, cx);
+        let content = div()
+            .relative()
+            .left(px(slide_offset))
+            .when(slide_opacity < 1., |el| el.opacity(slide_opacity))
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(content);
         let list_area = div()
-            .when(items < 1., |area| {
-                area.opacity(theme::components(cx).entrance.list.at(items))
-            })
             .relative()
             .flex()
             .flex_col()
@@ -2653,7 +2659,7 @@ impl Render for ClipboardList {
             .child(root_bounds)
             .child(list_area)
             .children(reorder_overlay)
-            .child(self.render_footer(footer, cx));
+            .child(self.render_footer(cx));
         let entity = cx.entity().downgrade();
         let root = context_menu(root, move |_, cx| {
             entity

@@ -46,6 +46,24 @@ fn tabs_need_fade(
 }
 
 impl Preferences {
+    /// 当前页签栏的选中下标；同步页的局域网/远程视图也归到同一口径。
+    fn current_section(&self) -> usize {
+        match self.tab {
+            TabId::General => self.general_section,
+            TabId::Appearance => self.appearance_section,
+            TabId::Window => self.window_section,
+            TabId::Symbols => self.symbols_section,
+            TabId::Paste => self.paste_section,
+            TabId::Organize => self.organize_section,
+            TabId::Capture => self.capture_section,
+            TabId::Shortcuts => self.shortcut_section,
+            TabId::Extensions => self.extensions_section,
+            TabId::About => self.about_section,
+            TabId::Sync => usize::from(self.remote.view == remote_sync::SyncView::Remote),
+            TabId::Data => self.data_section,
+        }
+    }
+
     /// 规则编辑、优先级和空间分析都从原位置进入，详情里不再嵌套一层列表。
     pub(super) fn open_settings_detail(
         &mut self,
@@ -155,19 +173,7 @@ impl Preferences {
                     | TabId::Extensions
                     | TabId::About
             ) {
-                let current = match self.tab {
-                    TabId::General => self.general_section,
-                    TabId::Appearance => self.appearance_section,
-                    TabId::Window => self.window_section,
-                    TabId::Symbols => self.symbols_section,
-                    TabId::Paste => self.paste_section,
-                    TabId::Organize => self.organize_section,
-                    TabId::Capture => self.capture_section,
-                    TabId::Shortcuts => self.shortcut_section,
-                    TabId::Extensions => self.extensions_section,
-                    TabId::About => self.about_section,
-                    _ => self.data_section,
-                };
+                let current = self.current_section();
                 tabs_fade = tabs_need_fade(
                     tab.sections
                         .iter()
@@ -375,7 +381,7 @@ impl Preferences {
         .children(tabs.into_iter().enumerate().map(|(index, (id, label))| {
             let selected = index == current;
             div()
-                .id(id)
+                .id(format!("preferences-page-tab-{id}"))
                 .role(Role::Tab)
                 .aria_label(label.clone())
                 .aria_selected(selected)
@@ -396,7 +402,7 @@ impl Preferences {
                 .focus_visible(|style| style.text_color(tokens.accent.text))
                 .child(label)
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if selected {
+                    if this.current_section() == index {
                         return;
                     }
                     this.commit_focused_input(window, cx);

@@ -96,6 +96,11 @@ impl ClipboardList {
         self.controller.filter()
     }
 
+    /// 切分类时按目标相对位置触发内容入场；`direction` 为 +1 从右进入、-1 从左进入。
+    pub fn start_category_slide(&mut self, direction: f32, cx: &mut Context<Self>) {
+        self.category_slide = kwikpaste_ui::motion::Slide::start(cx, direction);
+    }
+
     /// 换筛选条件：清空、回到顶部、重拉第一页；勾选清空（多选状态保留，1.x 同）。
     pub fn set_filter(&mut self, filter: ListFilter, cx: &mut Context<Self>) {
         if *self.controller.filter() == filter {

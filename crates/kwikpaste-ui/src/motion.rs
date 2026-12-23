@@ -14,43 +14,49 @@ use gpui_base::animation::cubic_bezier;
 
 use crate::theme::motion;
 
-/// 入场只改变绘制，不挪动命中区域。按分组错开起点，组与组之间可以重叠。
+/// 分类切换时内容按目标相对方向从左右滑入并淡入。
 #[derive(Default, Clone, Copy)]
-pub struct Entrance(Option<Instant>);
+pub struct Slide(Option<(Instant, f32)>);
 
-impl Entrance {
-    pub fn start(cx: &App) -> Self {
-        Self((!cx.reduce_motion()).then(Instant::now))
+impl Slide {
+    /// `direction` 为 +1 表示目标在右侧，从右侧进入；-1 表示目标在左侧；0 不触发。
+    pub fn start(cx: &App, direction: f32) -> Self {
+        let direction = direction.signum();
+        Self((!cx.reduce_motion() && direction != 0.).then(|| (Instant::now(), direction)))
     }
 
-    /// 按实际分组数量请求帧。只有一组时在第 100 ms 结束，不为空组继续绘制。
-    pub fn sample<const N: usize>(self, window: &Window, cx: &App) -> [f32; N] {
-        let Some(start) = self.0.filter(|_| !cx.reduce_motion()) else {
-            return [1.; N];
+    /// 返回 (绘制透明度, 水平偏移 px)。
+    pub fn sample(self, window: &Window, cx: &App) -> (f32, f32) {
+        let Some((start, direction)) = self.0.filter(|_| !cx.reduce_motion()) else {
+            return (1., 0.);
         };
-        let values = entrance_progress(start.elapsed());
-        if values.last().is_some_and(|value| *value < 1.) {
+        let (opacity, offset) = slide_sample(start.elapsed(), direction);
+        if opacity < 1. {
             window.request_animation_frame();
         }
-        values
+        (opacity, offset)
     }
 }
 
-/// 同一帧只读一次时钟，未开始和已结束的分组直接取端点。
-fn entrance_progress<const N: usize>(elapsed: Duration) -> [f32; N] {
-    std::array::from_fn(|i| {
-        let local = elapsed.saturating_sub(motion::STEP * i as u32);
-        if local.is_zero() {
-            return 0.;
-        }
-        if local >= motion::MICRO {
-            return 1.;
-        }
-        ease_out(local.as_secs_f32() / motion::MICRO.as_secs_f32())
-    })
+/// 分类入场的最大水平位移（px）。
+const SLIDE_DISTANCE: f32 = 14.;
+
+/// 同一帧只读一次时钟，未开始和已结束直接取端点。
+fn slide_sample(elapsed: Duration, direction: f32) -> (f32, f32) {
+    let progress = if elapsed.is_zero() {
+        0.
+    } else if elapsed >= motion::ENTER {
+        1.
+    } else {
+        ease_out(elapsed.as_secs_f32() / motion::ENTER.as_secs_f32())
+    };
+    (
+        0.25 + 0.75 * progress,
+        direction * SLIDE_DISTANCE * (1. - progress),
+    )
 }
 
-/// 相邻选项间只移动同一块底色。目标改变时从当前画面接续，不给经过的项排队。
+/// 同一行或同一列只移动同一块底色。目标改变时从当前画面接续，不给经过的项排队。
 #[derive(Clone, Copy)]
 pub struct Glide {
     index: usize,
@@ -81,7 +87,7 @@ impl Glide {
         )
     }
 
-    /// 跨越多项、布局换行或同一项改变尺寸时立即对齐，避免高亮扫过无关内容。
+    /// 布局换行或同一项改变尺寸时立即对齐；跨多项从当前位置接续并缩短行程。
     /// `duration` 传零时立即落位，不请求帧。
     pub fn follow(
         previous: Option<Self>,
@@ -106,10 +112,12 @@ impl Glide {
             Axis::Horizontal => last.to.top() == target.top(),
             Axis::Vertical => last.to.left() == target.left(),
         };
-        if aligned && last.index.abs_diff(index) == 1 {
+        if aligned && last.index != index {
             next.from = last.position(now);
-            // 连续扫过或反向时缩短行程，底色不会一直追在指针后面。
-            if next.from != last.to {
+            // 跨多项行程更长，至少给到退场时长才看得出滑动；中断仍缩短行程，避免一直追着指针。
+            if last.index.abs_diff(index) > 1 {
+                next.duration = motion::EXIT;
+            } else if next.from != last.to {
                 next.duration = duration * 2 / 3;
             }
         }
@@ -117,7 +125,7 @@ impl Glide {
     }
 }
 
-/// 指示器切换时长：关闭动效时直接落位，开启时使用微动效时长。
+/// 指示器切换时长：关闭动画时直接落位，开启时使用微动画时长。
 pub fn indicator_duration(animated: bool) -> Duration {
     if animated {
         motion::MICRO
@@ -126,7 +134,7 @@ pub fn indicator_duration(animated: bool) -> Duration {
     }
 }
 
-/// 横排控件共用的底层指示器。只跟随相邻选项，滚动、换行和窗口变宽不触发位移。
+/// 横排控件共用的底层指示器。只在同一行内滑动，滚动、换行和窗口变宽不触发位移。
 /// 绝对定位的画布不参与子项排版、命中测试和键盘顺序。
 pub fn indicator(
     id: impl Into<ElementId>,
@@ -209,6 +217,69 @@ pub fn indicator_with_revision(
                 })
             });
         })
+}
+
+/// 带 `track_scroll` 的滚动容器专用指示器：从 `ScrollHandle` 读取子项坐标。
+///
+/// GPUI 在滚动分支不填充 `on_children_prepainted` 的参数，因此该场景不能走
+/// [`indicator_with_revision`]。画布自身是滚动容器的第 0 个子项，用它与目标项的
+/// 布局坐标相减即可得到同一坐标系下的相对位置。
+pub fn indicator_with_scroll_bounds(
+    id: impl Into<ElementId>,
+    duration: Duration,
+    axis: Axis,
+    revision: u64,
+    scroll: gpui::ScrollHandle,
+    selected: Option<usize>,
+    paint: impl Fn(Bounds<Pixels>, &mut Window, &App) + 'static,
+) -> Div {
+    type State = Option<(u64, Glide)>;
+
+    let id = id.into();
+    let painted = Rc::new(Cell::new(None));
+    let fill = Rc::clone(&painted);
+    let layer = canvas(
+        move |_, window, cx| {
+            fill.set(None);
+            let Some((layer_bounds, item_bounds)) = scroll
+                .bounds_for_item(0)
+                .zip(selected.and_then(|index| scroll.bounds_for_item(index + 1)))
+            else {
+                window.with_global_id(id.clone(), |id, window| {
+                    window.with_element_state(id, |_: Option<State>, _| ((), None));
+                });
+                return;
+            };
+            let target = item_bounds - layer_bounds.origin;
+            let now = Instant::now();
+            let direct =
+                cx.reduce_motion() || window.last_input_was_keyboard() || duration.is_zero();
+            window.with_global_id(id.clone(), |id, window| {
+                window.with_element_state(id, |previous: Option<State>, window| {
+                    let previous = previous
+                        .flatten()
+                        .and_then(|(saved, glide)| (saved == revision && !direct).then_some(glide));
+                    let state =
+                        Glide::follow(previous, selected.unwrap_or(0), target, axis, duration, now);
+                    let current = state.position(now);
+                    if !direct && current != target {
+                        window.request_animation_frame();
+                    }
+                    fill.set(Some(current));
+                    ((), Some((revision, state)))
+                })
+            });
+        },
+        move |bounds, _, window, cx| {
+            if let Some(current) = painted.get() {
+                paint(current + bounds.origin, window, cx);
+            }
+        },
+    )
+    .absolute()
+    .inset_0();
+
+    div().relative().child(layer)
 }
 
 /// 以主题的 CSS 缓动曲线将归一化时间映射到绘制进度。
@@ -316,19 +387,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn entrance_staggers_groups_and_finishes_at_their_deadlines() {
-        assert_eq!(entrance_progress::<3>(Duration::ZERO), [0.; 3]);
-        let [first, second, last] = entrance_progress(motion::STEP * 2);
-        assert!(first > second && second > last && last == 0.);
-        assert_eq!(entrance_progress::<1>(motion::MICRO), [1.]);
-        assert_eq!(
-            entrance_progress::<3>(motion::MICRO + motion::STEP * 2),
-            [1.; 3]
-        );
+    fn category_slide_enters_from_the_target_side_and_settles() {
+        assert_eq!(slide_sample(Duration::ZERO, 1.), (0.25, SLIDE_DISTANCE));
+        assert_eq!(slide_sample(Duration::ZERO, -1.), (0.25, -SLIDE_DISTANCE));
+        let mid = slide_sample(motion::ENTER / 2, 1.);
+        assert!(mid.0 > 0.25 && mid.0 < 1.);
+        assert!(mid.1 > 0. && mid.1 < SLIDE_DISTANCE);
+        assert_eq!(slide_sample(motion::ENTER, 1.), (1., 0.));
     }
 
     #[test]
-    fn highlight_retargets_from_current_bounds_and_skips_distant_rows() {
+    fn highlight_retargets_from_current_bounds_and_slides_across_rows() {
         let row = |y: f32, h: f32| {
             Bounds::from_corners(
                 point(gpui::px(0.), gpui::px(y)),
@@ -348,10 +417,11 @@ mod tests {
         assert_eq!(back.position(mid), pos);
         assert_eq!(back.position(start + motion::MICRO), first);
         let far = row(310., 32.);
-        assert_eq!(
-            Glide::follow(Some(b), 4, far, Axis::Vertical, motion::MICRO, mid).position(mid),
-            far
-        );
+        let jumped = Glide::follow(Some(b), 4, far, Axis::Vertical, motion::MICRO, mid);
+        assert_eq!(jumped.position(mid), pos);
+        assert!(jumped.position(mid + motion::MICRO / 3).top() > pos.top());
+        assert!(jumped.position(mid + motion::EXIT / 2).top() < far.top());
+        assert_eq!(jumped.position(mid + motion::EXIT), far);
         assert_eq!(
             Glide::follow(Some(a), 1, next, Axis::Horizontal, motion::MICRO, mid).position(mid),
             next

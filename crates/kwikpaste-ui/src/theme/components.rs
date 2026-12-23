@@ -21,22 +21,6 @@ pub struct QuickActionTokens {
     pub disabled_opacity: f32,
 }
 
-/// 入场首帧保留一定可见度，操作信息无需等到过渡结束才能读到。
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Fade(f32);
-
-impl Fade {
-    pub fn at(self, progress: f32) -> f32 {
-        self.0 + (1. - self.0) * progress
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EntranceTokens {
-    pub list: Fade,
-    pub footer: Fade,
-}
-
 /// 不存在的预览文件行的透明度。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PreviewFileTokens {
@@ -271,7 +255,6 @@ pub fn input(tokens: &super::semantic::SemanticTokens) -> InputTokens {
 /// 反复出现的组件状态集合，由语义层一次构建并驻留。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComponentTokens {
-    pub entrance: EntranceTokens,
     pub icon_button: IconButtonTokens,
     pub quick_action: QuickActionTokens,
     pub preview_file: PreviewFileTokens,
@@ -307,10 +290,6 @@ impl ComponentTokens {
         .alpha(1.);
 
         Self {
-            entrance: EntranceTokens {
-                list: Fade(0.48),
-                footer: Fade(0.38),
-            },
             icon_button: icon_button(s),
             quick_action: QuickActionTokens {
                 disabled_opacity: 0.4,
