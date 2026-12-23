@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::db::groups::insert_group;
 use crate::db::models::{ClipboardGroup, ClipboardKind, ClipboardSubKind, Platform};
