@@ -1,13 +1,11 @@
-//! 分组弹框：新增 / 编辑分组（1.x `ClipboardGroupModal`）与管理分组（1.x 偏好设置里的
-//! `ClipboardGroupManagerModal`）。
+//! 分组弹框：新增 / 编辑分组与管理分组
 //!
 //! - 新增 / 编辑：名称必填（去首尾空白、最多 32 个字），图标是 12 个预设之一或导入的 SVG；
 //!   名称框要打字，弹框打开时请求编辑态（见 [`editing::begin_dialog_input`]）。
-//! - 管理：拖动排序、勾选显示在分组栏上、每行的“…”里编辑和删除，页脚“新增”；新增、编辑、删除当场
-//!   生效，排序和显隐点保存时一次写入（1.x 同）。1.x 的管理框在偏好设置窗口里，偏好设置窗口在 U3，
+//! - 管理：拖动排序、勾选显示在分组栏上、每行直接放铅笔 / 垃圾桶两个图标按钮（悬停提示名称），页脚“新增”；新增、编辑、删除当场
+//!   生效，排序和显隐点保存时一次写入。1.x 的管理框在偏好设置窗口里，偏好设置窗口在 U3，
 //!   这里先在主窗口里弹出同一个管理框。
 //!
-//! 1.x 的分组没有颜色设置，这里也没有。
 
 use std::{collections::HashSet, rc::Rc, sync::Arc};
 
@@ -18,10 +16,10 @@ use gpui::{
     prelude::FluentBuilder as _, svg,
 };
 use kwikpaste_ui::{
-    Button, ButtonSize, Checkbox, ConfirmSpec, DialogSpec, IconName, Input, KpStyled as _,
-    MenuEntry, MenuItem, MenuTrigger, TextInput, TextInputEvent, confirm, form_dialog,
-    group_icon_path,
-    theme::{self, TextSize, radius, space},
+    Button, Checkbox, ConfirmSpec, DialogSpec, Icon, IconName, Input, KpStyled as _,
+    TextInput,
+    TextInputEvent, TooltipExt as _, confirm, form_dialog, group_icon_path,
+    theme::{self, TextSize, control_height, radius, space},
     toast::{self, Toast},
 };
 
@@ -712,7 +710,8 @@ impl GroupManager {
             index,
             group: group.clone(),
         };
-        let menu_group = group.clone();
+        let edit = group.clone();
+        let delete = group.clone();
         let entity = cx.entity().downgrade();
         let toggler = entity.clone();
 
@@ -785,50 +784,54 @@ impl GroupManager {
                     .child(group.name.to_string()),
             )
             .child(
-                MenuTrigger::new(SharedString::from(format!(
-                    "manage-group-more-{}",
-                    group.id
-                )))
-                .flex_none()
-                .child(
-                    Button::icon(
-                        SharedString::from(format!("manage-group-more-button-{}", group.id)),
-                        IconName::Ellipsis,
-                        t("clipboard:groups.moreActions"),
-                    )
-                    .size(ButtonSize::Small),
+                Button::icon(
+                    SharedString::from(format!("manage-group-edit-{}", group.id)),
+                    IconName::Pencil,
+                    t("clipboard:groups.edit"),
                 )
-                .dropdown(move |_, _| row_menu(&menu_group, entity.clone())),
+                .small()
+                .on_click({
+                    let edit = edit.clone();
+                    let manager = entity.clone();
+                    move |_, window, cx| {
+                        manager
+                            .update(cx, |manager, cx| {
+                                manager.open_editor(Some(edit.clone()), window, cx)
+                            })
+                            .ok();
+                    }
+                }),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("manage-group-delete-{}", group.id)))
+                    .role(gpui::Role::Button)
+                    .aria_label(t("clipboard:groups.delete"))
+                    .flex()
+                    .flex_none()
+                    .size(control_height::SM)
+                    .items_center()
+                    .justify_center()
+                    .rounded(radius::SM)
+                    .cursor_pointer()
+                    .text_color(tokens.status.danger.text)
+                    .hover(|style| style.bg(tokens.status.danger.subtle))
+                    .child(Icon::new(IconName::Trash2).size(TextSize::Sm.font_size()))
+                    .on_click({
+                    let delete = delete.clone();
+                    let manager = entity.clone();
+                    move |_, window, cx| {
+                        manager
+                            .update(cx, |manager, cx| {
+                                manager.request_delete(delete.clone(), window, cx)
+                            })
+                            .ok();
+                    }
+                })
+                .kp_tooltip(t("clipboard:groups.delete")),
             )
             .into_any_element()
     }
-}
-
-/// 每行“…”的菜单：编辑、删除（1.x `buildGroupTreeMenuItems`）。
-fn row_menu(group: &Group, manager: gpui::WeakEntity<GroupManager>) -> Vec<MenuEntry> {
-    let edit = group.clone();
-    let delete = group.clone();
-    let edit_manager = manager.clone();
-
-    vec![
-        MenuItem::new(t("clipboard:groups.edit"), move |window, cx| {
-            edit_manager
-                .update(cx, |manager, cx| {
-                    manager.open_editor(Some(edit.clone()), window, cx)
-                })
-                .ok();
-        })
-        .into(),
-        MenuItem::new(t("clipboard:groups.delete"), move |window, cx| {
-            manager
-                .update(cx, |manager, cx| {
-                    manager.request_delete(delete.clone(), window, cx)
-                })
-                .ok();
-        })
-        .danger()
-        .into(),
-    ]
 }
 
 impl Render for GroupManager {

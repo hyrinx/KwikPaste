@@ -220,6 +220,7 @@ impl Button {
             .gap(rems(0.5))
             .h(height)
             .px(padding)
+            .when(self.icon_only, |button| button.w(height).px(rems(0.)))
             .rounded(match self.size {
                 ButtonSize::Medium => radius::MD,
                 _ => radius::SM,
@@ -248,7 +249,7 @@ impl Button {
             .when_some(self.icon, |button, icon| {
                 button.child(crate::Icon::new(icon).size(rems(0.875)))
             })
-            .child(label)
+            .when(!self.icon_only, |button| button.child(label))
             .when_some(on_click.filter(|_| !disabled), |button, on_click| {
                 button.on_click(move |event, window, cx| on_click(event, window, cx))
             })
