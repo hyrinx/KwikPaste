@@ -1,5 +1,9 @@
 //! 宿主一侧的 kwikpaste-core：建 runtime、启动 core，把 core 的事件送回 GPUI 主线程。
 //!
+//! [`CoreHost`] 作为 GPUI `Global` 只在 `platform::host` 的启动路径赋值一次；主面板、偏好页、录入窗口
+//! 等所有视图都通过 [`core`] 读取同一实例，不在窗口或视图里另建 core。这样全局态只出现在启动接线处，
+//! 界面与自测路径保持只读消费。
+//!
 //! 数据目录由 [`crate::identity`] 决定：开发、自测构建用各自的 identifier 和 `AppEnv::Dev`
 //! （`%LOCALAPPDATA%\com.fastthree.kwikpaste.native-dev\dev\…`），绝不会落到已安装 1.x 的
 //! `com.fastthree.kwikpaste\prod`。只有打开 `production-identity` 的发布构建才用正式的目录。
