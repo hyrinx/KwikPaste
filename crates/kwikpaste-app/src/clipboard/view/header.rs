@@ -19,7 +19,7 @@ use gpui::{
 use kwikpaste_core::settings::PanelAction;
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, Input, KpStyled as _, MenuEntry, MenuItem,
-    MenuTrigger, Submenu, TextInput, TextInputEvent, TooltipExt as _, icon_button, motion,
+    MenuTrigger, Submenu, TextInput, TextInputEvent, icon_button, motion,
     theme::{self, TextSize, space},
 };
 
@@ -30,7 +30,7 @@ use super::{
 use crate::{
     clipboard::model::filter::{SearchFilters, Since, SourceApp, TextKind},
     i18n::{self, t, t_args},
-    platform::{EditTrigger, updater, window_drag::WindowDragArea as _},
+    platform::{EditTrigger, window_drag::WindowDragArea as _},
 };
 
 /// 搜索框里最多直接显示几个筛选标签，其余合成一个 `+N`；宽度不够时显示得更少（见 [`Header::fit_chips`]）。
@@ -295,13 +295,7 @@ impl Header {
             }
         });
 
-        let mut subscriptions = vec![changes];
-        if let Some(state) = cx
-            .try_global::<updater::UpdateStateHost>()
-            .map(|host| host.0.clone())
-        {
-            subscriptions.push(cx.observe(&state, |_, _, cx| cx.notify()));
-        }
+        let subscriptions = vec![changes];
 
         Self {
             input,
@@ -342,10 +336,6 @@ impl Header {
                 })
                 .ok();
         });
-    }
-
-    pub fn pending_update_version(&self, cx: &App) -> Option<String> {
-        updater::pending_update(cx).map(|update| update.version.clone())
     }
 
     pub fn input(&self) -> &TextInput {
@@ -718,7 +708,6 @@ impl Render for Header {
             let placeholder = self.placeholder(cx);
             self.input.set_placeholder(placeholder, window, cx);
         }
-        let pending_version = self.pending_update_version(cx);
         let chips = self.render_chips(window, cx);
         let filter_button = self.render_filter_button(cx);
         let search_width = measure_search_width(self.search_width, cx.entity().downgrade());
@@ -736,7 +725,6 @@ impl Render for Header {
             window,
             cx,
         );
-        let tokens = theme::semantic(cx);
         let shortcuts = self
             .hints
             .then(|| crate::core_host::core(cx).map(|core| core.settings().shortcuts))
@@ -781,29 +769,7 @@ impl Render for Header {
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(HeaderEvent::ToggleLayout))),
             )
-            .when_some(pending_version, |element, version| {
-                let label = t_args("clipboard:header.updateAvailable", &[("version", &version)]);
-                element.child(
-                    div()
-                        .id("clipboard-header-update")
-                        .role(gpui::Role::Button)
-                        .aria_label(label.clone())
-                        .flex_none()
-                        .rounded_full()
-                        .px(space(1.5))
-                        .py(space(0.5))
-                        .kp_text(TextSize::Xs)
-                        .bg(tokens.accent.solid)
-                        .text_color(tokens.text.on_accent)
-                        .cursor_pointer()
-                        .hover(|style| style.bg(tokens.accent.hover))
-                        .kp_tooltip(label)
-                        .child(t("clipboard:header.updateBadge"))
-                        .on_click(|_, window, cx| updater::open_pending_update(window, cx)),
-                )
-            })
-            // 留一段空白拖动窗口，搜索框左缘大致对齐分组栏第一条分隔线。可点徽标不属于拖动区域，
-            // macOS 的拖动会吞掉子元素点击。
+            // 留一段空白拖动窗口，搜索框左缘大致对齐分组栏第一条分隔线。
             .child(
                 div()
                     .flex_shrink(1.)

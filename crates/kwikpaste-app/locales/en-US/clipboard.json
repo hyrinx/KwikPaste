@@ -105,9 +105,7 @@
     "layoutSplit": "Switch to two columns",
     "pin": "Pin window",
     "searchPlaceholder": "Search clipboard…",
-    "unpin": "Unpin window",
-    "updateAvailable": "Update available: v{{version}}, click to update",
-    "updateBadge": "NEW"
+    "unpin": "Unpin window"
   },
   "menu": {
     "addNote": "Add note",

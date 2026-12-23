@@ -189,44 +189,12 @@ pub struct ExtensionStateHost(pub Entity<ExtensionState>);
 
 impl Global for ExtensionStateHost {}
 
-/// 应用更新状态经 UI 队列共享，面板观察此实体以实时显示或移除徽标。
+/// 应用更新状态经 UI 队列共享。
 pub struct UpdateState(pub UpdateStatus);
 
 pub struct UpdateStateHost(pub Entity<UpdateState>);
 
 impl Global for UpdateStateHost {}
-
-impl UpdateState {
-    pub fn pending_update(&self) -> Option<&UpdateMetadata> {
-        self.0
-            .update
-            .as_ref()
-            .filter(|_| self.0.supported && self.0.install_kind.is_managed())
-    }
-}
-
-/// 当前可自更新的候选版本；检查失败或关闭更新窗不会清除它。
-pub fn pending_update(cx: &App) -> Option<&UpdateMetadata> {
-    cx.try_global::<UpdateStateHost>()?
-        .0
-        .read(cx)
-        .pending_update()
-}
-
-/// 面板徽标直接展示待更新状态，不重新发起检查；下载、安装状态仍从更新器取得。
-pub fn open_pending_update(window: &Window, cx: &mut App) {
-    let Some(status) = updater(cx).map(Updater::status) else {
-        return;
-    };
-    if status.supported && status.install_kind.is_managed() && status.update.is_some() {
-        // 面板置顶，不收起会压在更新窗上；与打开偏好设置时一样按点击外部处理。
-        super::request(
-            cx,
-            PanelCommand::Hide(Trigger::now(TriggerSource::OutsideClick)),
-        );
-        open_update_window(status, window.display(cx).map(|display| display.id()), cx);
-    }
-}
 
 /// 交接退出时要求的退出码（没有交接时为 0）。
 pub fn exit_code() -> i32 {
