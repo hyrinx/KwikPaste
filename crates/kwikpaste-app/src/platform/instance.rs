@@ -240,12 +240,8 @@ async fn count(cx: &mut AsyncApp) {
     let Some(core) = cx.update(|cx| core_host::core(cx).cloned()) else {
         return;
     };
-    let query = kwikpaste_core::db::models::ClipboardItemQuery {
-        limit: 1,
-        ..Default::default()
-    };
-    match core.list_items(query).await {
-        Ok(page) => probe::count(page.total),
+    match core.item_count().await {
+        Ok(total) => probe::count(total),
         Err(err) => log::error!("selftest count failed: {err}"),
     }
 }

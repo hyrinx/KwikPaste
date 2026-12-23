@@ -302,8 +302,7 @@ impl FixtureStore {
 fn fixture_preview(item: &ListItem, thumbnails: &Path, text_view: PreviewTextView) -> Preview {
     use kwikpaste_core::{
         clipboard::{PreviewSnippet, split_words, word_spans},
-        db::models::{ClipboardKind, ClipboardSubKind},
-        presenter::{ClipboardPreviewFileEntry, PreviewWordChip},
+        presenter::{ClipboardKind, ClipboardPreviewFileEntry, ClipboardSubKind, PreviewWordChip},
     };
 
     use crate::clipboard::model::item::{ItemKind, SubKind};
@@ -850,7 +849,7 @@ mod tests {
             .and_then(serde_json::Value::as_array)
             .expect("list array");
         for entry in list {
-            let row: Result<kwikpaste_core::db::models::ClipboardItem, _> =
+            let row: Result<kwikpaste_core::presenter::ClipboardItem, _> =
                 serde_json::from_value(entry.clone());
             assert!(row.is_ok(), "{entry}: {row:?}");
         }

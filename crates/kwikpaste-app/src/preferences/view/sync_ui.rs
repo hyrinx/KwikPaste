@@ -1,7 +1,7 @@
 //! 两种同步方式共用的连接摘要、设备和配对码。状态文字由各自的运行时决定。
 use super::*;
+use crate::clipboard::model::item::Platform;
 use gpui::{AnyElement, Bounds, Pixels};
-use kwikpaste_core::db::models::Platform;
 
 /// 按钮各自保持完整，英文和大字号空间不足时整颗换到下一行。
 pub(super) fn actions() -> gpui::Div {

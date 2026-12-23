@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, AsyncApp, Task};
 use kwikpaste_core::clipboard::ClipboardFragment;
-use kwikpaste_core::db::models::ClipboardItemQuery;
 use kwikpaste_core::ops::CopyOutcome;
+use kwikpaste_core::presenter::ClipboardItemQuery;
 use kwikpaste_core::{AppError, Core, Result};
 use kwikpaste_os::keystroke;
 

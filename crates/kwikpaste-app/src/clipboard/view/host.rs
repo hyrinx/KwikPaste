@@ -10,7 +10,7 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use gpui::{App, Task, Window};
 use kwikpaste_core::clipboard::ClipboardFragment;
-use kwikpaste_core::db::models::ClipboardItemQuery;
+use kwikpaste_core::presenter::ClipboardItemQuery;
 
 use super::{pin, request_panel};
 use crate::{

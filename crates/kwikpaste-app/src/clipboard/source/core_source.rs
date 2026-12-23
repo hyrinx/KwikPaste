@@ -9,10 +9,11 @@ use futures::{FutureExt as _, future::BoxFuture};
 use kwikpaste_core::{
     AppEnv, AppInfo, Core, CoreEvent, CoreOptions, CorePaths, CoreRuntime,
     clipboard::{ClipboardPayload, ImagePayload, MemoryClipboard, TextPayload},
-    db::models::{ClipboardGroup, ClipboardItemQuery},
     ocr::ImageTextLine,
     ops::{ClipboardGroupInput, ClipboardGroupLayoutInput},
-    presenter::{ClipboardItemView, FileEntry},
+    presenter::{
+        ClipboardGroup, ClipboardGroupFilter, ClipboardItemQuery, ClipboardItemView, FileEntry,
+    },
     settings::Settings,
 };
 
@@ -73,14 +74,14 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             query.hide_favorites.then_some(false)
         },
         group: Some(match category {
-            Some(Category::Text) => kwikpaste_core::db::models::ClipboardGroupFilter::Text,
-            Some(Category::Image) => kwikpaste_core::db::models::ClipboardGroupFilter::Image,
-            Some(Category::Files) => kwikpaste_core::db::models::ClipboardGroupFilter::Files,
-            Some(Category::Link) => kwikpaste_core::db::models::ClipboardGroupFilter::Link,
-            Some(Category::Video) => kwikpaste_core::db::models::ClipboardGroupFilter::Video,
-            Some(Category::Document) => kwikpaste_core::db::models::ClipboardGroupFilter::Document,
-            Some(Category::Cloud) => kwikpaste_core::db::models::ClipboardGroupFilter::Cloud,
-            None => kwikpaste_core::db::models::ClipboardGroupFilter::All,
+            Some(Category::Text) => ClipboardGroupFilter::Text,
+            Some(Category::Image) => ClipboardGroupFilter::Image,
+            Some(Category::Files) => ClipboardGroupFilter::Files,
+            Some(Category::Link) => ClipboardGroupFilter::Link,
+            Some(Category::Video) => ClipboardGroupFilter::Video,
+            Some(Category::Document) => ClipboardGroupFilter::Document,
+            Some(Category::Cloud) => ClipboardGroupFilter::Cloud,
+            None => ClipboardGroupFilter::All,
         }),
         keyword: (!keyword.is_empty()).then(|| keyword.to_string()),
         source_app_ids: search

@@ -2,7 +2,7 @@
 use kwikpaste_core::{
     AppEnv, AppInfo, Core, CoreEvent, CoreOptions, CorePaths, CoreRuntime,
     clipboard::MemoryClipboard,
-    db::models::{ClipboardItem, ClipboardKind, Platform},
+    presenter::{ClipboardItem, ClipboardKind, Platform},
 };
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};

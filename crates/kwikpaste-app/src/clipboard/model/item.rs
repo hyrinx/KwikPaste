@@ -9,11 +9,9 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use kwikpaste_core::clipboard::{FileCategory, QuickSnippet};
-pub use kwikpaste_core::db::models::{
-    ClipboardKind as ItemKind, ClipboardSubKind as SubKind, Platform,
-};
 pub use kwikpaste_core::presenter::{
-    ClipboardAction as ItemAction, FilesPreviewKind as FilesPreview,
+    ClipboardAction as ItemAction, ClipboardKind as ItemKind, ClipboardSubKind as SubKind,
+    FilesPreviewKind as FilesPreview, Platform,
 };
 use serde::Deserialize;
 

@@ -11,7 +11,6 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TaskExt as _, Window,
     actions, div,
 };
-use kwikpaste_core::db::models::ClipboardItemQuery;
 use kwikpaste_ui::{Input, TextInput, theme};
 
 use super::drag_out::{self, DragTracker};
@@ -102,11 +101,7 @@ impl ProbeView {
             return;
         };
         cx.spawn(async move |cx| {
-            let query = ClipboardItemQuery {
-                limit: 1,
-                ..ClipboardItemQuery::default()
-            };
-            let Some(newest) = core.list_items(query).await?.list.into_iter().next() else {
+            let Some(newest) = core.newest_item().await? else {
                 log::info!("nothing to paste: the history is empty");
                 return Ok(());
             };

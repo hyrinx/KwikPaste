@@ -11,7 +11,7 @@ use gpui::{
 };
 use kwikpaste_core::{
     clipboard::{ClipboardFragment, SnippetKind},
-    db::models::ClipboardItemQuery,
+    presenter::ClipboardItemQuery,
     settings::{MouseAction, MouseKey, Settings},
 };
 use kwikpaste_ui::{

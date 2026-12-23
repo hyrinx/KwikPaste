@@ -370,7 +370,7 @@ struct Preferences {
     remote: remote_sync::RemoteControls,
     icons: gpui::Entity<KpImageCache>,
     /// 全部分组：启动分组下拉与自动归组规则共用，分组变化时刷新。
-    groups: Vec<kwikpaste_core::db::models::ClipboardGroup>,
+    groups: Vec<kwikpaste_core::presenter::ClipboardGroup>,
     /// 自动归组规则行显示应用名用；有规则时打开窗口取一次，编辑规则时更新。
     auto_group_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
     /// 快捷键停用规则页内嵌的应用选择列表；打开窗口时与编辑时共用。
@@ -3399,7 +3399,7 @@ struct ExportDialog {
     backup_range: BackupRange,
     backup_group_ids: Vec<String>,
     backup_include_ungrouped: bool,
-    groups: Vec<kwikpaste_core::db::models::ClipboardGroup>,
+    groups: Vec<kwikpaste_core::presenter::ClipboardGroup>,
     readable: gpui::Entity<ReadableExportDialog>,
     _subscriptions: Vec<Subscription>,
 }
@@ -3845,7 +3845,7 @@ struct ReadableExportDialog {
     favorites_only: bool,
     include_sensitive: bool,
     sensitive_confirmed: bool,
-    groups: Vec<kwikpaste_core::db::models::ClipboardGroup>,
+    groups: Vec<kwikpaste_core::presenter::ClipboardGroup>,
     groups_ready: bool,
     group_ids: Option<Vec<String>>,
     include_ungrouped: bool,
@@ -5463,10 +5463,10 @@ fn format_socket_address(address: &str, port: u16) -> String {
     }
 }
 
-fn platform_label(platform: kwikpaste_core::db::models::Platform) -> &'static str {
+fn platform_label(platform: crate::clipboard::model::item::Platform) -> &'static str {
     match platform {
-        kwikpaste_core::db::models::Platform::Windows => "Windows",
-        kwikpaste_core::db::models::Platform::Macos => "macOS",
+        crate::clipboard::model::item::Platform::Windows => "Windows",
+        crate::clipboard::model::item::Platform::Macos => "macOS",
     }
 }
 

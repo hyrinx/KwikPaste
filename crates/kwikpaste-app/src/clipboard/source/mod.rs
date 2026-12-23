@@ -15,9 +15,9 @@ use std::{path::PathBuf, sync::Arc};
 
 use futures::future::BoxFuture;
 use kwikpaste_core::{
-    db::models::ClipboardItemSort,
     ocr::ImageTextLine,
     ops::{ReorderAnchor, ReorderSection},
+    presenter::ClipboardItemSort,
     settings::Settings,
 };
 

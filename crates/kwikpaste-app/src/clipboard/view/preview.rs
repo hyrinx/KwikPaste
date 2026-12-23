@@ -20,8 +20,10 @@ use gpui::{
 };
 use kwikpaste_core::{
     clipboard::{SnippetKind, WordSpan},
-    db::models::{ClipboardKind, ClipboardSubKind},
-    presenter::{PreviewBlock, PreviewDocument, PreviewInline, is_armored_block},
+    presenter::{
+        ClipboardKind, ClipboardSubKind, PreviewBlock, PreviewDocument, PreviewInline,
+        is_armored_block,
+    },
     translate::{TranslateFailure, TranslationState, TranslationView},
 };
 use kwikpaste_ui::{

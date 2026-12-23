@@ -29,9 +29,9 @@ use gpui::{
     PlatformInput, Point, Task, Window, point, px,
 };
 use kwikpaste_core::Core;
-use kwikpaste_core::db::models::{ClipboardItem, ClipboardItemQuery, ClipboardKind};
 use kwikpaste_core::i18n::commands::{Key, label};
 use kwikpaste_core::ops::MergedSelection;
+use kwikpaste_core::presenter::{ClipboardItem, ClipboardItemQuery, ClipboardKind};
 #[allow(unused_imports, reason = "UI 接线用的接口，见本模块文档")]
 pub use kwikpaste_os::drag_out::{DragData, DragReport, DragResult};
 
