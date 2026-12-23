@@ -746,10 +746,8 @@ impl KeywordFilter {
             .split_whitespace()
             .all(|token| token.chars().count() >= 3);
 
-        if fts_viable {
-            if let Some(expr) = build_fts_expr(trimmed) {
-                return Self::Fts(expr);
-            }
+        if fts_viable && let Some(expr) = build_fts_expr(trimmed) {
+            return Self::Fts(expr);
         }
 
         Self::Like(escape_like(trimmed))

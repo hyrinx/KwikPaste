@@ -402,10 +402,10 @@ pub(crate) async fn delete_one(core: &CoreInner, id: &str) -> Result<()> {
     let _ocr = core.ocr.suspend().await;
     let _exclusive = core.cleanup.exclusive().await;
     let pool = core.db.pool().await;
-    if let Some(file_name) = delete_item(&pool, id).await? {
-        if let Err(err) = core.images.remove(&file_name) {
-            log::warn!("remove deleted image {file_name} failed: {err}");
-        }
+    if let Some(file_name) = delete_item(&pool, id).await?
+        && let Err(err) = core.images.remove(&file_name)
+    {
+        log::warn!("remove deleted image {file_name} failed: {err}");
     }
     Ok(())
 }

@@ -439,15 +439,15 @@ mod windows_png {
     pub(super) fn read_image() -> Result<RustImageData> {
         use clipboard_win::formats::{CF_DIB, CF_DIBV5, RawData};
 
-        if let Some(format) = clipboard_win::register_format(super::PNG_FORMAT) {
-            if clipboard_win::is_format_avail(format.get()) {
-                let png: Vec<u8> =
-                    clipboard_win::get_clipboard(RawData(format.get())).map_err(clip_err)?;
-                return crate::imaging::from_bytes(&png)
-                    .and_then(image::ImageReader::decode)
-                    .map(RustImageData::from_dynamic_image)
-                    .map_err(clip_err);
-            }
+        if let Some(format) = clipboard_win::register_format(super::PNG_FORMAT)
+            && clipboard_win::is_format_avail(format.get())
+        {
+            let png: Vec<u8> =
+                clipboard_win::get_clipboard(RawData(format.get())).map_err(clip_err)?;
+            return crate::imaging::from_bytes(&png)
+                .and_then(image::ImageReader::decode)
+                .map(RustImageData::from_dynamic_image)
+                .map_err(clip_err);
         }
         for format in [CF_DIBV5, CF_DIB] {
             if clipboard_win::is_format_avail(format) {

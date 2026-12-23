@@ -309,11 +309,9 @@ fn next_job(core: &CoreInner, epoch: u64, helper: &mut Option<Helper>) -> Option
     let mut idle = false;
     loop {
         let stopped = state.epoch != epoch;
-        if !stopped {
-            if let Some(job) = state.queue.pop_front() {
-                state.active = Some(job.id.clone());
-                return Some(job);
-            }
+        if !stopped && let Some(job) = state.queue.pop_front() {
+            state.active = Some(job.id.clone());
+            return Some(job);
         }
         if stopped || idle {
             // 在锁内收尾：之后排队的任务看到 running 为假会另起会话，`stop` 等到这里时进程已经退出。

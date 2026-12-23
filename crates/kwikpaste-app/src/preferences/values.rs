@@ -13,7 +13,7 @@ pub fn to_json(settings: &Settings) -> Value {
 }
 
 /// 按点分路径取值。
-pub fn get<'a>(json: &'a Value, path: impl AsRef<str>) -> Option<&'a Value> {
+pub fn get(json: &Value, path: impl AsRef<str>) -> Option<&Value> {
     path.as_ref()
         .split('.')
         .try_fold(json, |node, key| node.get(key))

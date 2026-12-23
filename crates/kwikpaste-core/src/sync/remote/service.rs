@@ -295,11 +295,12 @@ impl RemoteService {
             self.emit(core);
             return;
         }
-        if let Some(runtime) = lifecycle.as_ref() {
-            if !reset && !runtime.task.is_finished() {
-                runtime.run.nudge.notify_one();
-                return;
-            }
+        if let Some(runtime) = lifecycle.as_ref()
+            && !reset
+            && !runtime.task.is_finished()
+        {
+            runtime.run.nudge.notify_one();
+            return;
         }
         if let Some(runtime) = lifecycle.take() {
             self.stop_runtime(runtime).await;
@@ -1284,10 +1285,10 @@ async fn receive_entry(
 /// 并上传服务器还没收下的记录（第一次是整个历史，之后是断网、退出时没发出去的）。
 async fn after_catch_up(core: &Arc<CoreInner>, run: &Arc<Run>, policy: &RemotePolicy) {
     let remote = core.settings.snapshot().sync.remote;
-    if settings_active(&remote, policy) {
-        if let Err(err) = upload_settings(core, run).await {
-            log::warn!("remote sync settings upload failed: {err:#}");
-        }
+    if settings_active(&remote, policy)
+        && let Err(err) = upload_settings(core, run).await
+    {
+        log::warn!("remote sync settings upload failed: {err:#}");
     }
     if history_active(&remote, policy) {
         let _ = run.uploads.send(Upload::History).await;
@@ -1305,10 +1306,11 @@ async fn settings_nudged(core: &Arc<CoreInner>, run: &Arc<Run>, policy: &RemoteP
         .file
         .as_ref()
         .is_some_and(|file| file.caught_up);
-    if caught_up && settings_active(&core.settings.snapshot().sync.remote, policy) {
-        if let Err(err) = upload_settings(core, run).await {
-            log::warn!("remote sync settings upload failed: {err:#}");
-        }
+    if caught_up
+        && settings_active(&core.settings.snapshot().sync.remote, policy)
+        && let Err(err) = upload_settings(core, run).await
+    {
+        log::warn!("remote sync settings upload failed: {err:#}");
     }
 }
 

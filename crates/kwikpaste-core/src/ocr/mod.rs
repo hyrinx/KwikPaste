@@ -340,14 +340,14 @@ fn run_jobs(
             core.rt
                 .block_on(sqlx::query_as(db::NEXT_JOB).fetch_optional(&mut *connection))?
         };
-        if job.is_none() {
-            if let Some(id) = &priority {
-                let mut state = core.ocr.state();
-                if state.priority.as_ref() == Some(id) {
-                    state.priority = None;
-                }
-                continue;
+        if job.is_none()
+            && let Some(id) = &priority
+        {
+            let mut state = core.ocr.state();
+            if state.priority.as_ref() == Some(id) {
+                state.priority = None;
             }
+            continue;
         }
         let Some((id, name, hash)) = job else {
             let mut state = core.ocr.state();
@@ -654,11 +654,10 @@ impl Core {
             let Some((status, attempts, lines)) = row else {
                 return Ok(None);
             };
-            if status.as_deref() == Some("done") {
-                if let Some(lines) = lines {
+            if status.as_deref() == Some("done")
+                && let Some(lines) = lines {
                     return Ok(Some(serde_json::from_str(&lines).map_err(anyhow::Error::from)?));
                 }
-            }
             if status.as_deref() == Some("skipped")
                 || attempts.unwrap_or(0) >= 3
             {
@@ -700,27 +699,24 @@ pub(crate) async fn attach_view(
         crate::db::items::image_text_flags(pool, &view.item.id, query.keyword.as_deref()).await?;
     view.has_image_text = has_text;
     view.image_text_matched = matched;
-    if matched {
-        if let Some(keyword) = query.keyword.as_deref() {
-            let text: Option<String> = sqlx::query_scalar(
-                "SELECT text FROM image_texts WHERE item_id = ? AND status = 'done'",
-            )
-            .bind(&view.item.id)
-            .fetch_optional(pool)
-            .await
-            .map_err(anyhow::Error::from)?;
-            view.image_text_snippet = text.and_then(|text| snippet(&text, keyword));
-        }
+    if matched && let Some(keyword) = query.keyword.as_deref() {
+        let text: Option<String> = sqlx::query_scalar(
+            "SELECT text FROM image_texts WHERE item_id = ? AND status = 'done'",
+        )
+        .bind(&view.item.id)
+        .fetch_optional(pool)
+        .await
+        .map_err(anyhow::Error::from)?;
+        view.image_text_snippet = text.and_then(|text| snippet(&text, keyword));
     }
-    if has_text {
-        if let Some(index) = view
+    if has_text
+        && let Some(index) = view
             .available_actions
             .iter()
             .position(|action| *action == ClipboardAction::SaveImage)
-        {
-            view.available_actions
-                .insert(index + 1, ClipboardAction::CopyImageText);
-        }
+    {
+        view.available_actions
+            .insert(index + 1, ClipboardAction::CopyImageText);
     }
     Ok(())
 }

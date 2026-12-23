@@ -37,7 +37,7 @@ struct BuiltinPreview {
 impl Render for BuiltinPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::semantic(cx);
-        sortable::drag_card(&tokens, self.bounds)
+        sortable::drag_card(tokens, self.bounds)
             .child(PrefIcon::Grip.view(rems(1.), tokens.text.faint))
             .child(
                 Icon::new(self.icon)

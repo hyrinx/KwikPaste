@@ -195,10 +195,10 @@ pub(super) async fn apply_incoming(
         return Ok(false);
     }
     let pool = core.db.pool().await;
-    if let Some(row) = state::get(&pool, entry_id).await? {
-        if !super::crypto::hlc_newer(hlc, &row.hlc) {
-            return Ok(false);
-        }
+    if let Some(row) = state::get(&pool, entry_id).await?
+        && !super::crypto::hlc_newer(hlc, &row.hlc)
+    {
+        return Ok(false);
     }
     let current = flatten(&serde_json::to_value(core.settings.snapshot()).unwrap_or_default());
     let Some(local) = current.get(&entry.path) else {

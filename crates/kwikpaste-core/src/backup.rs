@@ -1432,10 +1432,11 @@ async fn swap_in_staged_database(
 
     match swapped {
         Ok(pool) => {
-            if resources_changed && previous_resources.exists() {
-                if let Err(err) = fs::remove_dir_all(&previous_resources) {
-                    log::warn!("remove previous resources after backup overwrite failed: {err}");
-                }
+            if resources_changed
+                && previous_resources.exists()
+                && let Err(err) = fs::remove_dir_all(&previous_resources)
+            {
+                log::warn!("remove previous resources after backup overwrite failed: {err}");
             }
             if let Err(err) = remove_database_files(&previous) {
                 log::warn!("remove previous database after backup overwrite failed: {err}");

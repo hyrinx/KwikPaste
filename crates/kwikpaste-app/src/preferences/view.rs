@@ -2528,7 +2528,7 @@ impl Preferences {
                                         } else {
                                             values::get(
                                                 &current,
-                                                &format!("clipboard.capture.{candidate}"),
+                                                format!("clipboard.capture.{candidate}"),
                                             )
                                             .and_then(serde_json::Value::as_bool)
                                             .unwrap_or(false)
@@ -4426,7 +4426,7 @@ impl Render for ChecklistPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::semantic(cx);
         let (icon, label) = (self.icon, self.label.clone());
-        sortable::drag_card(&tokens, self.bounds)
+        sortable::drag_card(tokens, self.bounds)
             .child(PrefIcon::Grip.view(rems(1.), tokens.text.faint))
             .child(Icon::new(icon).size(rems(1.)).color(tokens.text.secondary))
             .child(label)
@@ -4769,7 +4769,7 @@ impl Render for CaptureOrderPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = theme::semantic(cx);
         let kind = self.kind;
-        sortable::drag_card(&tokens, self.bounds)
+        sortable::drag_card(tokens, self.bounds)
             .child(PrefIcon::Grip.view(rems(1.), tokens.text.faint))
             .child(capture_kind_icon(kind).view(rems(1.), tokens.accent.solid))
             .child(capture_kind_label(kind))

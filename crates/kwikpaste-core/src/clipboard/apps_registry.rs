@@ -74,10 +74,10 @@ pub fn materialize_source(
     registry: Option<&AppsRegistry>,
     src: FrontmostApp,
 ) -> ClipboardApp {
-    if let Some(reg) = registry {
-        if let Some(cached) = reg.get(&src.id) {
-            return cached;
-        }
+    if let Some(reg) = registry
+        && let Some(cached) = reg.get(&src.id)
+    {
+        return cached;
     }
 
     let icon_file = src

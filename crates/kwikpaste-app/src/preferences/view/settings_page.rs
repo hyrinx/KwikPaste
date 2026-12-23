@@ -174,13 +174,8 @@ impl Preferences {
                     | TabId::About
             ) {
                 let current = self.current_section();
-                tabs_fade = tabs_need_fade(
-                    tab.sections
-                        .iter()
-                        .map(|section| text::section_title(section)),
-                    inset,
-                    window,
-                );
+                tabs_fade =
+                    tabs_need_fade(tab.sections.iter().map(text::section_title), inset, window);
                 header_tabs = Some(self.section_tabs(tab, current, cx));
                 if let Some(section) = tab.sections.get(current) {
                     blocks.extend(self.render_section(section, false, window, cx));

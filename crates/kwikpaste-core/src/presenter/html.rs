@@ -384,13 +384,13 @@ impl Projection {
             if !self.enter(depth + 1) {
                 break;
             }
-            if let NodeData::Element { name, .. } = &child.data {
-                if name.local.as_ref() == "li" {
-                    let mut item = Flow::default();
-                    self.children(child, depth + 1, style, &mut item, false);
-                    item.flush();
-                    items.push(item.blocks);
-                }
+            if let NodeData::Element { name, .. } = &child.data
+                && name.local.as_ref() == "li"
+            {
+                let mut item = Flow::default();
+                self.children(child, depth + 1, style, &mut item, false);
+                item.flush();
+                items.push(item.blocks);
             }
         }
     }
@@ -418,10 +418,10 @@ impl Projection {
                         if !self.enter(depth + 2) {
                             break;
                         }
-                        if let NodeData::Element { name, .. } = &cell.data {
-                            if matches!(name.local.as_ref(), "td" | "th") {
-                                cells.push(self.inlines(cell, depth + 2, style, false));
-                            }
+                        if let NodeData::Element { name, .. } = &cell.data
+                            && matches!(name.local.as_ref(), "td" | "th")
+                        {
+                            cells.push(self.inlines(cell, depth + 2, style, false));
                         }
                     }
                     rows.push(cells);

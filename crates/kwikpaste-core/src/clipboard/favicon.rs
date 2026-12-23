@@ -271,18 +271,18 @@ impl FaviconService {
             return Some(png);
         }
 
-        if let Ok(base) = Url::parse(&format!("{origin}/")) {
-            if let Some(html) = self.fetch_text(base.as_str()).await {
-                for href in icon_links(&html) {
-                    let Ok(icon_url) = base.join(&href) else {
-                        continue;
-                    };
-                    if !matches!(icon_url.scheme(), "http" | "https") {
-                        continue;
-                    }
-                    if let Some(png) = self.fetch_image(icon_url.as_str()).await {
-                        return Some(png);
-                    }
+        if let Ok(base) = Url::parse(&format!("{origin}/"))
+            && let Some(html) = self.fetch_text(base.as_str()).await
+        {
+            for href in icon_links(&html) {
+                let Ok(icon_url) = base.join(&href) else {
+                    continue;
+                };
+                if !matches!(icon_url.scheme(), "http" | "https") {
+                    continue;
+                }
+                if let Some(png) = self.fetch_image(icon_url.as_str()).await {
+                    return Some(png);
                 }
             }
         }

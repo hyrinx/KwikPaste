@@ -60,10 +60,10 @@ impl<B: ClipboardBackend> ClipboardReader<B> {
                     Err(err) => files_error = Some(err),
                 },
                 CaptureKind::Image => {
-                    if self.backend.has(ClipboardFormat::Image) {
-                        if let Some(image) = self.read_image()? {
-                            return Ok(Some(ClipboardPayload::Image(image)));
-                        }
+                    if self.backend.has(ClipboardFormat::Image)
+                        && let Some(image) = self.read_image()?
+                    {
+                        return Ok(Some(ClipboardPayload::Image(image)));
                     }
                 }
                 CaptureKind::Html | CaptureKind::Rtf | CaptureKind::Text => {

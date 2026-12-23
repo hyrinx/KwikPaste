@@ -287,10 +287,10 @@ async fn note_item(
     kind: &str,
 ) -> crate::error::Result<()> {
     let entry_id = keys.item_id(item_key);
-    if let Some(row) = state::get(pool, &entry_id).await? {
-        if !hlc_newer(hlc, &row.hlc) {
-            return Ok(());
-        }
+    if let Some(row) = state::get(pool, &entry_id).await?
+        && !hlc_newer(hlc, &row.hlc)
+    {
+        return Ok(());
     }
     state::put(
         pool,
@@ -426,10 +426,10 @@ pub(super) async fn apply_meta(
     }
     let pool = core.db.pool().await;
     let entry_id = keys.meta_id(&entry.field, &entry.item_key);
-    if let Some(row) = state::get(&pool, &entry_id).await? {
-        if !hlc_newer(hlc, &row.hlc) {
-            return Ok(false);
-        }
+    if let Some(row) = state::get(&pool, &entry_id).await?
+        && !hlc_newer(hlc, &row.hlc)
+    {
+        return Ok(false);
     }
     record_meta(&pool, keys, &entry, hlc, META).await?;
 

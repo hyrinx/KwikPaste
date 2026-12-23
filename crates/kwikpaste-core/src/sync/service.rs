@@ -906,10 +906,9 @@ impl Shared {
                     .address
                     .as_deref()
                     .and_then(|text| text.parse::<SocketAddr>().ok())
+                    && !addresses.contains(&address)
                 {
-                    if !addresses.contains(&address) {
-                        addresses.push(address);
-                    }
+                    addresses.push(address);
                 }
                 if addresses.is_empty() {
                     return None;
