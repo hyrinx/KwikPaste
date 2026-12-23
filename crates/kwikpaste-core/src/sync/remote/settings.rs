@@ -291,9 +291,11 @@ mod tests {
         assert!(leaves.iter().any(
             |(pointer, scope, _)| pointer == "/clipboard/history/maxCount" && *scope == "all"
         ));
-        assert!(leaves
-            .iter()
-            .all(|(pointer, _, _)| !pointer.starts_with("/sync")));
+        assert!(
+            leaves
+                .iter()
+                .all(|(pointer, _, _)| !pointer.starts_with("/sync"))
+        );
     }
 
     #[test]

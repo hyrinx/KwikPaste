@@ -1,4 +1,4 @@
-//! 列表卡片与占位骨架，按 1.x `ClipboardCard.tsx` / `cards/*` 的样子画（卡片风格、标准密度为默认）。
+//! 列表卡片与占位骨架（卡片风格、标准密度为默认）。
 //!
 //! 尺寸全部来自 [`LayoutSpec`] 的设计 px，经 `space(px / 4)` 换成 rem，随文本缩放；颜色全部取角色 token。
 //! 交互（悬停、点击）由列表视图挂在返回的元素上；悬停快捷动作、多选复选框这类带回调的部件也由
@@ -100,7 +100,7 @@ pub struct CardState {
     pub checkbox: Option<AnyElement>,
     /// 点卡片下方的快捷信息；多选时为空，快捷信息不响应点击。
     pub on_snippet: Option<SnippetHandler>,
-    /// 按住修饰键时链接、邮箱卡片的正文是可点的链接（1.x `isLinkActive`）：点了打开。
+    /// 按住修饰键时链接、邮箱卡片的正文是可点的链接：点了打开。
     /// 链接卡片（`sub_kind = url`）的正文在非多选时始终可点；有它时快捷信息里的链接、邮箱也一样。
     pub on_link: Option<LinkHandler>,
     /// 当前条目在无障碍列表中的 1-based 位置。
@@ -138,7 +138,7 @@ pub fn is_highlighted(active: bool, hovered: bool, checked: bool) -> bool {
     active || hovered || checked
 }
 
-/// 超过这个长度的片段（多为链接）大概率会被截断，悬停时补一个完整内容的提示（1.x 同）。
+/// 超过这个长度的片段（多为链接）大概率会被截断，悬停时补一个完整内容的提示。
 const SNIPPET_TOOLTIP_MIN_CHARS: usize = 32;
 
 /// 一行卡片（含外层间距）。返回的元素带 id，调用方再挂交互。
@@ -285,7 +285,7 @@ pub fn card(
                         .child(checkbox),
                 )
             })
-            // 没有头部行时动作按钮浮在卡片右上角，不占行高（1.x `floating`）。
+            // 没有头部行时动作按钮浮在卡片右上角，不占行高。
             .when_some(actions, |frame, actions| {
                 frame.child(
                     div()
@@ -340,7 +340,7 @@ pub fn card(
         .child(frame)
 }
 
-/// 未加载行的骨架：照两行文本卡片画（1.x `renderPlaceholderItem`），标准档高 84 px。
+/// 未加载行的骨架：照两行文本卡片画，标准档高 84 px。
 pub fn placeholder(env: &CardEnv<'_>) -> AnyElement {
     let tokens = env.tokens;
     let layout = env.layout;
@@ -529,7 +529,7 @@ fn meta(
         )
 }
 
-/// 来源图标；按住修饰键时叠一个数字角标，图标本身隐去（1.x `KeyHint` 包着来源图标）。
+/// 来源图标；按住修饰键时叠一个数字角标，图标本身隐去。
 fn hinted_icon(
     env: &CardEnv<'_>,
     item: &ListItem,
@@ -786,7 +786,7 @@ pub fn accessibility_name(item: &ListItem, now: &DateTime<Local>) -> SharedStrin
     }
 }
 
-/// 来源应用图标；同步来的记录用设备平台图标；都没有时是快贴的图标（1.x 的顺序）。
+/// 来源应用图标；同步来的记录用设备平台图标；都没有时是快贴的图标。
 /// 头部行里配 12 px 的小字用 14 px，紧凑密度里和正文并排用 16 px，三种来源同一尺寸。
 fn app_icon(env: &CardEnv<'_>, item: &ListItem, state: Option<Visual>) -> AnyElement {
     let size = if env.layout.header_row {
@@ -827,7 +827,7 @@ fn app_icon(env: &CardEnv<'_>, item: &ListItem, state: Option<Visual>) -> AnyEle
         .into_any_element()
 }
 
-/// 快贴图标（1.x `public/logo.png`，macOS 用 `logo-mac.png`）。
+/// 快贴图标。
 pub fn logo() -> Arc<Image> {
     use std::sync::LazyLock;
 
@@ -855,7 +855,7 @@ fn content(
     on_link: Option<LinkHandler>,
     image_opacity: f32,
 ) -> AnyElement {
-    // 有备注时显示备注；悬停且开了“显示原文”时换回原内容（1.x `NoteContentSwitcher`）。
+    // 有备注时显示备注；悬停且开了“显示原文”时换回原内容。
     if let Some(note) = &item.note
         && !show_original
     {
@@ -1285,7 +1285,7 @@ fn files_body(
         .into_any_element()
 }
 
-/// 卡片下方的快捷信息：一行放得下的片段，放不下的整个隐藏（1.x `QuickSnippets`）。
+/// 卡片下方的快捷信息：一行放得下的片段，放不下的整个隐藏。
 /// `marks` 是右下角水印的个数，给水印留出位置；`links` 时链接、邮箱显示成链接，点了打开。
 fn snippets(
     env: &CardEnv<'_>,
@@ -1361,7 +1361,7 @@ fn snippets(
                         let on_open = on_pick.clone();
                         let open_text = text.clone();
 
-                        // 按下时拦住事件，不触发卡片的选中、单击粘贴和双击粘贴（1.x `SnippetChip`）。
+                        // 按下时拦住事件，不触发卡片的选中、单击粘贴和双击粘贴。
                         chip.cursor_pointer()
                             .hover(|style| {
                                 style

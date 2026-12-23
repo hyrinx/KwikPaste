@@ -20,10 +20,10 @@ use sqlx::SqlitePool;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use crate::db::items::{reusable_page_bytes, CleanupOutcome};
+use crate::db::items::{CleanupOutcome, reusable_page_bytes};
 use crate::db::retention::{
-    count_protected, delete_expired, delete_least_recent_until, delete_over_count,
-    release_free_pages, rule_match_stats, AgePlan, RuleMatchStats, RulePlan,
+    AgePlan, RuleMatchStats, RulePlan, count_protected, delete_expired, delete_least_recent_until,
+    delete_over_count, release_free_pages, rule_match_stats,
 };
 use crate::disk::dir_size_excluding;
 use crate::error::Result;

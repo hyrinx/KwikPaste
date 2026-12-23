@@ -1,6 +1,6 @@
 //! 列表滚动条：gpui-component 的覆盖式滚动条接在 `ListState` 上。
 //!
-//! 对应 1.x 的 OverlayScrollbars（`autoHide: "move"`）：滚动、拖动或指针移到轨道上时出现，停下约 2 s 后淡出；
+//! 滚动条（`autoHide: "move"`）：滚动、拖动或指针移到轨道上时出现，停下约 2 s 后淡出；
 //! 滑块颜色由主题映射到 antd 的 quaternary / tertiary 文字色。拖动走 `ListState` 的
 //! `scrollbar_drag_started` / `set_offset_from_scrollbar` / `scrollbar_drag_ended`，拖动期间总高冻结。
 

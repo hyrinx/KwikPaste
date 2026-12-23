@@ -1,4 +1,4 @@
-//! 列表的稀疏分页缓存，移植自 1.x `src/hooks/useClipboardItems.ts`。
+//! 列表的稀疏分页缓存。
 //!
 //! 数据源（core）仍是排序、搜索、载荷裁剪的唯一真相；这里只按可见范围缓存少量已加载行：
 //! 请求按 30 行对齐、两侧各预取 30 行，超过 180 行时围绕视图中心保留 ±90 行。
@@ -86,10 +86,7 @@ impl ListModel {
         self.loaded_initial
     }
 
-    #[allow(
-        dead_code,
-        reason = "1.x 的同名逻辑，加载态与预览接进来之前只有单测在用"
-    )]
+    #[allow(dead_code, reason = "加载态与预览接进来之前只有单测在用")]
     pub fn is_loading(&self) -> bool {
         !self.loading.is_empty()
     }
@@ -128,7 +125,7 @@ impl ListModel {
         self.items.values().find(|item| &*item.id == id)
     }
 
-    /// 记下可见范围（模型下标，半开），缺数据时返回要发的请求（1.x `loadRange`）。
+    /// 记下可见范围（模型下标，半开），缺数据时返回要发的请求。
     pub fn load_range(&mut self, visible: Range<usize>) -> Option<FetchRequest> {
         let start = visible.start.min(visible.end);
         let end = visible.end.max(visible.start).max(start + 1);
@@ -142,7 +139,7 @@ impl ListModel {
         )
     }
 
-    /// 有新内容时重拉第一页；已经显示过数据时保留旧行，不闪加载态（1.x `reload`）。
+    /// 有新内容时重拉第一页；已经显示过数据时保留旧行，不闪加载态。
     pub fn reload(&mut self) -> FetchRequest {
         self.bump_token();
         if !self.loaded_initial {
@@ -154,7 +151,7 @@ impl ListModel {
         self.first_page()
     }
 
-    /// 查询条件变了：清空，显示加载态，拉第一页（1.x `resetAndReload`）。
+    /// 查询条件变了：清空，显示加载态，拉第一页。
     pub fn reset_and_reload(&mut self) -> FetchRequest {
         self.bump_token();
         self.items.clear();
@@ -178,7 +175,7 @@ impl ListModel {
         )
     }
 
-    /// 批量删除后刷新的第一步：用第一页替换整份缓存（1.x `refreshAfterRemoval`）。
+    /// 批量删除后刷新的第一步：用第一页替换整份缓存。
     /// 第一页落地后再调用 [`Self::refetch_view`] 补视图范围。
     pub fn refresh_after_removal(&mut self) -> FetchRequest {
         self.bump_token();
@@ -251,7 +248,7 @@ impl ListModel {
         true
     }
 
-    /// 删掉一行并把后面的下标前移（单条删除、在收藏里取消收藏、移出当前分组，1.x `removeItemById`）。
+    /// 删掉一行并把后面的下标前移（单条删除、在收藏里取消收藏、移出当前分组）。
     pub fn remove_by_id(&mut self, id: &str) -> Option<Removed> {
         let removed = self.index_of(id)?;
         self.bump_token();
@@ -275,7 +272,7 @@ impl ListModel {
         })
     }
 
-    /// 在本地合并一条记录的改动（收藏、置顶标记、便签、分组，1.x `patchItemById`）。返回它的下标。
+    /// 在本地合并一条记录的改动（收藏、置顶标记、便签、分组）。返回它的下标。
     pub fn patch_by_id(&mut self, id: &str, patch: impl FnOnce(&mut ListItem)) -> Option<usize> {
         let index = self.index_of(id)?;
         let item = self.items.get_mut(&index)?;
@@ -387,7 +384,7 @@ impl ListModel {
         }
     }
 
-    /// 1.x `fetchRange` 的判定部分：对齐、跳过已加载或正在加载的范围，登记新请求。
+    /// 请求范围的判定部分：对齐、跳过已加载或正在加载的范围，登记新请求。
     fn fetch(
         &mut self,
         raw_start: i64,
@@ -432,7 +429,7 @@ impl ListModel {
     }
 }
 
-/// 把请求范围对齐到页边界并夹到总数以内；`raw_end < 0` 时不请求（1.x `normalizeFetchRange`）。
+/// 把请求范围对齐到页边界并夹到总数以内；`raw_end < 0` 时不请求。
 /// 返回半开区间。总数未知（0）时按请求的结束位置估计。
 fn normalize_fetch_range(raw_start: i64, raw_end: i64, total: usize) -> Option<Range<usize>> {
     if raw_end < 0 {
@@ -454,7 +451,6 @@ fn normalize_fetch_range(raw_start: i64, raw_end: i64, total: usize) -> Option<R
 }
 
 /// 两次请求之间后端顺序可能变了：新页里出现的 id 若还留在缓存的别处，以新页为准删掉旧位置
-/// （1.x `dropStaleDuplicates`）。
 fn drop_stale_duplicates(
     items: &mut HashMap<usize, Arc<ListItem>>,
     range: &Range<usize>,

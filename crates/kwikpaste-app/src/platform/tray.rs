@@ -1,6 +1,6 @@
-//! 托盘：tray-icon + muda（1.x 也用的同一系 crate），在主线程创建，由 GPUI 的消息循环派发。
+//! 托盘：tray-icon + muda，在主线程创建，由 GPUI 的消息循环派发。
 //!
-//! 与 1.x 相同：菜单是「打开剪贴板」「偏好设置…」「退出快贴」，文案取 `kwikpaste_core::i18n::tray`，跟随
+//! ：菜单是「打开剪贴板」「偏好设置…」「退出快贴」，文案取 `kwikpaste_core::i18n::tray`，跟随
 //! `appearance.language`；显隐跟随 `general.trayIcon`；Windows 左键单击按 `general.trayClick`
 //! 打开窗口，macOS 左键弹菜单。事件经专用线程阻塞 `recv()` 转进 `async_channel`，
 //! 线程里只转发、不碰 GPUI。

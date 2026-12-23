@@ -1,7 +1,6 @@
 //! 展示层：把数据库记录加工成列表卡片、预览面板直接用的数据。
 //!
-//! 逻辑从 1.4.0 的命令层（`commands/clipboard.rs`）下沉而来，输出与 1.4.0 发给前端的 JSON 一致，
-//! `tests/fixtures/presenter/` 下的 golden 夹具就是按 1.4.0 的加工规则录的。
+//! `tests/fixtures/presenter/` 下的 golden 夹具锁定加工结果，任何规则变更都由夹具比对确认。
 
 mod files;
 mod html;
@@ -12,12 +11,12 @@ mod view;
 
 pub use files::FileIconResult;
 pub use html::{
-    parse_preview_html, PreviewBlock, PreviewDocument, PreviewInline, PreviewInlineStyle,
+    PreviewBlock, PreviewDocument, PreviewInline, PreviewInlineStyle, parse_preview_html,
 };
 pub use list::display_created_at;
 pub use preview::{
-    ClipboardPreviewFileEntry, ClipboardPreviewPayload, PreviewContentMetrics, PreviewWordChip,
-    PREVIEW_FILE_ENTRY_LIMIT,
+    ClipboardPreviewFileEntry, ClipboardPreviewPayload, PREVIEW_FILE_ENTRY_LIMIT,
+    PreviewContentMetrics, PreviewWordChip,
 };
 pub use text::{is_armored_block, mask_sensitive_line, mask_sensitive_text};
 pub use view::{
@@ -25,7 +24,7 @@ pub use view::{
 };
 
 pub(crate) use files::{resolve_file_icon_path, single_image_file};
-pub(crate) use list::{present_list_item, ListContext};
+pub(crate) use list::{ListContext, present_list_item};
 pub(crate) use preview::{
     build_image_text_preview, build_preview_payload, preview_content_metrics,
 };
@@ -40,7 +39,7 @@ pub struct ImageDisplaySize {
 }
 
 /// 按缩略图规则（最长边不超过 [`THUMBNAIL_MAX`]）和显示高度上限算出图片卡片的显示尺寸，
-/// 与 1.x 前端 `ImageCard` 的占位尺寸一致。缩略图到达前后布局不变，列表不跳动。
+/// 缩略图到达前后布局不变，列表不跳动。
 /// 记录缺宽高时按 `max_height` 见方。
 pub fn image_display_size(
     width: Option<i64>,

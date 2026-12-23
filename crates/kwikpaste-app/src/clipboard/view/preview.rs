@@ -1,4 +1,4 @@
-//! 预览窗（1.x `pages/Preview` 与 `window/preview.rs`）：卡片旁边的一个独立的不激活窗口，头部是标题、
+//! 预览窗：卡片旁边的一个独立的不激活窗口，头部是标题、
 //! 说明、文本方式切换和类型标签，内容是大图、长文本（纯文本或选词）、HTML 的结构化文档、RTF 的纯文本、
 //! 文件列表。
 //!
@@ -609,7 +609,7 @@ impl PreviewPanel {
             .into_any_element()
     }
 
-    /// 文本方式切换（1.x antd `Segmented size="small"`）。
+    /// 文本方式切换。
     fn view_switch(&self, cx: &mut Context<Self>) -> AnyElement {
         let segment = |view: PreviewTextView, key: &str, cx: &mut Context<Self>| {
             segment(key, self.text_view == view, cx).on_click(cx.listener(
@@ -1366,7 +1366,7 @@ fn image_meta(payload: &PreviewPayload) -> SharedString {
     SharedString::from(format!("{dimensions}{size} · {}", t("preview:image.hint")))
 }
 
-/// 类型标签的文案 key（1.x `clipboard:types.{subKind ?? kind}`）。
+/// 类型标签的文案 key。
 /// 头部小号分段切换里的一段：选中段在亮色里是浮起的白块（带一层极淡的影），暗色里是亮一档的填充。
 /// 双击文本正文进入编辑（图片的单击看大图对应）；单击留给滚动和链接。
 fn edit_on_double_click(
@@ -1415,7 +1415,7 @@ fn segment(key: &str, selected: bool, cx: &App) -> Stateful<Div> {
         .child(label)
 }
 
-/// 分段切换的底框（1.x antd `Segmented size="small"`）。
+/// 分段切换的底框。
 fn segmented(segments: impl IntoIterator<Item = Stateful<Div>>, cx: &App) -> AnyElement {
     let tokens = theme::semantic(cx);
 

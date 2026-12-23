@@ -25,7 +25,10 @@ impl Default for UiStrings {
 
 impl Global for UiStrings {}
 
-/// 界面语言，同时决定 gpui-component 内置文案（输入框菜单、日期等）用哪种语言。
+/// 组件层的语言适配枚举，同时决定 gpui-component 内置文案（输入框菜单、日期等）用哪种语言。
+///
+/// 应用内规范语言类型是 `kwikpaste_core::settings::Language`（`i18n::Language` 重新导出），
+/// 由应用的 `i18n::inject_ui_strings` 集中转换成这里；组件层不重复定义界面语言。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UiLocale {
     #[default]

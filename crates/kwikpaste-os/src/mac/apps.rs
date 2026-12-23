@@ -1,4 +1,4 @@
-//! macOS 的应用识别（1.x `clipboard/source.rs` 与 `apps_registry.rs` 的 `mod macos`）。
+//! macOS 的应用识别。
 //! 应用 id 是 bundle id，显示名取本地化名称。
 
 use std::collections::HashSet;

@@ -1,4 +1,4 @@
-//! Windows 的按键注入（1.x `keystroke/windows.rs`）。
+//! Windows 的按键注入。
 
 use std::io;
 

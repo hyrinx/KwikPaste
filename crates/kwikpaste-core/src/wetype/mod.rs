@@ -6,14 +6,14 @@ mod tests;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 pub use kwikpaste_ext_protocol::WeTypeDevice;
 use kwikpaste_ext_protocol::{
-    WeTypeCommand as Command, WeTypeContent as Content, WeTypeEvent as Event,
-    WETYPE_MAX_IMAGE_BYTES, WETYPE_MAX_TEXT_BYTES,
+    WETYPE_MAX_IMAGE_BYTES, WETYPE_MAX_TEXT_BYTES, WeTypeCommand as Command,
+    WeTypeContent as Content, WeTypeEvent as Event,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};

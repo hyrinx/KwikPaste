@@ -18,7 +18,7 @@ pub(crate) use queue::TranslateService;
 use crate::db::items::{content_hash, find_item_by_id};
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::error::AppError;
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::ops::CopyOutcome;
 use crate::presenter::{ClipboardAction, ClipboardItemView};
 use crate::root::CoreInner;

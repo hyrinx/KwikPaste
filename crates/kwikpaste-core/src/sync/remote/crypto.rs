@@ -1,12 +1,12 @@
 //! 组密钥的派生、条目 id、条目与设备信息的加解密，以及 HLC（REMOTE.md §5）。
 
-use anyhow::{anyhow, Context};
-use base64::engine::general_purpose::STANDARD;
+use anyhow::{Context, anyhow};
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
-use rand::rngs::OsRng;
 use rand::RngCore;
+use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -271,9 +271,11 @@ mod tests {
         ] {
             assert!(keys.open_entry(id, kind, hlc, &sealed).is_err());
         }
-        assert!(GroupKeys::new([8; KEY_LEN])
-            .open_entry("e1", "item", "0000000000000001-dev", &sealed)
-            .is_err());
+        assert!(
+            GroupKeys::new([8; KEY_LEN])
+                .open_entry("e1", "item", "0000000000000001-dev", &sealed)
+                .is_err()
+        );
         assert!(unpack(&[0, 0, 0, 9, 1]).is_err());
     }
 

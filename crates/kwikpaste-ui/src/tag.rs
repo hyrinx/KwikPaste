@@ -1,4 +1,4 @@
-//! 标签（antd Tag）、按键徽标（1.x 快捷键列表的 Kbd）与修饰键提示角标（1.x KeyHint）。
+//! 标签（antd Tag）、按键徽标与修饰键提示角标。
 
 use gpui::{
     App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, rems,
@@ -75,7 +75,7 @@ impl RenderOnce for Tag {
     }
 }
 
-/// 一个按键徽标（1.x 快捷键列表：24 px 高、最小 24 px 宽、`rounded-1.5`、`fill-secondary` 底、等宽 12 px）。
+/// 一个按键徽标（24 px 高、最小 24 px 宽、`rounded-1.5`、`fill-secondary` 底、等宽 12 px）。
 #[derive(IntoElement)]
 pub struct Kbd {
     label: SharedString,
@@ -147,7 +147,7 @@ impl RenderOnce for Shortcut {
     }
 }
 
-/// 按住修饰键时显示的角标（1.x KeyHint：16 px、`rounded-1`、`bg-spotlight` 底、12 px 粗体等宽大写、
+/// 按住修饰键时显示的角标（16 px、`rounded-1`、`bg-spotlight` 底、12 px 粗体等宽大写、
 /// `light-solid` 字）。
 #[derive(IntoElement)]
 pub struct KeyHint {

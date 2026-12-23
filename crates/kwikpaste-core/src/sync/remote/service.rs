@@ -9,18 +9,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync::{mpsc, watch, Notify};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinHandle;
 
 use super::client::{
-    encode_frame, ApiError, Client, FrameReader, PairingAnswer, VersionRange, MAX_REQUEST_BYTES,
-    PROTOCOL, STREAM_READ_TIMEOUT,
+    ApiError, Client, FrameReader, MAX_REQUEST_BYTES, PROTOCOL, PairingAnswer, STREAM_READ_TIMEOUT,
+    VersionRange, encode_frame,
 };
-use super::crypto::{parse_hlc, random_key, unpack, DeviceInfo, GroupKeys, HlcClock};
+use super::crypto::{DeviceInfo, GroupKeys, HlcClock, parse_hlc, random_key, unpack};
 use super::entries::{self, Incoming, MetaEntry, Outgoing};
 use super::pairing::{self, JoinGrant};
 use super::settings::{self as remote_settings, SettingsEntry};
@@ -32,7 +32,7 @@ use super::{
 use crate::db::models::{ClipboardItem, Platform};
 use crate::error::{AppError, Result};
 use crate::events::CoreEvent;
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::root::{Core, CoreInner};
 use crate::settings::RemoteSync;
 use crate::sync::engine::{self, ReceiveOptions};

@@ -2,7 +2,7 @@
 use super::protocol::{Request, Response};
 #[cfg(target_os = "windows")]
 pub(super) use crate::extensions::process::peak_private_usage;
-pub(super) use crate::extensions::process::{kill, ChildHandle};
+pub(super) use crate::extensions::process::{ChildHandle, kill};
 use std::{io, path::Path, time::Duration};
 
 pub(super) struct Client {

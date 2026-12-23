@@ -856,7 +856,7 @@ mod tests {
         }
     }
 
-    /// core 展示层的 golden 输出（1.4.0 的列表 JSON）原样能读成 [`ListItem`]。
+    /// core 展示层的 golden 输出原样能读成 [`ListItem`]。
     #[test]
     fn core_golden_list_payloads_parse() {
         for json in [

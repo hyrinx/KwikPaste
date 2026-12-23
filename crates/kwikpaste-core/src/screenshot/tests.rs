@@ -1,6 +1,6 @@
 use super::*;
 use crate::ocr::protocol::TextLine;
-use crate::testing::{block_on, sample_png, Fixture};
+use crate::testing::{Fixture, block_on, sample_png};
 
 #[test]
 fn only_files_under_the_screenshot_directory_are_accepted() {

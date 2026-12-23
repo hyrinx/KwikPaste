@@ -13,22 +13,22 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, watch, Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, watch};
 
 use super::discovery::{Discovery, DiscoveryEvent};
 use super::engine::{self, EchoFilter};
-use super::identity::{self, device_id_for, DeviceIdentity};
+use super::identity::{self, DeviceIdentity, device_id_for};
 use super::pairing::{self, PairingCode, Role, Transcript};
 use super::peers::{PeerStore, TrustedPeer};
 use super::protocol::{
-    from_hex, incompatibility, to_hex, DeviceInfo, Incompatibility, Intent, Message, RejectReason,
-    VersionRange, MAX_HEADER_BYTES, SUPPORTED,
+    DeviceInfo, Incompatibility, Intent, MAX_HEADER_BYTES, Message, RejectReason, SUPPORTED,
+    VersionRange, from_hex, incompatibility, to_hex,
 };
-use super::transport::{handshake, Handshaken, SecureReader, SecureWriter, HANDSHAKE_TIMEOUT};
+use super::transport::{HANDSHAKE_TIMEOUT, Handshaken, SecureReader, SecureWriter, handshake};
 use super::{current_platform, default_device_name, effective_device_name};
 use crate::db::models::{ClipboardKind, Platform};
 use crate::error::{AppError, Result};
@@ -653,11 +653,7 @@ impl Shared {
     fn max_attachment(&self) -> u64 {
         self.core().map_or(0, |core| {
             let lan = core.settings.snapshot().sync.lan;
-            if lan.image {
-                lan.max_image_bytes()
-            } else {
-                0
-            }
+            if lan.image { lan.max_image_bytes() } else { 0 }
         })
     }
 
@@ -2045,11 +2041,7 @@ fn rank_addresses(addresses: &mut [SocketAddr], local: &[Ipv4Addr]) {
             let same_subnet = local
                 .iter()
                 .any(|local| local.octets()[..3] == ip.octets()[..3]);
-            if same_subnet {
-                0
-            } else {
-                1
-            }
+            if same_subnet { 0 } else { 1 }
         }
         IpAddr::V6(ip) if ip.is_unicast_link_local() => 3,
         IpAddr::V6(_) => 2,
@@ -2155,7 +2147,7 @@ mod tests {
     fn live_captures_and_skips_wait_for_image_preparation() {
         use crate::clipboard::{ClipboardPayload, ImagePayload};
         use crate::db::models::ClipboardKind;
-        use crate::testing::{block_on, sample_png, Fixture};
+        use crate::testing::{Fixture, block_on, sample_png};
 
         let fixture = Fixture::new();
         let core = fixture.start();
@@ -2225,7 +2217,7 @@ mod tests {
 
     #[test]
     fn failed_receive_does_not_advance_watermark() {
-        use crate::testing::{block_on, Fixture};
+        use crate::testing::{Fixture, block_on};
 
         let fixture = Fixture::new();
         let core = fixture.start();

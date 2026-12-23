@@ -1,5 +1,5 @@
 //! 派生队列与结果写入；只使用会话专用连接，不占用主池的页缓存。
-use super::protocol::{Outcome, TextLine, MAX_TEXT_CHARS};
+use super::protocol::{MAX_TEXT_CHARS, Outcome, TextLine};
 use anyhow::Result;
 use sqlx::SqliteConnection;
 

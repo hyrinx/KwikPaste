@@ -13,5 +13,5 @@ pub use delta::SettingsDelta;
 pub use lenient::SettingsLoadReport;
 pub use model::*;
 pub use panel::*;
-pub(crate) use store::read_replacement;
 pub use store::SettingsStore;
+pub(crate) use store::read_replacement;

@@ -50,7 +50,7 @@ pub(crate) fn quick_action_glyph(action: QuickAction) -> (IconName, SharedString
     (icon, t(&format!("clipboard:quickActions.{key}")))
 }
 
-/// 一个快捷动作按钮的图标、文案和颜色（1.x `resolveItemActionPresentation`）。
+/// 一个快捷动作按钮的图标、文案和颜色。
 fn presentation(
     tokens: &SemanticTokens,
     action: QuickAction,
@@ -258,7 +258,7 @@ impl ClipboardList {
             .into_any_element()
     }
 
-    /// 多选时卡片上的复选框；受删除保护的记录不可选（1.x `disabled={!canDelete}`）。
+    /// 多选时卡片上的复选框；受删除保护的记录不可选。
     pub(super) fn checkbox(&self, item: &ListItem, can_delete: bool) -> AnyElement {
         Checkbox::new(ElementId::Name(format!("check-{}", item.id).into()))
             .checked(self.selection.is_checked(&item.id))
@@ -356,7 +356,7 @@ impl ClipboardList {
             .into_any_element()
     }
 
-    /// 页脚：左侧当前项序号与总条数，右侧多选入口、快捷键列表和偏好设置（1.x `Footer.tsx`）；
+    /// 页脚：左侧当前项序号与总条数，右侧多选入口、快捷键列表和偏好设置；
     /// 多选时换成多选栏。
     pub(super) fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.selection.active() {
@@ -454,7 +454,7 @@ impl ClipboardList {
             .into_any_element()
     }
 
-    /// 多选栏（1.x `SelectionBar.tsx`）：左侧已选条数或操作提示，右侧全选、粘贴、删除、取消。
+    /// 多选栏：左侧已选条数或操作提示，右侧全选、粘贴、删除、取消。
     fn render_selection_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = theme::semantic(cx);
         let count = self.selection.count();

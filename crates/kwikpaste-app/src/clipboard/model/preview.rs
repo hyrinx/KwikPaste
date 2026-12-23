@@ -1,4 +1,4 @@
-//! 预览窗的模型（1.x `window/preview.rs` 的几何与 `pages/Preview` 的排版规则）：面板尺寸按内容度量算，
+//! 预览窗的模型：面板尺寸按内容度量算，
 //! 放在卡片的左右（按指针在主窗口的哪一半）或上下，夹在显示器内；文本按面板宽度和正文字体折成行；
 //! 选词按起点到当前词连续勾选或取消。除了用文字系统量宽的几个函数，都是纯函数，可以 headless 单测。
 
@@ -426,7 +426,7 @@ fn text_height(rows: u32) -> f64 {
     f64::from(rows) * TEXT_ROW_HEIGHT + TEXT_VERTICAL_PADDING
 }
 
-/// 拆词视图按内容宽度模拟 flex 折行（1.x `words_content_height`）：`chips` 是（估算宽度、前面是否换段）。
+/// 拆词视图按内容宽度模拟 flex 折行：`chips` 是（估算宽度、前面是否换段）。
 fn words_height(chips: &[(f64, bool)], content_width: f64) -> f64 {
     if chips.is_empty() || content_width <= 0. {
         return EMPTY_HEIGHT;
@@ -624,7 +624,7 @@ pub fn utf16_range(text: &str, start: u32, end: u32) -> Range<usize> {
     byte_start.min(byte_end)..byte_end
 }
 
-/// 字节数的显示（1.x `formatBytes`）：1024 进位，10 以下保留一位小数。
+/// 字节数的显示：1024 进位，10 以下保留一位小数。
 pub fn format_bytes(value: i64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut size = value.max(0) as f64;
@@ -640,7 +640,7 @@ pub fn format_bytes(value: i64) -> String {
     )
 }
 
-/// 选词（1.x `useWordSelection`）：按下的词决定这一笔是勾选还是取消，拖过的区间跟着变。
+/// 选词：按下的词决定这一笔是勾选还是取消，拖过的区间跟着变。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WordSelection {
     selected: BTreeSet<usize>,

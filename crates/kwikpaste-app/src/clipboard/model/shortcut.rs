@@ -1,4 +1,4 @@
-//! 快捷键的显示文案，移植自 1.x `utils/shortcut.ts` 的 `formatShortcutDisplay`：按 `+` 拆开，
+//! 快捷键的显示文案：按 `+` 拆开，
 //! 每个键换成平台写法，Windows 用 `+` 连起来、macOS 符号直接拼接（`CmdOrCtrl+Backspace` → Windows `Ctrl+⌫`、macOS `⌘⌫`）。
 
 use kwikpaste_core::settings::{PanelAction, Shortcuts, effective_panel_keys};
@@ -46,7 +46,7 @@ fn display_for(pattern: &str, mac: bool) -> String {
         .join(if mac { "" } else { "+" })
 }
 
-/// 1.x `KEY_DISPLAY`；不在表里的单个字符转大写，其余原样。
+/// 键名显示表；不在表里的单个字符转大写，其余原样。
 fn key_display(key: &str, mac: bool) -> String {
     let pick = |macos: &str, other: &str| (if mac { macos } else { other }).to_owned();
 

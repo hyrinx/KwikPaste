@@ -4,7 +4,7 @@
 //! [`super::transport`] 分块加密。消息是带 `type` 标签的枚举：不认识的类型、读不懂的消息都跳过，
 //! 以后加新消息（比如同步收藏、备注）不用换大版本。
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use serde::{Deserialize, Serialize};
 
 use crate::db::models::{ClipboardKind, ClipboardSubKind, Platform};

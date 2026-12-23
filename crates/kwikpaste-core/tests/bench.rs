@@ -10,7 +10,7 @@ use std::time::Instant;
 use chrono::{Local, Utc};
 use kwikpaste_core::clipboard::rules::CompiledRules;
 use kwikpaste_core::clipboard::{
-    build_item_with_settings, ClipboardPayload, ImageStore, TextPayload,
+    ClipboardPayload, ImageStore, TextPayload, build_item_with_settings,
 };
 use kwikpaste_core::db::items::{delete_items, query_items_page, upsert_item};
 use kwikpaste_core::db::models::{
@@ -22,8 +22,8 @@ use kwikpaste_core::settings::{Capture, Sensitive};
 use kwikpaste_core::{
     AppEnv, AppInfo, Core, CoreOptions, CorePaths, CoreRuntime, EventSink, NoopSink,
 };
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
 async fn open(path: &str) -> SqlitePool {
     SqlitePoolOptions::new()

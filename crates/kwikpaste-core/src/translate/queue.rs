@@ -12,7 +12,7 @@ use kwikpaste_ext_protocol::{
     TranslateResponse,
 };
 
-use super::{config, languages, load, save, translatable, TranslationState};
+use super::{TranslationState, config, languages, load, save, translatable};
 use crate::db::models::ClipboardItem;
 use crate::events::CoreEvent;
 use crate::extensions::process::{self, ChildHandle, ProcessHost};

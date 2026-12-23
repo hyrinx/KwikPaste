@@ -13,5 +13,5 @@ pub mod texts;
 pub mod view;
 
 pub use data::{KaomojiCategoryId, KaomojiTab, tabs};
-pub use texts::{KaomojiLanguage, KaomojiTexts, set_texts, texts};
+pub use texts::{KaomojiTexts, set_texts, texts};
 pub use view::{KaomojiEvent, KaomojiLayout, KaomojiPaths, KaomojiView};

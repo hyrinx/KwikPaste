@@ -1,8 +1,8 @@
-//! 卡片右键菜单（1.x `menu/clipboard_item.rs` 与 Windows 上的自绘菜单窗）：画在面板窗口里，不抢前台。
+//! 卡片右键菜单：画在面板窗口里，不抢前台。
 //!
 //! 整个列表只挂一个右键菜单：按下右键时指针下的卡片就是悬停中的那张，菜单在下一帧按它构建；
-//! 指针下没有卡片（空白处、页脚）或在多选时为空，不弹出。动作、顺序、快捷键提示与 1.x 相同，
-//! 处理与 1.x `handleMenuActionRef` 相同；“移动到分组”的子菜单勾着当前分组，再点一次移出分组。
+//! 指针下没有卡片（空白处、页脚）或在多选时为空，不弹出。动作、顺序、快捷键提示与当前保持一致，
+//! “移动到分组”的子菜单勾着当前分组，再点一次移出分组。
 
 use std::sync::Arc;
 
@@ -164,7 +164,7 @@ impl ClipboardList {
         Some(entries)
     }
 
-    /// 执行右键菜单里的动作（1.x `handleMenuActionRef`）。
+    /// 执行右键菜单里的动作。
     pub fn run_menu_action(
         &mut self,
         item: Arc<ListItem>,
@@ -216,7 +216,6 @@ impl ClipboardList {
     }
 
     /// 移到分组或移出分组（`None`）。在别的分组视图里移走的记录立即移出列表，其余只更新分组
-    /// （1.x `handleMoveToGroup`）。
     pub fn move_to_group(
         &mut self,
         item: Arc<ListItem>,
@@ -257,7 +256,7 @@ impl ClipboardList {
     }
 }
 
-/// 图片另存为（1.x `save_clipboard_image_to_file`）：默认放在下载文件夹，文件名是复制时间。
+/// 图片另存为：默认放在下载文件夹，文件名是复制时间。
 /// 系统对话框打开期间点它不会让面板隐藏（见 [`pin`]）。提示显示在 `window` 里。
 pub(in crate::clipboard::view) fn save_image(
     future: BoxFuture<'static, anyhow::Result<ImageSave>>,

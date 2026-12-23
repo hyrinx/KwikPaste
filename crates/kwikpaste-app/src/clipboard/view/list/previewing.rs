@@ -1,4 +1,4 @@
-//! 预览窗的开合（1.x `useClipboardPreviewController`）。
+//! 预览窗的开合。
 //!
 //! - 悬停：指针停在卡片上（显示后指针真的动过）`hoverDelayMs` 后打开；已有悬停预览时换卡片立即换内容；
 //!   离开卡片 240 ms 后关，期间指针进了预览窗就不关。
@@ -41,7 +41,7 @@ use crate::{
     i18n::t,
 };
 
-/// 离开卡片后等这么久再关（1.x `HOVER_HIDE_BUFFER_MS`），留时间把指针挪进预览窗。
+/// 离开卡片后等这么久再关，留时间把指针挪进预览窗。
 const HIDE_BUFFER: Duration = Duration::from_millis(240);
 /// 键盘预览换当前项后等卡片布局稳定再打开。
 const FOLLOW_DELAY: Duration = Duration::from_millis(32);
@@ -657,7 +657,7 @@ impl ClipboardList {
         true
     }
 
-    /// 对这一条做了操作（粘贴、复制、删除……）：正在预览它就关掉（1.x 各处的 `closePreview`）。
+    /// 对这一条做了操作（粘贴、复制、删除……）：正在预览它就关掉。
     pub(super) fn close_preview_of(&mut self, id: &str, cx: &mut Context<Self>) {
         let previewing = self
             .previewing
@@ -682,7 +682,7 @@ impl ClipboardList {
         }
     }
 
-    /// 预览里选中的词，原文或译文（Enter / Mod+C 作用于它们，1.x `getPreviewWordsFragment`）。
+    /// 预览里选中的词，原文或译文（Enter / Mod+C 作用于它们）。
     pub fn preview_words(&self, cx: &gpui::App) -> Option<(Arc<str>, ClipboardFragment)> {
         let (id, _) = self.previewing.session.as_ref()?;
         let panel = self.previewing.window.as_ref()?.panel.read(cx);
@@ -736,7 +736,7 @@ impl ClipboardList {
         .detach();
     }
 
-    /// 粘贴或复制预览里选中的词，然后关掉预览（1.x `pasteSelection` / `copySelection`）。
+    /// 粘贴或复制预览里选中的词，然后关掉预览。
     pub fn use_preview_words(&mut self, paste: bool, cx: &mut Context<Self>) {
         let Some((id, fragment)) = self.preview_words(cx) else {
             return;

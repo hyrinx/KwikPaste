@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// 拖出的内容。图片记录拖原图文件（与 1.x 相同），所以只有文本和文件两种。
+/// 拖出的内容。图片记录拖原图文件，所以只有文本和文件两种。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DragData {
     /// 纯文本必有；`html`、`rtf` 有值时一并提供，接收方按自己的偏好取（Word 取 RTF，浏览器、

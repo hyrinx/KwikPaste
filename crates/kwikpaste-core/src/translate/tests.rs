@@ -1,6 +1,6 @@
 use super::*;
 use crate::clipboard::{ClipboardPayload, TextPayload};
-use crate::testing::{block_on, Fixture};
+use crate::testing::{Fixture, block_on};
 
 fn text_item(core: &Core, text: &str) -> ClipboardItem {
     let payload = ClipboardPayload::Text(TextPayload {
@@ -136,11 +136,13 @@ fn translation_shows_only_for_the_current_content_while_enabled() {
     assert!(card.available_actions.contains(&ClipboardAction::Translate));
     assert!(block_on(core.copy_translation(&id)).is_err());
     block_on(core.restore_original_content(&id)).unwrap();
-    assert!(block_on(core.list_item(&id))
-        .unwrap()
-        .unwrap()
-        .translation
-        .is_some());
+    assert!(
+        block_on(core.list_item(&id))
+            .unwrap()
+            .unwrap()
+            .translation
+            .is_some()
+    );
 
     // 清除译文。
     block_on(core.clear_translations()).unwrap();

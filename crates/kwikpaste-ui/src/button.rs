@@ -29,7 +29,7 @@ pub enum ButtonKind {
     Primary,
     /// antd `type="primary" danger`：危险操作的确认按钮。
     Danger,
-    /// antd 默认按钮加 `danger`：容器底色，错误色描边和文字（1.x 多选栏的“删除”）。
+    /// antd 默认按钮加 `danger`：容器底色，错误色描边和文字。
     DangerOutline,
     /// antd `type="text"`：无底无边，悬停出现填充色；图标按钮多用它。
     Ghost,

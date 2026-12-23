@@ -167,7 +167,7 @@ mod tests {
     use super::super::payload::ImagePayload;
     use super::super::read::ClipboardReader;
     use super::*;
-    use crate::clipboard::{build_item, ImageStore, WritebackGuard};
+    use crate::clipboard::{ImageStore, WritebackGuard, build_item};
     use crate::db::models::Platform;
     use chrono::Utc;
 

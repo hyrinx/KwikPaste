@@ -1,6 +1,6 @@
 //! 远程同步的图片压缩（REMOTE.md §6.3）：缩到最长边、libwebp 有损编码，再和无损 WebP 比，取小的。
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
 use image::{ExtendedColorType, ImageEncoder as _};

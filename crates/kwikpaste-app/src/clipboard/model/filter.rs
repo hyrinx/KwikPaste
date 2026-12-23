@@ -1,4 +1,4 @@
-//! 列表的筛选条件，移植自 1.x `clipboardViewState`（范围、分类、自定义分组、搜索词）
+//! 列表的筛选条件：范围、分类、自定义分组、搜索词。
 //! 与 `Group.tsx` 的切换规则。
 
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use kwikpaste_core::settings::GroupBarEntry;
 
 use super::item::{ItemKind, ListItem, SubKind};
 
-/// 范围：全部或收藏，始终有一个选中（1.x `ClipboardRange`）。
+/// 范围：全部或收藏，始终有一个选中。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Range {
     #[default]
@@ -255,8 +255,8 @@ impl ListFilter {
         setting && !self.favorites() && self.group_id.is_none() && !self.searching()
     }
 
-    /// 一条新记录可能出现在当前视图里吗（1.x `shouldRefreshCurrentGroup`）。`group_id` 是它自动归入的分组。
-    /// 与 1.x 一样不看搜索词：搜索时有新记录也回到顶部刷新。
+    /// 一条新记录可能出现在当前视图里吗。`group_id` 是它自动归入的分组。
+    /// 不看搜索词：搜索时有新记录也回到顶部刷新。
     pub fn may_include(&self, kind: Option<ItemKind>, group_id: Option<&str>) -> bool {
         if self.favorites()
             || self
@@ -315,8 +315,7 @@ impl ListFilter {
             || item.file_rows().iter().any(|row| contains(&row.name))
     }
 
-    /// ←/→：在分组栏显示的分类里循环；还没选分类时从方向对应的一端进入（1.x
-    /// `selectAdjacentCategory`）。分类都隐藏了时没有可选的。
+    /// ←/→：在分组栏显示的分类里循环；还没选分类时从方向对应的一端进入。。分类都隐藏了时没有可选的。
     pub fn adjacent_category(&self, forward: bool, categories: &[Category]) -> Option<Category> {
         let count = categories.len();
         if count == 0 {
@@ -352,7 +351,6 @@ impl ListFilter {
 }
 
 /// Tab / Shift+Tab：在可见的自定义分组之间循环；没有选中分组时正向取第一个、反向取最后一个
-/// （1.x `selectAdjacentCustomGroup`）。
 pub fn adjacent_group(
     groups: &[Arc<str>],
     current: Option<&str>,

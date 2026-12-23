@@ -6,10 +6,10 @@
 
 use std::net::{IpAddr, SocketAddr, SocketAddrV6};
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use mdns_sd::{IfKind, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
 
-use super::protocol::{VersionRange, SERVICE_TYPE};
+use super::protocol::{SERVICE_TYPE, VersionRange};
 use crate::db::models::Platform;
 
 const TXT_ID: &str = "id";

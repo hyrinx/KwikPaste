@@ -9,7 +9,7 @@ mod helper;
 #[cfg(target_os = "windows")]
 pub use helper::{run_helper, set_helper_exe};
 
-use image::{codecs::png::PngEncoder, ColorType, ImageEncoder};
+use image::{ColorType, ImageEncoder, codecs::png::PngEncoder};
 
 /// App 图标 / 文件类型图标统一默认像素尺寸。
 /// 256 覆盖 Retina 下 ~96–128pt 高清显示（列表卡片 + 拖拽预览同源），
@@ -128,11 +128,11 @@ mod exe_icon {
 
     use file_icon_provider::Icon;
     use windows_sys::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP,
+        BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
+        DeleteObject, GetDIBits, GetObjectW, HBITMAP,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        DestroyIcon, GetIconInfo, PrivateExtractIconsW, HICON, ICONINFO,
+        DestroyIcon, GetIconInfo, HICON, ICONINFO, PrivateExtractIconsW,
     };
 
     pub(super) fn extract(path: &Path, size: u32) -> Option<Icon> {

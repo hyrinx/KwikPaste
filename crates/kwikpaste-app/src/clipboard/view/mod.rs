@@ -42,7 +42,7 @@ pub use panel::{ClipboardPanel, PanelIntent};
 /// 主窗口的 key context。Windows 上面板收不到键盘消息，平台层的钩子用 `Window::dispatch_keystroke`
 /// 把按键注入面板窗口，按焦点所在的路径匹配这里的绑定；列表和搜索框都在这个 context 之下。
 pub const KEY_CONTEXT: &str = "ClipboardPanel";
-/// 搜索框外层的 key context：输入框聚焦时 ↑/↓/Enter/Esc/Tab 交给列表（1.x `data-allow-global-keyboard`）。
+/// 搜索框外层的 key context：输入框聚焦时 ↑/↓/Enter/Esc/Tab 交给列表。
 pub const SEARCH_CONTEXT: &str = "ClipboardSearch";
 
 actions!(

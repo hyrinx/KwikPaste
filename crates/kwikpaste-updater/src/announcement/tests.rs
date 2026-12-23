@@ -1,4 +1,4 @@
-//! 公告的解析、筛选、挑选与记忆（从 1.x 移植），对话框按钮排布，以及经本地 HTTP 服务的完整流程。
+//! 公告的解析、筛选、挑选与记忆，对话框按钮排布，以及经本地 HTTP 服务的完整流程。
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -212,7 +212,7 @@ fn remembered_state_survives_and_stays_bounded() {
     assert!(load_state(&path).shown.is_empty());
 }
 
-/// 与 1.x 的四种排布一致；只有「不再提醒」按钮算 `Dismissed`，Esc / 关闭永远是 `Closed`。
+/// 四种排布；只有「不再提醒」按钮算 `Dismissed`，Esc / 关闭永远是 `Closed`。
 #[test]
 fn prompt_buttons_follow_the_frozen_layout() {
     let roles = |value: serde_json::Value| -> Vec<ButtonRole> {

@@ -1,4 +1,4 @@
-//! 低级鼠标钩子（`WH_MOUSE_LL`），两项功能共用一个钩子线程（与 1.x 相同）：
+//! 低级鼠标钩子（`WH_MOUSE_LL`），两项功能共用一个钩子线程：
 //!
 //! - 窗外点击隐藏：面板可见期间，在本进程窗口以外按下鼠标就通知宿主隐藏面板。面板从不激活，
 //!   系统不会给它失焦通知，只能在全局监听按下。点击本身不吞，照常落到目标窗口。光标下的顶层窗口
@@ -325,7 +325,7 @@ fn button_of(message: u32, mouse_data: u32) -> Option<(TriggerButton, bool)> {
     }
 }
 
-/// 判定唤起按键怎么处理这个事件；只更新按下状态，开合面板与补发按下留给调用方（与 1.x 相同）。
+/// 判定唤起按键怎么处理这个事件；只更新按下状态，开合面板与补发按下留给调用方。
 /// `yield_press` 在唤起按键按下时调用，返回真表示这次让给前台应用（全屏或列表里的应用）：按下放行，
 /// 松开随之放行。
 fn judge(
@@ -378,7 +378,7 @@ fn judge(
 }
 
 /// 偏移超过拖动阈值的两倍才算拖动：`SM_CXDRAG` 不随显示缩放变化，高缩放屏上按下滚轮带出的抖动
-/// 就可能超过它（与 1.x 相同）。
+/// 就可能超过它。
 fn beyond_drag_threshold(origin: POINT, point: POINT) -> bool {
     let (width, height) = unsafe { (GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG)) };
 

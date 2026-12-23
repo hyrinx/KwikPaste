@@ -2,7 +2,7 @@
 use super::*;
 use crate::clipboard::{ClipboardPayload, ImagePayload, TextPayload};
 use crate::db::models::ClipboardItemQuery;
-use crate::testing::{block_on, sample_png, Fixture};
+use crate::testing::{Fixture, block_on, sample_png};
 use serde_json::json;
 
 fn fake(core: &Core) -> mpsc::Receiver<Command> {
@@ -266,20 +266,24 @@ fn intentional_skip_acknowledges_but_import_failure_does_not() -> anyhow::Result
         },
     )?;
     assert_eq!(receiver.try_recv()?, Command::Acknowledge);
-    assert!(block_on(core.list_items(ClipboardItemQuery::default()))?
-        .list
-        .is_empty());
-    assert!(event(
-        &core,
-        Event::Received {
-            from_uin: 8,
-            from_name: "Phone".into(),
-            content: Content::Image {
-                path: "missing".into()
+    assert!(
+        block_on(core.list_items(ClipboardItemQuery::default()))?
+            .list
+            .is_empty()
+    );
+    assert!(
+        event(
+            &core,
+            Event::Received {
+                from_uin: 8,
+                from_name: "Phone".into(),
+                content: Content::Image {
+                    path: "missing".into()
+                }
             }
-        }
-    )
-    .is_err());
+        )
+        .is_err()
+    );
     assert!(receiver.try_recv().is_err());
     block_on(core.shutdown())?;
     Ok(())
@@ -456,9 +460,11 @@ fn messages_from_this_computers_official_client_are_not_recorded() -> anyhow::Re
         },
     )?;
     assert_eq!(receiver.try_recv()?, Command::Acknowledge);
-    assert!(block_on(core.list_items(ClipboardItemQuery::default()))?
-        .list
-        .is_empty());
+    assert!(
+        block_on(core.list_items(ClipboardItemQuery::default()))?
+            .list
+            .is_empty()
+    );
     block_on(core.shutdown())?;
     Ok(())
 }
@@ -490,9 +496,10 @@ fn while_the_official_client_runs_the_bridge_only_records() -> anyhow::Result<()
     assert_eq!(receiver.try_recv()?, Command::Acknowledge);
     let list = block_on(core.list_items(ClipboardItemQuery::default()))?.list;
     // 列表视图不带正文，按来源确认这条已入库。
-    assert!(list
-        .iter()
-        .any(|view| view.item.origin_device_id.as_deref() == Some("wetype:7")));
+    assert!(
+        list.iter()
+            .any(|view| view.item.origin_device_id.as_deref() == Some("wetype:7"))
+    );
     assert_eq!(fixture.clipboard.snapshot().text, None);
     block_on(core.shutdown())?;
     Ok(())

@@ -10,11 +10,11 @@ use crate::clipboard::{MemoryClipboard, MemoryState};
 use crate::db::models::ClipboardItemQuery;
 use crate::env::AppEnv;
 use crate::events::CoreEvent;
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::paths::CorePaths;
 use crate::root::Core;
 use crate::settings::Theme;
-use crate::testing::{block_on, sample_png, Fixture};
+use crate::testing::{Fixture, block_on, sample_png};
 use crate::window_state::WindowGeometry;
 
 fn store(core: &Core, state: MemoryState) -> String {
@@ -120,9 +120,11 @@ fn change_and_reset_storage_location_move_data_and_rebase_every_store() {
         event,
         CoreEvent::SettingsUpdated { delta, .. } if delta.touches("appearance.theme")
     )));
-    assert!(events
-        .iter()
-        .any(|event| matches!(event, CoreEvent::ClipboardReloaded)));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, CoreEvent::ClipboardReloaded))
+    );
 
     // 切换后采集与设置都写到新位置。
     let after = store(&core, text("captured after the move"));
@@ -431,10 +433,11 @@ fn clean_resource_cache_runs_while_paused_but_waits_for_cleanup() {
     assert_eq!(result.removed_files, 1);
     assert_eq!(result.removed_bytes, 10);
     assert!(!icons.join("stale.png").exists());
-    assert!(core
-        .image_origin_path(&image_item.content)
-        .unwrap()
-        .is_file());
+    assert!(
+        core.image_origin_path(&image_item.content)
+            .unwrap()
+            .is_file()
+    );
     assert!(block_on(core.find_item(&image_id)).unwrap().is_some());
     block_on(core.shutdown()).unwrap();
 }

@@ -4,8 +4,7 @@ use sqlx::SqlitePool;
 use crate::db::models::ClipboardGroup;
 use crate::error::Result;
 
-const LIST_GROUPS_SQL: &str =
-    "SELECT id, name, icon, is_hidden, sort_order, created_at, updated_at FROM clipboard_groups \
+const LIST_GROUPS_SQL: &str = "SELECT id, name, icon, is_hidden, sort_order, created_at, updated_at FROM clipboard_groups \
      ORDER BY sort_order ASC, created_at ASC";
 
 /// 列出全部分组，按 `sort_order` 升序（同序时按 `created_at` 兜底，保证顺序稳定）。

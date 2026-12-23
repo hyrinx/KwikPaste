@@ -437,7 +437,7 @@ mod windows_png {
     /// 读剪贴板上的图片并按 [`crate::imaging`] 的上限解码。格式的先后与 clipboard-rs 相同：
     /// 注册格式 `PNG`，再 `CF_DIBV5`、`CF_DIB`（系统会在几种位图格式之间互相合成）。
     pub(super) fn read_image() -> Result<RustImageData> {
-        use clipboard_win::formats::{RawData, CF_DIB, CF_DIBV5};
+        use clipboard_win::formats::{CF_DIB, CF_DIBV5, RawData};
 
         if let Some(format) = clipboard_win::register_format(super::PNG_FORMAT) {
             if clipboard_win::is_format_avail(format.get()) {

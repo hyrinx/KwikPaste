@@ -1,5 +1,5 @@
 use super::*;
-use crate::testing::{block_on, Fixture};
+use crate::testing::{Fixture, block_on};
 
 fn staged(temp: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
     let path = temp.path().join(name);
@@ -153,12 +153,16 @@ fn unknown_ids_and_unsafe_versions_do_not_touch_staged_file() {
     let temp = tempfile::tempdir().unwrap();
     let store = ExtensionStore::load(temp.path().join("extensions"));
     let source = staged(&temp, "first", b"first");
-    assert!(store
-        .install("../ocr", "1.0.0", OCR_PROTOCOL, &source)
-        .is_err());
-    assert!(store
-        .install("ocr", "../state", OCR_PROTOCOL, &source)
-        .is_err());
+    assert!(
+        store
+            .install("../ocr", "1.0.0", OCR_PROTOCOL, &source)
+            .is_err()
+    );
+    assert!(
+        store
+            .install("ocr", "../state", OCR_PROTOCOL, &source)
+            .is_err()
+    );
     assert!(source.exists());
     assert!(!store.dir.exists());
 }
@@ -248,15 +252,19 @@ fn real_ocr_install_disable_reinstall_and_uninstall_take_effect_without_restart(
         assert!(std::time::Instant::now() < deadline, "{status:?}");
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert!(block_on(core.image_text(&item.id))
-        .unwrap()
-        .unwrap()
-        .to_ascii_lowercase()
-        .contains("kwikpaste"));
+    assert!(
+        block_on(core.image_text(&item.id))
+            .unwrap()
+            .unwrap()
+            .to_ascii_lowercase()
+            .contains("kwikpaste")
+    );
     block_on(core.set_extension_enabled("ocr", false)).unwrap();
-    assert!(block_on(core.image_text_preview(&item.id))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_preview(&item.id))
+            .unwrap()
+            .is_none()
+    );
     assert!(block_on(core.copy_image_text(&item.id)).is_err());
     assert!(block_on(core.image_text(&item.id)).unwrap().is_some());
     // 安装前必须回收自己启动的子进程，否则 Windows 会锁定其可执行文件。
@@ -283,9 +291,11 @@ fn real_ocr_install_disable_reinstall_and_uninstall_take_effect_without_restart(
     assert!(!core.installed_extensions()["ocr"].enabled);
     block_on(core.set_extension_enabled("ocr", true)).unwrap();
     assert!(core.ocr_enabled());
-    assert!(block_on(core.image_text_preview(&item.id))
-        .unwrap()
-        .is_some());
+    assert!(
+        block_on(core.image_text_preview(&item.id))
+            .unwrap()
+            .is_some()
+    );
     block_on(core.uninstall_extension("ocr")).unwrap();
     assert!(!core.ocr_enabled());
     assert!(!core.paths().extensions_dir().join("ocr").exists());
@@ -352,9 +362,11 @@ fn installing_a_tier_replaces_even_disabled_tiers_but_not_system_ocr() {
         store.set_enabled(id, false).unwrap();
         assert_eq!(store.resolve_ocr(), store.resolve("ocr"));
         let missing = temp.path().join("missing");
-        assert!(store
-            .install("ocr-tiny", "2.0.0", OCR_PROTOCOL, &missing)
-            .is_err());
+        assert!(
+            store
+                .install("ocr-tiny", "2.0.0", OCR_PROTOCOL, &missing)
+                .is_err()
+        );
         assert_eq!(
             store.list(),
             installed

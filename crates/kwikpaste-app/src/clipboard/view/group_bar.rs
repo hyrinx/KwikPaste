@@ -659,7 +659,7 @@ fn look(
     ))
 }
 
-/// 自定义分组的右键菜单：编辑、隐藏、删除（1.x `buildGroupActionMenuItems`）。
+/// 自定义分组的右键菜单：编辑、隐藏、删除。
 fn group_menu(group: &Group, entity: gpui::WeakEntity<GroupBar>) -> Vec<MenuEntry> {
     let edit = group.clone();
     let hide = group.clone();

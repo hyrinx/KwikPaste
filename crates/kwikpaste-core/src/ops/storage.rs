@@ -18,7 +18,7 @@ use crate::db::overview::HistoryOverview;
 use crate::disk::{available_space, dir_size, file_size};
 use crate::error::{AppError, Result};
 use crate::events::CoreEvent;
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::paths::{CorePaths, StorageLocation};
 use crate::root::{Core, CoreInner};
 use crate::settings::{Settings, SettingsDelta};

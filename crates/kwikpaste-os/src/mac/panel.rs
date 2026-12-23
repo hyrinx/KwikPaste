@@ -21,7 +21,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use crate::geometry::{Point, Rect, Size, follow_cursor};
 use kwikpaste_core::window_state::WindowGeometry;
 
-/// 材质（透明）面板的圆角，与 1.x 面板相同。
+/// 材质（透明）面板的圆角。
 const MATERIAL_CORNER_RADIUS: f64 = 16.;
 
 /// 切成不进 Dock、也不出现在 Cmd-Tab 中的辅助应用策略。
@@ -490,7 +490,7 @@ impl Panel {
     }
 
     /// 保持可见但放弃 key window：固定面板粘贴时 panel 仍是 key 会吞掉 ⌘V，让出后键焦点回到前台应用
-    /// （1.x `resign_clipboard_panel_key`）。之后点一下面板就重新成为 key。
+    /// 之后点一下面板就重新成为 key。
     pub fn resign_key(&self) {
         if let Some(window) = self.window() {
             window.resignKeyWindow();

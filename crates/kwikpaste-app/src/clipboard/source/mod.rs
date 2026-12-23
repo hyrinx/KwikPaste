@@ -93,7 +93,7 @@ pub trait ClipboardSource: Send + Sync + 'static {
     /// 取一页列表载荷（core 已经裁剪、脱敏，并算好文件条目、可用动作等）。
     fn list(&self, query: ListQuery) -> BoxFuture<'static, anyhow::Result<Page>>;
 
-    /// 确保图片记录的缩略图存在并返回路径（1.x `get_clipboard_image_path(fileName, thumbnail: true)`）。
+    /// 确保图片记录的缩略图存在并返回路径。
     /// 列表载荷只带已生成的缩略图，没有时卡片先画骨架再调这里。
     fn thumbnail(&self, file_name: Arc<str>) -> BoxFuture<'static, anyhow::Result<PathBuf>>;
 

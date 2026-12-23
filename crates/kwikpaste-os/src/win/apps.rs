@@ -1,4 +1,4 @@
-//! Windows 的应用识别（1.x `clipboard/source.rs` 与 `apps_registry.rs` 的 `mod windows`）。
+//! Windows 的应用识别。
 //! 应用 id 是 exe 绝对路径，显示名是 exe 文件名去扩展名。
 
 use std::collections::HashSet;

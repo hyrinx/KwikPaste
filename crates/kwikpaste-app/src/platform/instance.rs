@@ -109,7 +109,7 @@ async fn handle(invocation: &Invocation, commands: &Sender<PanelCommand>, cx: &m
     if selftest::enabled(selftest::PLATFORM) && handle_selftest(args, commands, cx).await {
         return;
     }
-    // 备份文件 → 导入，重复的自启 → 忽略，其它 → 偏好设置（与 1.x 相同），交给 UI。
+    // 备份文件 → 导入，重复的自启 → 忽略，其它 → 偏好设置，交给 UI。
     if let Some(request) = host::request_for_invocation(args, &invocation.cwd) {
         cx.update(|cx| host::dispatch(cx, request));
     }

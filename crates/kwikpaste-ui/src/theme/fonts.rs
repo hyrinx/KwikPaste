@@ -1,4 +1,4 @@
-//! 字体栈：与 1.x（antd `fontFamily` 加 Chromium 回退）看起来一致。
+//! 字体栈：antd `fontFamily` 加 Chromium 回退。
 //!
 //! Windows 不能用 `.SystemUIFont`：GPUI 把它解析成图标标题字体，中文系统上是
 //! “Microsoft YaHei UI”，西文字形会变。所以显式写 Segoe UI，中文、Emoji、符号各自回退；

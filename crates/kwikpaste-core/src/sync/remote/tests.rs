@@ -3,11 +3,11 @@
 use std::sync::Mutex;
 
 use chrono::Utc;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqlitePoolOptions;
 
-use super::crypto::{pack, GroupKeys, Hlc, KEY_LEN};
+use super::crypto::{GroupKeys, Hlc, KEY_LEN, pack};
 use super::entries::{self, Incoming, ItemEntry, MetaEntry};
 use super::settings::{self, SettingsEntry};
 use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
@@ -16,7 +16,7 @@ use crate::root::Core;
 use crate::settings::{TextSizeLevel, Theme};
 use crate::sync::engine::{EchoFilter, ReceiveOptions};
 use crate::sync::protocol::{WireItem, WireKind};
-use crate::testing::{block_on, Fixture};
+use crate::testing::{Fixture, block_on};
 
 fn keys() -> GroupKeys {
     GroupKeys::new([5; KEY_LEN])
@@ -56,9 +56,11 @@ fn incoming_settings_apply_without_echo() {
             )
             .await?;
         }
-        assert!(settings::changed_leaves(&pool, &keys, &core.settings())
-            .await?
-            .is_empty());
+        assert!(
+            settings::changed_leaves(&pool, &keys, &core.settings())
+                .await?
+                .is_empty()
+        );
 
         let theme_id = keys.settings_id("all", "/appearance/theme");
         let theme = |value: &str| SettingsEntry {
@@ -68,9 +70,11 @@ fn incoming_settings_apply_without_echo() {
         };
         assert!(settings::apply_incoming(&core.0, &theme_id, &hlc(2), theme("dark")).await?);
         assert_eq!(core.settings().appearance.theme, Theme::Dark);
-        assert!(settings::changed_leaves(&pool, &keys, &core.settings())
-            .await?
-            .is_empty());
+        assert!(
+            settings::changed_leaves(&pool, &keys, &core.settings())
+                .await?
+                .is_empty()
+        );
 
         // 旧的、范围和本机划分不一致的、只属于本机的都不应用。
         assert!(!settings::apply_incoming(&core.0, &theme_id, &hlc(1), theme("light")).await?);
@@ -133,9 +137,11 @@ fn incoming_settings_apply_without_echo() {
             1
         );
         state::confirm(&pool, entry_id, settings::KIND, &hlc(4)).await?;
-        assert!(settings::changed_leaves(&pool, &keys, &core.settings())
-            .await?
-            .is_empty());
+        assert!(
+            settings::changed_leaves(&pool, &keys, &core.settings())
+                .await?
+                .is_empty()
+        );
         Ok(())
     });
 }
@@ -332,9 +338,11 @@ fn local_changes_stay_pending_until_the_server_takes_them() {
             1
         );
         state::confirm(&pool, &row.entry_id, "item", &row.hlc).await?;
-        assert!(state::history_item_ids(&pool, true, true, true)
-            .await?
-            .is_empty());
+        assert!(
+            state::history_item_ids(&pool, true, true, true)
+                .await?
+                .is_empty()
+        );
 
         // 「同步全部历史」打开之前收藏的记录：服务器已有这条记录，收藏还要补传。
         crate::db::items::set_item_favorite(&pool, &item.id, true).await?;
@@ -344,18 +352,22 @@ fn local_changes_stay_pending_until_the_server_takes_them() {
                 .len(),
             1
         );
-        assert!(state::history_item_ids(&pool, true, true, false)
-            .await?
-            .is_empty());
+        assert!(
+            state::history_item_ids(&pool, true, true, false)
+                .await?
+                .is_empty()
+        );
         let favorite = MetaEntry {
             item_key: state::key_of(&item),
             field: "favorite".into(),
             value: json!(true),
         };
         entries::local_meta(&pool, &keys, favorite, hlc(7)).await?;
-        assert!(state::history_item_ids(&pool, true, true, true)
-            .await?
-            .is_empty());
+        assert!(
+            state::history_item_ids(&pool, true, true, true)
+                .await?
+                .is_empty()
+        );
         Ok(())
     });
 }

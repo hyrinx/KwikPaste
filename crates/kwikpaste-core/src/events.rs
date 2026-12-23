@@ -1,6 +1,6 @@
 //! core 通知宿主的事件。
 //!
-//! 对应 1.x 里 `app.emit` 发给前端的领域事件；宿主收到后自行决定刷新哪些界面、执行哪些系统级副作用。
+//! core 发出的领域事件；宿主收到后自行决定刷新哪些界面、执行哪些系统级副作用。
 
 use std::sync::Arc;
 
@@ -43,7 +43,7 @@ pub enum CoreEvent {
     TranslationChanged {
         id: Option<String>,
     },
-    /// 一条记录入库或命中已有内容（1.x `clipboard://updated` 的 `{ id, kind, deduplicated }`）。
+    /// 一条记录入库或命中已有内容。
     ClipboardUpserted {
         id: String,
         kind: ClipboardKind,
@@ -52,30 +52,30 @@ pub enum CoreEvent {
         /// 复用已有记录时为 `None`。
         group_id: Option<String>,
     },
-    /// 自动或手动清理删掉了记录（1.x `clipboard://updated` 的 `{ cleanup }`），列表需要整体刷新。
+    /// 自动或手动清理删掉了记录，列表需要整体刷新。
     ClipboardCleaned {
         removed: u64,
     },
-    /// 设置已落盘（1.x `settings://updated`）。`delta` 说明这次改了哪些部分，宿主据此重注册快捷键、
+    /// 设置已落盘。`delta` 说明这次改了哪些部分，宿主据此重注册快捷键、
     /// 重建托盘、切换材质、同步自启等。
     SettingsUpdated {
         settings: Arc<Settings>,
         delta: SettingsDelta,
     },
-    /// 清理状态变化（1.x `cleanup://status`）。
+    /// 清理状态变化。
     CleanupStatus(CleanupStatus),
-    /// 自定义分组增删改或排序变了（1.x `clipboard-groups://updated`），分组栏需要重新拉取。
+    /// 自定义分组增删改或排序变了，分组栏需要重新拉取。
     GroupsUpdated,
-    /// 历史数据整体换了一份：切换存储位置、导入备份（1.x `clipboard://updated` 的 `{ imported: true }`）。
+    /// 历史数据整体换了一份：切换存储位置、导入备份。
     /// 列表、分组栏、来源应用都要重新拉取。
     ClipboardReloaded,
-    /// 局域网同步状态变了（启停、设备上下线、配对码、附近设备，1.x `sync://lan-state`），
+    /// 局域网同步状态变了（启停、设备上下线、配对码、附近设备），
     /// 偏好页需要时用 [`crate::Core::lan_sync_state`] 重新取。
     LanSyncChanged,
     /// 远程同步状态变了（启停、连接状态、设备、配对码、额度、历史上传进度、最近同步时间），
     /// 偏好页需要时用 [`crate::Core::remote_sync_state`] 重新取。
     RemoteSyncChanged,
-    /// 别的设备用本机配对码配对成功（1.x `sync://lan-paired`）。
+    /// 别的设备用本机配对码配对成功。
     LanDevicePaired {
         name: String,
     },

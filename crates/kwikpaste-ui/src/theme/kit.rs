@@ -102,7 +102,7 @@ pub fn theme_color(p: &Palette, s: &SemanticTokens) -> ThemeColor {
     // 聚焦与展开时的边框：比常态描边深一档的中性色，不用主色（光晕在 `apply` 里关掉）。
     color.ring = c(s.text.faint);
     color.scrollbar = transparent;
-    // 1.x OverlayScrollbars 的滑块：quaternary，悬停 tertiary。
+    // 滚动条滑块：quaternary，悬停 tertiary。
     color.scrollbar_thumb = c(s.text.faint);
     color.scrollbar_thumb_hover = c(s.text.muted);
     color.secondary = c(s.fill.subtle);

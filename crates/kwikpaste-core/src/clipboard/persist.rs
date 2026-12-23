@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use crate::db::apps::upsert_app;
-use crate::db::items::{upsert_item, UpsertResult};
+use crate::db::items::{UpsertResult, upsert_item};
 use crate::db::models::{ClipboardApp, ClipboardItem};
 use crate::error::Result;
 use crate::events::CoreEvent;

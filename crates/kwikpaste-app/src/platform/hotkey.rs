@@ -1,4 +1,4 @@
-//! 全局热键：global-hotkey（1.x 也用同一个 crate）。
+//! 全局热键：global-hotkey。
 //!
 //! - 切换面板：设置 `shortcuts.openClipboard`（快捷键字面量，如 `Alt+C`，用
 //!   `HotKey::try_from` 解析，与 1.x 一致）。
@@ -33,7 +33,7 @@ const DEVELOPMENT_TOGGLE: &str = "Control+Alt+Shift+F9";
 /// 同理，偏好快捷键出厂默认的 Alt+X 在开发构建里换成它。
 const DEVELOPMENT_PREFERENCE: &str = "Control+Alt+Shift+F8";
 
-/// 快速粘贴的数字键与条目序号（从 0 起），与 1.x 相同：1…9 是第 1…9 条，0 是第 10 条。
+/// 快速粘贴的数字键与条目序号（从 0 起），：1…9 是第 1…9 条，0 是第 10 条。
 const QUICK_PASTE_KEYS: [(&str, i64); 10] = [
     ("1", 0),
     ("2", 1),

@@ -1,8 +1,8 @@
-//! 列表控制器：当前项、键盘移动、数字提示和刷新策略，移植自 1.x `List.tsx` 的逻辑部分。
+//! 列表控制器：当前项、键盘移动、数字提示和刷新策略。
 //!
 //! - 当前项（“选中”）只有一个：没有显式选中时，第一个可见的项就是当前项；
 //!   指针移进卡片就把它设为当前项，键盘和指针共用一个选中。
-//! - ↑/↓ 夹在首尾、不循环；目标行没加载时先发请求，这一次移动作废（与 1.x 相同）。
+//! - ↑/↓ 夹在首尾、不循环；目标行没加载时先发请求，这一次移动作废。
 //! - 剪贴板有新内容时：面板隐藏时立即重拉第一页（再显示总会回到顶部，显示时数据已经是新的）；
 //!   显示中不在顶部只记挂起，回到顶部的那一帧再刷新（附录 D L3）。已有记录被复用时例外：
 //!   就地重拉当前范围，让它马上离开原位、排到顶部，视口锚点由视图保持。
@@ -45,7 +45,7 @@ pub enum ListUpdate {
     },
     /// 清理删掉了 `removed` 条。
     Cleaned { removed: u64 },
-    /// 历史数据整体换了一份：导入备份、切换存储位置（core `ClipboardReloaded`，1.x `imported`）。
+    /// 历史数据整体换了一份：导入备份、切换存储位置（core `ClipboardReloaded`）。
     Reloaded,
     /// 图片文字识别有了进展或开关变了（core `OcrChanged`）：刷新搜索结果和图片能力。
     ImageTextChanged,
@@ -115,7 +115,7 @@ impl ListController {
         self.picked.as_ref()
     }
 
-    /// 指针移进卡片：它成为当前项（1.x 的 hover 与键盘共用选中）。返回选中是否变了。
+    /// 指针移进卡片：它成为当前项。返回选中是否变了。
     pub fn hover(&mut self, id: &Arc<str>) -> bool {
         if self.selected.as_ref() == Some(id) {
             return false;
@@ -150,7 +150,7 @@ impl ListController {
         model.get(self.first_visible)
     }
 
-    /// 处理 ↑/↓（1.x `getNextKeyboardIndex` + `getNextKeyboardTarget`）。
+    /// 处理 ↑/↓。
     pub fn navigate(
         &mut self,
         nav: Nav,
@@ -179,7 +179,7 @@ impl ListController {
         }
     }
 
-    /// 删除记录后的选中（1.x `getSelectedIdAfterDelete`）：删的是当前项时选下一项，到底时选上一项；
+    /// 删除记录后的选中：删的是当前项时选下一项，到底时选上一项；
     /// 删的不是当前项时保持原样。在模型删除之前调用。
     pub fn select_after_delete(&mut self, model: &ListModel, deleted_id: &str) {
         let Some(deleted) = model.index_of(deleted_id) else {
@@ -222,7 +222,7 @@ impl ListController {
             .map(|slot| self.first_visible + slot)
     }
 
-    /// 列表变化的处理决定（1.x `handleClipboardUpdated` + `requestReloadAtTop`）。
+    /// 列表变化的处理决定。
     pub fn on_update(&mut self, update: &ListUpdate, visible: bool, at_top: bool) -> UpdateAction {
         let reset_selection = match update {
             ListUpdate::Cleaned { .. } | ListUpdate::Reloaded => true,
@@ -285,7 +285,7 @@ impl ListController {
         self.pending_reload
     }
 
-    /// 每帧调用：到顶且有挂起的刷新时消费它（1.x `consumeDeferredReloadAtTop`，附录 D L3）。
+    /// 每帧调用：到顶且有挂起的刷新时消费它。
     pub fn take_reload_at_top(&mut self, at_top: bool) -> bool {
         if !self.pending_reload || !at_top {
             return false;

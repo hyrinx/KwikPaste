@@ -6,7 +6,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::clipboard::FileCategory;
-use crate::clipboard::{get_icon_cache_key, icon_png, FileIconStore, DIR_CACHE_KEY};
+use crate::clipboard::{DIR_CACHE_KEY, FileIconStore, get_icon_cache_key, icon_png};
 use crate::db::models::Platform;
 use crate::error::{AppError, Result};
 

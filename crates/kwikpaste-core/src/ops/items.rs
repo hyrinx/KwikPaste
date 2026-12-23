@@ -3,31 +3,31 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use chrono::{DateTime, Local, TimeZone, Utc};
 use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::clipboard::{
-    self, build_item_with_settings, materialize_source, resolve_fragment, select_words,
-    split_words, validate_image_file_name, ClipboardFragment, ClipboardPayload, ClipboardReader,
-    WordSplit,
+    self, ClipboardFragment, ClipboardPayload, ClipboardReader, WordSplit,
+    build_item_with_settings, materialize_source, resolve_fragment, select_words, split_words,
+    validate_image_file_name,
 };
 use crate::db::items::{
-    clear_items, delete_item, delete_items, find_item_by_id, find_item_id_at,
-    increment_item_use_count, list_item_refs, mark_item_favorite, reorder_item,
+    ReorderAnchor, ReorderSection, clear_items, delete_item, delete_items, find_item_by_id,
+    find_item_id_at, increment_item_use_count, list_item_refs, mark_item_favorite, reorder_item,
     restore_item_original_content, toggle_item_favorite, toggle_item_pinned, touch_item_last_used,
-    update_item_group, update_item_note, update_item_text_content, ReorderAnchor, ReorderSection,
+    update_item_group, update_item_note, update_item_text_content,
 };
 use crate::db::models::{
     ClipboardItem, ClipboardItemQuery, ClipboardItemRef, ClipboardKind, Platform,
 };
-use crate::db::overview::{clear_scope, ClearScope};
+use crate::db::overview::{ClearScope, clear_scope};
 use crate::error::{AppError, Result};
 use crate::events::CoreEvent;
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::platform::PlatformServices;
 use crate::root::{Core, CoreInner};
 use crate::sync::remote::{self, MetaChange};
@@ -799,7 +799,7 @@ impl Core {
     }
 
     /// 手动读取当前剪贴板并入库（「重新读取」）。与监听走同一条入库路径；
-    /// 不按忽略列表过滤，也不做回环抑制判断（与 1.x 相同）。剪贴板为空或按设置不收录时返回 `None`。
+    /// 不按忽略列表过滤，也不做回环抑制判断。剪贴板为空或按设置不收录时返回 `None`。
     pub async fn read_clipboard_now(&self) -> Result<Option<CapturedItem>> {
         let core = self.clone();
         self.hop(async move {

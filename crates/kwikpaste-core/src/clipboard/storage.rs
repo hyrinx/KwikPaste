@@ -951,12 +951,14 @@ mod file_image_tests {
         std::fs::write(&path, encode(900, 300, image::ImageFormat::Png)).unwrap();
 
         let thumb = store.ensure_file_thumbnail(&path).unwrap();
-        assert!(thumb.starts_with(
-            temp.path()
-                .join("resources")
-                .join("clipboard-images")
-                .join(FILE_THUMBNAILS_DIR)
-        ));
+        assert!(
+            thumb.starts_with(
+                temp.path()
+                    .join("resources")
+                    .join("clipboard-images")
+                    .join(FILE_THUMBNAILS_DIR)
+            )
+        );
         assert_eq!(image_file_dimensions(&thumb), Some((THUMBNAIL_MAX, 100)));
         assert_eq!(store.file_thumbnail_path(&path), Some(thumb.clone()));
         assert_eq!(store.ensure_file_thumbnail(&path).unwrap(), thumb);
@@ -970,9 +972,11 @@ mod file_image_tests {
         let text = temp.path().join("notes.png");
         std::fs::write(&text, b"not an image").unwrap();
         assert!(store.ensure_file_thumbnail(&text).is_err());
-        assert!(store
-            .ensure_file_thumbnail(&temp.path().join("missing.png"))
-            .is_err());
+        assert!(
+            store
+                .ensure_file_thumbnail(&temp.path().join("missing.png"))
+                .is_err()
+        );
         assert_eq!(store.file_thumbnail_path(temp.path()), None);
     }
 }

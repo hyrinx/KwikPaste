@@ -28,38 +28,38 @@ pub(crate) mod watcher;
 mod write;
 
 pub use app_store::AppIconStore;
-pub use apps_registry::{materialize_source, AppsRegistry};
+pub use apps_registry::{AppsRegistry, materialize_source};
 pub use backend::{
     ClipboardBackend, ClipboardFormat, ClipboardProvider, ClipboardWrite, DecodedImage,
     MemoryClipboard, MemoryState, SystemClipboard, SystemClipboardProvider,
 };
 pub use cleanup::{CleanupPreview, CleanupReport, CleanupStatus, RulePreview, StorageCheck};
 pub use detect::{detect_text_sub_kind, extract_cloud_drive_url, sanitize_css_color};
-pub use favicon::{email_icon_url, favicon_key, FaviconService};
+pub use favicon::{FaviconService, email_icon_url, favicon_key};
 pub use file_category::FileCategory;
 pub use file_icon_store::FileIconStore;
 pub(crate) use fragment::select_words;
 pub use fragment::{
-    fragment_source, preview_quick_snippets, quick_snippets, resolve_fragment, split_words,
-    word_spans, ClipboardFragment, PreviewSnippet, QuickSnippet, SnippetKind, WordSpan, WordSplit,
-    WordToken, MAX_SPLIT_CHARS,
+    ClipboardFragment, MAX_SPLIT_CHARS, PreviewSnippet, QuickSnippet, SnippetKind, WordSpan,
+    WordSplit, WordToken, fragment_source, preview_quick_snippets, quick_snippets,
+    resolve_fragment, split_words, word_spans,
 };
 pub use guard::WritebackGuard;
 #[cfg(target_os = "windows")]
 pub use icon::set_helper_exe;
-pub use icon::{get_icon_cache_key, icon_png, DIR_CACHE_KEY};
+pub use icon::{DIR_CACHE_KEY, get_icon_cache_key, icon_png};
 #[cfg(test)]
 pub use ingest::build_item;
 pub(crate) use ingest::rewrite_text_content;
-pub use ingest::{build_item_with_settings, SUMMARY_MAX_CHARS};
+pub use ingest::{SUMMARY_MAX_CHARS, build_item_with_settings};
 pub(crate) use merge_lines::merge_lines_for_app;
 pub use payload::{ClipboardPayload, ImagePayload, TextPayload};
-pub use read::{png_dimensions, ClipboardReader};
+pub use read::{ClipboardReader, png_dimensions};
 pub use secrets::contains_secret;
 pub(crate) use secrets::{credential_header_spans, secret_spans};
 pub(crate) use storage::FILE_THUMBNAILS_DIR;
 pub use storage::{
-    image_file_dimensions, validate_image_file_name, ImageStore, StoredImage, THUMBNAIL_MAX,
+    ImageStore, StoredImage, THUMBNAIL_MAX, image_file_dimensions, validate_image_file_name,
 };
 pub use tag::TagKind;
 pub use text_tools::TextTool;

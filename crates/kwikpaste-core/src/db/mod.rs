@@ -11,7 +11,7 @@ pub mod retention;
 pub mod state;
 pub mod sync;
 
-pub use init::{init, MIGRATOR};
+pub use init::{MIGRATOR, init};
 pub use path::db_path;
 pub use state::DatabaseState;
 
@@ -19,8 +19,8 @@ pub use state::DatabaseState;
 pub(crate) mod test_support {
     use std::str::FromStr;
 
-    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
     use sqlx::SqlitePool;
+    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
     /// 仓储层单测用的内存库连接池：单连接（保证所有查询命中同一个 in-memory DB）+
     /// 开启外键（验证 `ON DELETE SET NULL`）+ 跑完整 `migrations`。

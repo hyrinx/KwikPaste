@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
+use crate::clipboard::AppIconStore;
 use crate::clipboard::apps_registry::{
     self, merge_app_versions, merge_clipboard_apps, refresh_running_apps, sort_clipboard_apps,
 };
-use crate::clipboard::AppIconStore;
 use crate::db::models::{ClipboardApp, Platform};
 use crate::error::Result;
 use crate::root::Core;

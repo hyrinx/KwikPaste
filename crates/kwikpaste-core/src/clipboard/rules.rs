@@ -309,12 +309,16 @@ pub(crate) mod tests {
         ] {
             assert!(!identity.is_match(bad), "{bad}");
         }
-        assert!(!compile_pattern(TEMPLATES[2].2)
-            .unwrap()
-            .is_match("256.256.256.256"));
-        assert!(compile_pattern(TEMPLATES[3].2)
-            .unwrap()
-            .is_match("地址aa-bb-cc-dd-ee-ff结束"));
+        assert!(
+            !compile_pattern(TEMPLATES[2].2)
+                .unwrap()
+                .is_match("256.256.256.256")
+        );
+        assert!(
+            compile_pattern(TEMPLATES[3].2)
+                .unwrap()
+                .is_match("地址aa-bb-cc-dd-ee-ff结束")
+        );
     }
     #[test]
     fn revision_snapshots_share_compiled_rules_but_new_revision_rebuilds() {

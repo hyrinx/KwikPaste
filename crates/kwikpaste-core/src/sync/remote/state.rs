@@ -9,8 +9,8 @@ use anyhow::Context;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::client::official_url;
 use super::RemoteServerView;
+use super::client::official_url;
 
 const FILENAME: &str = "remote.json";
 

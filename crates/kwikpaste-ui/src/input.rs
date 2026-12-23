@@ -165,7 +165,7 @@ impl TextInput {
             move |view, state, event: &InputEvent, window, cx| {
                 let event = match event {
                     InputEvent::Change => {
-                        // 1.x 搜索框在 compositionstart..compositionend 之间不回调：拼音的中间串
+                        // 搜索框在 compositionstart..compositionend 之间不回调：拼音的中间串
                         // 不该触发查询。组字确认时输入框再发一次 Change，那时已没有标记文本。
                         let composing = state.update(cx, |state, cx| {
                             state.marked_text_range(window, cx).is_some()
@@ -272,7 +272,7 @@ impl Input {
         self
     }
 
-    /// 按住修饰键时搜索图标换成快捷键角标（1.x 搜索框的 `KeyHint hintKey="F"`）；`None` 时显示图标。
+    /// 按住修饰键时搜索图标换成快捷键角标；`None` 时显示图标。
     pub fn hint_key(mut self, key: Option<SharedString>) -> Self {
         self.hint_key = key;
         self

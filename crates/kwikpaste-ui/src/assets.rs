@@ -1,4 +1,4 @@
-//! 资源源：gpui-kit-assets 的默认图标集（组件自带的勾选、下拉箭头等）加上 `icons/` 下从 1.x
+//! 资源源：gpui-kit-assets 的默认图标集（组件自带的勾选、下拉箭头等）加上 `icons/` 下从
 //! iconify 包导出的图标（见 `icons/export-icons.mjs`），以及运行时登记的 SVG（用户导入的分组图标）。
 //! 只内嵌用到的 SVG，不整套打包 lucide。
 
@@ -112,7 +112,7 @@ const EMBEDDED: &[(&str, &[u8])] = embedded![
 /// 运行时登记的 SVG：路径 → 内容。只增不删，条数等于用过的不同自定义图标数。
 static DYNAMIC: LazyLock<Mutex<HashMap<String, Arc<[u8]>>>> = LazyLock::new(Mutex::default);
 
-/// 自定义分组图标的默认值（1.x `DEFAULT_GROUP_ICON`）。
+/// 自定义分组图标的默认值。
 const DEFAULT_GROUP_ICON: &str = "kp-icons/lets-icons-folder.svg";
 
 /// 自定义分组图标的资源路径。`icon` 是分组记录里存的值：预设图标的类名（`i-lets-icons:book`）

@@ -16,7 +16,7 @@ use crate::events::CoreEvent;
 use crate::presenter::ClipboardAction;
 use crate::root::Core;
 use crate::settings::CopySoundTone;
-use crate::testing::{block_on, sample_png, Fixture};
+use crate::testing::{Fixture, block_on, sample_png};
 
 const NO_RETRY: [Duration; 0] = [];
 
@@ -385,9 +385,11 @@ fn delete_group_removes_targeting_rules_and_persists_settings_event() {
     let saved = crate::settings::SettingsStore::new(&fixture.paths, None).unwrap();
     assert_eq!(saved.snapshot().clipboard.auto_group_rules, rules);
     let events = fixture.take_events();
-    assert!(events
-        .iter()
-        .any(|event| matches!(event, CoreEvent::GroupsUpdated)));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, CoreEvent::GroupsUpdated))
+    );
     assert!(events.iter().any(|event| matches!(
         event,
         CoreEvent::SettingsUpdated { settings, delta }
@@ -436,9 +438,11 @@ fn captured_images_store_the_origin_and_thumbnail_lazily() {
     assert_eq!((item.width, item.height), (Some(40), Some(24)));
     assert!(core.image_origin_path(&item.content).unwrap().is_file());
     assert!(!core.image_store().thumbnail_path(&item.content).exists());
-    assert!(block_on(core.ensure_thumbnail(&item.content))
-        .unwrap()
-        .is_file());
+    assert!(
+        block_on(core.ensure_thumbnail(&item.content))
+            .unwrap()
+            .is_file()
+    );
 }
 
 #[test]
@@ -486,10 +490,12 @@ fn copy_and_paste_follow_plain_text_settings_and_reuse() {
     // 默认不计复用：次数不变、不发入库事件，只记下最后使用时间。
     // 后台清理随时可能发出 CleanupStatus，所以只看入库事件。
     assert_eq!(use_count(&core, &id), 1);
-    assert!(!fixture
-        .take_events()
-        .iter()
-        .any(|event| matches!(event, CoreEvent::ClipboardUpserted { .. })));
+    assert!(
+        !fixture
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, CoreEvent::ClipboardUpserted { .. }))
+    );
 
     block_on(core.update_settings(json!({"clipboard": {"content": {
         "pastePlain": true, "updateOnReuse": true, "copyThenHideWindow": true
@@ -582,12 +588,13 @@ fn text_selection_joins_in_list_order_using_full_plain_text() {
         .unwrap();
     assert!(outcome.hide_window);
     assert_eq!(fixture.clipboard.snapshot(), text(&expected));
-    assert!(core
-        .writeback_guard()
-        .should_skip(&crate::db::items::content_hash(
-            ClipboardKind::Text,
-            &expected
-        )));
+    assert!(
+        core.writeback_guard()
+            .should_skip(&crate::db::items::content_hash(
+                ClipboardKind::Text,
+                &expected
+            ))
+    );
     for id in ids {
         assert_eq!(use_count(&core, &id), 2);
     }
@@ -634,13 +641,15 @@ fn selection_of_images_and_files_becomes_one_file_list() {
         })
         .collect();
 
-    assert!(block_on(core.copy_selection(
-        vec![image.clone(), files.clone()],
-        ClipboardItemQuery::default(),
-        false,
-    ))
-    .unwrap()
-    .is_some());
+    assert!(
+        block_on(core.copy_selection(
+            vec![image.clone(), files.clone()],
+            ClipboardItemQuery::default(),
+            false,
+        ))
+        .unwrap()
+        .is_some()
+    );
     assert_eq!(
         fixture.clipboard.snapshot(),
         MemoryState {
@@ -707,12 +716,14 @@ fn mixed_selection_is_refused_without_writing() {
     .unwrap();
     fixture.clipboard.set_text("unchanged".into()).unwrap();
 
-    assert!(block_on(core.copy_selection(
-        vec![first, image.clone()],
-        ClipboardItemQuery::default(),
-        false
-    ))
-    .is_err());
+    assert!(
+        block_on(core.copy_selection(
+            vec![first, image.clone()],
+            ClipboardItemQuery::default(),
+            false
+        ))
+        .is_err()
+    );
     assert_eq!(fixture.clipboard.snapshot(), text("unchanged"));
     assert_eq!(use_count(&core, &image), 1);
 }
@@ -1003,9 +1014,10 @@ fn notes_marks_and_groups() {
     assert!(core.import_group_svg(&svg).is_ok());
     std::fs::write(&svg, "<svg><script/></svg>").unwrap();
     assert!(core.import_group_svg(&svg).is_err());
-    assert!(core
-        .import_group_svg(&fixture.root().join("icon.png"))
-        .is_err());
+    assert!(
+        core.import_group_svg(&fixture.root().join("icon.png"))
+            .is_err()
+    );
 }
 
 #[test]
@@ -1042,10 +1054,12 @@ fn deletes_remove_image_files_and_clears_notify() {
     assert_eq!(block_on(core.clear_items(false, false)).unwrap(), 1);
     assert!(block_on(core.find_item(&b)).unwrap().is_none());
     assert!(block_on(core.find_item(&kept)).unwrap().is_some());
-    assert!(fixture
-        .take_events()
-        .iter()
-        .any(|event| matches!(event, CoreEvent::ClipboardCleaned { removed: 1 })));
+    assert!(
+        fixture
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, CoreEvent::ClipboardCleaned { removed: 1 }))
+    );
 
     let image = copy_in(
         &core,
@@ -1136,7 +1150,7 @@ fn apps_list_merges_running_apps_and_manual_additions() {
 /// 缩略图是缓存，清理缓存时整个清掉，之后照样能重建。
 #[test]
 fn single_image_file_records_preview_like_image_records() {
-    use crate::presenter::{image_display_size, FilesPreviewKind};
+    use crate::presenter::{FilesPreviewKind, image_display_size};
 
     let fixture = Fixture::new();
     let core = fixture.start();
@@ -1328,10 +1342,12 @@ fn text_edit_rebuilds_content_and_search_without_changing_metadata() {
             total
         );
     }
-    assert!(!fixture
-        .take_events()
-        .iter()
-        .any(|event| matches!(event, CoreEvent::ClipboardUpserted { .. })));
+    assert!(
+        !fixture
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, CoreEvent::ClipboardUpserted { .. }))
+    );
 }
 
 #[test]
@@ -1410,9 +1426,10 @@ fn text_edits_restore_first_original_and_clear_snapshot() {
         for view in [refreshed, page.list.into_iter().next().unwrap()] {
             assert!(view.item.has_original);
             assert!(view.item.content.is_empty());
-            assert!(view
-                .available_actions
-                .contains(&ClipboardAction::RestoreOriginal));
+            assert!(
+                view.available_actions
+                    .contains(&ClipboardAction::RestoreOriginal)
+            );
         }
         block_on(core.restore_original_content(&id)).unwrap();
         assert_eq!(
@@ -1422,9 +1439,11 @@ fn text_edits_restore_first_original_and_clear_snapshot() {
         assert!(!block_on(core.find_item(&id)).unwrap().unwrap().has_original);
         let restored = block_on(core.list_item(&id)).unwrap().unwrap();
         assert!(!restored.item.has_original);
-        assert!(!restored
-            .available_actions
-            .contains(&ClipboardAction::RestoreOriginal));
+        assert!(
+            !restored
+                .available_actions
+                .contains(&ClipboardAction::RestoreOriginal)
+        );
         assert_eq!(edit_metadata(&core, &id), metadata);
         assert_eq!(sync_numbers(&core, &id), sync);
         assert!(fixture.take_events().is_empty());

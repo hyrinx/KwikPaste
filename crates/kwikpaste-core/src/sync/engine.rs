@@ -6,13 +6,13 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use chrono::{DateTime, Utc};
 
-use super::protocol::{Message, WireItem, WireKind, WireSubKind, MAX_HEADER_BYTES};
+use super::protocol::{MAX_HEADER_BYTES, Message, WireItem, WireKind, WireSubKind};
 use crate::clipboard::{
-    build_item_with_settings, png_dimensions, write_to_clipboard, ClipboardPayload, ImagePayload,
-    TextPayload,
+    ClipboardPayload, ImagePayload, TextPayload, build_item_with_settings, png_dimensions,
+    write_to_clipboard,
 };
 use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
 use crate::root::CoreInner;
@@ -119,7 +119,9 @@ pub async fn wire_from_item(
             })?
             .len();
             if header_bytes > MAX_HEADER_BYTES {
-                log::info!("lan sync skips text with a header of {header_bytes} bytes over the message limit");
+                log::info!(
+                    "lan sync skips text with a header of {header_bytes} bytes over the message limit"
+                );
                 return Ok(None);
             }
             Ok(Some((wire, Vec::new())))
@@ -451,7 +453,7 @@ fn text_payload(wire: &WireItem) -> anyhow::Result<ClipboardPayload> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{block_on, sample_png, Fixture};
+    use crate::testing::{Fixture, block_on, sample_png};
 
     #[test]
     fn receive_waits_for_clipboard_writeback() {
@@ -527,10 +529,12 @@ mod tests {
         block_on(core.hop({
             let core = core.clone();
             async move {
-                assert!(wire_from_item(&core.0, &item, u64::MAX)
-                    .await
-                    .unwrap()
-                    .is_none());
+                assert!(
+                    wire_from_item(&core.0, &item, u64::MAX)
+                        .await
+                        .unwrap()
+                        .is_none()
+                );
                 let page = collect_catch_up(&core.0, 0, None, u64::MAX).await.unwrap();
                 assert_eq!(page.items.len(), 1);
                 assert_eq!(page.until, 1);
@@ -539,10 +543,12 @@ mod tests {
                 assert!(wire_from_item(&core.0, &item, u64::MAX).await.is_err());
                 std::fs::remove_dir(&path).unwrap();
                 std::fs::write(path, bytes).unwrap();
-                assert!(wire_from_item(&core.0, &item, u64::MAX)
-                    .await
-                    .unwrap()
-                    .is_some());
+                assert!(
+                    wire_from_item(&core.0, &item, u64::MAX)
+                        .await
+                        .unwrap()
+                        .is_some()
+                );
                 Ok(())
             }
         }))
@@ -627,14 +633,16 @@ mod tests {
                 let (wire, attachment) = wire_from_item(&core.0, &plain, 0).await.unwrap().unwrap();
                 assert!(wire.search_text.is_none() && wire.summary.is_none());
                 for live in [true, false] {
-                    assert!(super::super::protocol::encode(
-                        &Message::Push {
-                            item: wire.clone(),
-                            live,
-                        },
-                        &attachment
-                    )
-                    .is_ok());
+                    assert!(
+                        super::super::protocol::encode(
+                            &Message::Push {
+                                item: wire.clone(),
+                                live,
+                            },
+                            &attachment
+                        )
+                        .is_ok()
+                    );
                 }
                 Ok(())
             }

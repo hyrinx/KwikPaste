@@ -15,7 +15,7 @@ pub mod texts;
 pub mod view;
 
 pub use data::{EmojiCategoryId, EmojiTab, tabs};
-pub use texts::{EmojiLanguage, EmojiTexts, set_texts, texts};
+pub use texts::{EmojiTexts, set_texts, texts};
 pub use view::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView};
 
 /// 表情数据已在构建期解析为静态表，这里只保留幂等预热入口（不再解压或解析）。

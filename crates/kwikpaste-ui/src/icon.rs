@@ -1,6 +1,6 @@
 //! 图标。
 //!
-//! 组件常用的 lucide 图标借用 gpui-kit-assets 的默认图标集；默认集里没有的，从 1.x 用的 iconify
+//! 组件常用的 lucide 图标借用 gpui-kit-assets 的默认图标集；默认集里没有的，从 iconify
 //! 包导出到 `icons/`（见 `icons/export-icons.mjs`），由 [`crate::Assets`] 一起提供。自定义分组的
 //! 图标（预设或用户导入的 SVG）不在这里，见 [`crate::group_icon_path`]。
 
@@ -29,20 +29,20 @@ pub enum IconName {
     /// `lucide:chevron-left` / `chevron-right`：大图预览换图。
     ChevronLeft,
     ChevronRight,
-    /// 1.x `i-lucide:circle-check`：复制成功。
+    /// 复制成功。
     CircleCheck,
     /// `lucide:clipboard-list`：分组栏「全部」页签（全部剪贴板记录）。
     ClipboardList,
     CircleX,
-    /// 1.x `i-lucide:clipboard-paste`：粘贴。
+    /// 粘贴。
     ClipboardPaste,
-    /// 1.x `i-lucide:clipboard-type`：纯文本粘贴。
+    /// 纯文本粘贴。
     ClipboardType,
     /// `lucide:clock`：搜索框筛选的时间。
     Clock,
     Close,
     Copy,
-    /// 1.x `i-lucide:copy-check`：复制为纯文本。
+    /// 复制为纯文本。
     CopyCheck,
     Delete,
     /// `lucide:download`：大图预览另存为。
@@ -50,59 +50,59 @@ pub enum IconName {
     Ellipsis,
     ExternalLink,
     Eye,
-    /// 1.x `i-lucide:eye-off`：隐藏分组。
+    /// 隐藏分组。
     EyeOff,
-    /// 1.x `i-lucide:file-symlink`：粘贴为路径。
+    /// 粘贴为路径。
     FileSymlink,
     /// `lucide:filter-x`：清除搜索框筛选。
     FilterX,
     /// `lucide:flag`：emoji 分类「旗帜」。
     Flag,
     Folder,
-    /// 1.x `i-lucide:folder-open`：在文件管理器中显示。
+    /// 在文件管理器中显示。
     FolderOpen,
     Globe,
-    /// 1.x 管理分组里可拖动行的把手（antd Tree `draggable` 的 holder）。
+    /// 管理分组里可拖动行的把手。
     GripVertical,
-    /// 1.x `i-lets-icons:star`：分组栏“收藏”。
+    /// 分组栏“收藏”。
     GroupFavorite,
-    /// 1.x `i-lets-icons:folder-file-alt`：分组栏“文件”。
+    /// 分组栏“文件”。
     GroupFiles,
     /// `lucide:file-text`：分组栏“文档”。
     GroupDocument,
     /// `lucide:cloud`：分组栏“网盘”。
     GroupCloud,
-    /// 1.x `i-lets-icons:img-box`：分组栏“图片”。
+    /// 分组栏“图片”。
     GroupImage,
     GroupVideo,
-    /// 1.x `i-lets-icons:file-dock`：分组栏“文本”。
+    /// 分组栏“文本”。
     GroupText,
     /// `tabler:hand-stop`：颜文字分类「招呼」。
     HandStop,
     Heart,
-    /// 1.x `i-lucide:image-off`：缩略图解码失败。
+    /// 缩略图解码失败。
     ImageOff,
     Inbox,
     Info,
     /// `tabler:mood-happy`：分组栏颜文字入口。
     Kaomoji,
-    /// 1.x `i-lucide:key-round`：敏感内容标记。
+    /// 敏感内容标记。
     KeyRound,
-    /// 1.x `i-lucide:keyboard`：快捷键列表。
+    /// 快捷键列表。
     Keyboard,
     /// `lucide:languages`：译文、翻译按钮。
     Languages,
-    /// 1.x `i-lucide:laptop`：来自 macOS 设备的同步记录。
+    /// 来自 macOS 设备的同步记录。
     Laptop,
     /// `lucide:link`：链接类型。
     Link,
-    /// 1.x `i-lucide:list-checks`：多选。
+    /// 多选。
     ListChecks,
     /// `lucide:list-filter`：搜索框筛选入口。
     ListFilter,
-    /// 1.x `i-lucide:mail`：发送邮件。
+    /// 发送邮件。
     Mail,
-    /// 1.x `i-lucide:monitor`：来自 Windows 设备的同步记录。
+    /// 来自 Windows 设备的同步记录。
     Monitor,
     /// `tabler:mood-angry`：颜文字分类「生气」。
     MoodAngry,
@@ -123,16 +123,16 @@ pub enum IconName {
     /// `lucide:smartphone`：来自手机微信输入法的同步记录。
     Smartphone,
     Moon,
-    /// 1.x `i-lucide:notebook-pen`：便签。
+    /// 便签。
     NotebookPen,
     Palette,
-    /// 1.x `i-lucide:pencil`：编辑分组。
+    /// 编辑分组。
     Pencil,
-    /// 1.x `i-lets-icons:pin`：固定窗口。
+    /// 固定窗口。
     PinWindow,
     /// `lucide:picture-in-picture-2`：贴到屏幕。
     PictureInPicture,
-    /// 1.x `i-ph:push-pin-bold`：置顶标记。
+    /// 置顶标记。
     PushPin,
     Plus,
     /// `lucide:rotate-cw`：大图预览向右旋转。
@@ -147,9 +147,9 @@ pub enum IconName {
     Settings,
     /// `tabler:mood-smile`：emoji 分类「表情」。
     Smile,
-    /// 1.x `i-lucide:settings-2`：管理分组。
+    /// 管理分组。
     Settings2,
-    /// 1.x `i-lets-icons:setting-line`：偏好设置。
+    /// 偏好设置。
     SettingLine,
     /// `lucide:panel-left-close`：左上角布局按钮，单栏（点击展开双栏）。
     PanelLeftClose,
@@ -159,18 +159,18 @@ pub enum IconName {
     Shapes,
     /// `lucide:shrink`：大图预览适应窗口。
     Shrink,
-    /// 1.x `i-lucide:square-arrow-out-up-right`：打开链接。
+    /// 打开链接。
     SquareArrowOutUpRight,
     Star,
     Sun,
-    /// 1.x `i-lucide:text-select`：拆词。
+    /// 拆词。
     TextSelect,
     TextSize,
     /// `i-lucide:triangle-alert`：需要用户处理的提示。
     TriangleAlert,
-    /// 1.x `i-lucide:trash`：删除记录。
+    /// 删除记录。
     Trash,
-    /// 1.x `i-lucide:trash-2`：删除分组。
+    /// 删除分组。
     Trash2,
     /// `lucide:type`：富文本类型。
     Type,
@@ -185,7 +185,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    /// 从 1.x iconify 包导出的图标的资源文件名；其余用 gpui-kit-assets 的默认集。
+    /// 从 iconify 包导出的图标的资源文件名；其余用 gpui-kit-assets 的默认集。
     fn exported(self) -> Option<&'static str> {
         Some(match self {
             Self::Abc => "tabler-abc.svg",
@@ -337,7 +337,7 @@ impl Icon {
         self
     }
 
-    /// 旋转（1.x 置顶按钮的 `-rotate-45`）。
+    /// 旋转。
     pub fn rotate(mut self, radians: Radians) -> Self {
         self.transform = Some(Transformation::rotate(radians));
         self

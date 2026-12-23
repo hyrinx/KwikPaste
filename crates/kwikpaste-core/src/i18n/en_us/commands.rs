@@ -38,11 +38,19 @@ pub fn label(key: Key) -> &'static str {
         Key::PortableStorageFixed => {
             "KwikPaste Portable always keeps its data in the data folder next to the app"
         }
-        Key::StorageInsufficientSpace => "There is not enough free space on the target disk to move your data",
-        Key::StorageSpaceUnavailable => "Cannot read the target disk’s free space. Check folder permissions and connectivity",
+        Key::StorageInsufficientSpace => {
+            "There is not enough free space on the target disk to move your data"
+        }
+        Key::StorageSpaceUnavailable => {
+            "Cannot read the target disk’s free space. Check folder permissions and connectivity"
+        }
         Key::StorageTargetHasData => "The target directory already contains KwikPaste data",
-        Key::StorageInsideInstallDir => "The data directory can't be inside the KwikPaste install folder; it may be deleted on uninstall or reinstall",
-        Key::StorageCustomUnavailable => "The custom data directory is unavailable. Reconnect it and restart KwikPaste before changing directories",
+        Key::StorageInsideInstallDir => {
+            "The data directory can't be inside the KwikPaste install folder; it may be deleted on uninstall or reinstall"
+        }
+        Key::StorageCustomUnavailable => {
+            "The custom data directory is unavailable. Reconnect it and restart KwikPaste before changing directories"
+        }
         Key::OfflineMode => "Offline mode is on. Turn it off in Preferences → General",
         Key::SyncNotRunning => "Turn on LAN sync first",
         Key::SyncInvalidCode => "The pairing code is 6 digits",
@@ -65,14 +73,20 @@ pub fn label(key: Key) -> &'static str {
         Key::SyncSelfPairing => "You can't pair this device with itself",
         Key::RemoteNotConfigured => "This device hasn't joined a sync group",
         Key::RemoteAlreadyConfigured => "This device is already in a sync group. Leave it first",
-        Key::RemoteInvalidUrl => "The server address starts with http:// or https://, like http://192.168.1.8:8686",
-        Key::RemoteUnreachable => "Can't reach the sync server. Check the network and the server address",
+        Key::RemoteInvalidUrl => {
+            "The server address starts with http:// or https://, like http://192.168.1.8:8686"
+        }
+        Key::RemoteUnreachable => {
+            "Can't reach the sync server. Check the network and the server address"
+        }
         Key::RemoteServerError => "The sync server ran into an error. Try again later",
         Key::RemoteServerToken => "The server token is incorrect",
         Key::RemoteRevoked => "This device is no longer in the sync group",
         Key::RemoteCodeInvalid => "The pairing code is invalid or has expired",
         Key::RemoteInviterOffline => "Keep the device showing the pairing code online",
-        Key::RemotePairingTimeout => "The device showing the pairing code didn't respond. Try again",
+        Key::RemotePairingTimeout => {
+            "The device showing the pairing code didn't respond. Try again"
+        }
         Key::RemoteGroupFull => "The sync group has reached its device limit",
         Key::RemoteRateLimited => "Too many requests. Try again later",
         Key::RemoteServerOutdated => "The sync server is outdated. Update the server first",

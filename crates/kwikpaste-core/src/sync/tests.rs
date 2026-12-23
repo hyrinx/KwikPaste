@@ -3,17 +3,17 @@
 
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::protocol::VersionRange;
 use super::*;
 use crate::clipboard::{MemoryClipboard, MemoryState};
 use crate::db::models::{ClipboardItemQuery, ClipboardKind};
 use crate::error::AppError;
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::presenter::ClipboardItemView;
 use crate::settings::Language;
-use crate::testing::{block_on, sample_png, Fixture};
+use crate::testing::{Fixture, block_on, sample_png};
 
 struct Device {
     fixture: Fixture,
@@ -227,11 +227,12 @@ fn paired_devices_sync_live_copies_over_loopback() {
         .into_iter()
         .find(|view| view.item.kind == ClipboardKind::Image)
         .unwrap();
-    assert!(beta
-        .core
-        .image_origin_path(&image.item.content)
-        .unwrap()
-        .is_file());
+    assert!(
+        beta.core
+            .image_origin_path(&image.item.content)
+            .unwrap()
+            .is_file()
+    );
     assert_eq!((image.item.width, image.item.height), (Some(14), Some(9)));
 
     // 取消配对：对方在线时一并移除；已收到的记录仍显示来源设备名。
@@ -390,9 +391,11 @@ fn images_over_the_receivers_limit_are_skipped_by_the_sender() {
         find_text(&beta.core, "after the big image").is_some()
     });
     assert!(online(&alpha.core, &beta_id) && online(&beta.core, &alpha_id));
-    assert!(!views(&beta.core)
-        .iter()
-        .any(|view| view.item.kind == ClipboardKind::Image));
+    assert!(
+        !views(&beta.core)
+            .iter()
+            .any(|view| view.item.kind == ClipboardKind::Image)
+    );
 
     shutdown(&[&alpha, &beta]);
 }

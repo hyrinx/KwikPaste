@@ -1,4 +1,4 @@
-//! 卡片悬停快捷动作与删除保护，移植自 1.x `constants/itemActions.ts` 与 `List.tsx` 的 `canDeleteItem`。
+//! 卡片悬停快捷动作与删除保护。
 //!
 //! 设置里启用的快捷动作（`clipboard.content.itemActions`，顺序即显示顺序）再按记录的
 //! `availableActions`（core 算好的右键菜单动作）过滤：core 没给的动作在这条记录上没有意义。
@@ -8,7 +8,7 @@ pub use kwikpaste_core::settings::ItemAction as QuickAction;
 
 use super::item::{ItemAction, ItemKind, ListItem};
 
-/// 这个快捷动作在这条记录上可用吗（1.x `isItemActionAvailable`）。
+/// 这个快捷动作在这条记录上可用吗。
 pub fn is_available(action: QuickAction, item: &ListItem) -> bool {
     let has = |wanted: ItemAction| item.available_actions.contains(&wanted);
 
@@ -52,7 +52,7 @@ pub enum OpenTarget {
     Reveal,
 }
 
-/// Mod+O 作用的“打开”（1.x `getOpenClipboardAction`：按 core 声明的动作顺序取第一个）。
+/// Mod+O 作用的“打开”（按 core 声明的动作顺序取第一个）。
 pub fn open_target(item: &ListItem) -> Option<OpenTarget> {
     item.available_actions
         .iter()
@@ -64,7 +64,7 @@ pub fn open_target(item: &ListItem) -> Option<OpenTarget> {
         })
 }
 
-/// 删除保护（1.x `canDeleteItem` 与 `deleteClipboardItem` 的确认开关）。
+/// 删除保护。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeletePolicy {
     pub favorite_items: bool,

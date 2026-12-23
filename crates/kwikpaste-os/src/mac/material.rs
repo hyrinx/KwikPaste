@@ -1,4 +1,4 @@
-//! macOS 窗口材质层：在 GPUI 视图下面放一块系统 `NSVisualEffectView`，映射与 1.x 相同：
+//! macOS 窗口材质层：在 GPUI 视图下面放一块系统 `NSVisualEffectView`，映射：
 //! Mica → `UnderWindowBackground`，磨砂 → `Popover`。
 //!
 //! 不用 GPUI 的 `Blurred`：它的模糊视图去掉了系统色调和饱和度，较新的 macOS 上偏好设置、预览这类

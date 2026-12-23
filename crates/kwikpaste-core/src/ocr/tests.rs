@@ -6,7 +6,7 @@ use crate::{
         items,
         models::{ClipboardItem, ClipboardItemQuery, ClipboardKind},
     },
-    testing::{block_on, sample_png, Fixture},
+    testing::{Fixture, block_on, sample_png},
 };
 
 fn image(core: &Core, id: &str, time: i64) -> crate::db::models::ClipboardItem {
@@ -121,9 +121,11 @@ fn image_lines_disabled_missing_and_non_image_do_not_schedule() {
     assert!(block_on(core.image_text_lines(&item.id)).unwrap().is_none());
     assert!(core.0.ocr.state().priority.is_none());
     enable_paused(&core);
-    assert!(block_on(core.image_text_lines("missing"))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_lines("missing"))
+            .unwrap()
+            .is_none()
+    );
     let text = core
         .build_item(&ClipboardPayload::Text(crate::clipboard::TextPayload {
             text: "not an image".into(),
@@ -145,16 +147,20 @@ fn pending_layout_replaces_priority_and_returns_saved_lines() {
     let first = seed(&fixture, &core, "first-layout", 1_800_000_001);
     let second = seed(&fixture, &core, "second-layout", 1_800_000_002);
     enable_paused(&core);
-    assert!(block_on(core.image_text_lines(&first.id))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_lines(&first.id))
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         core.0.ocr.state().priority.as_deref(),
         Some(first.id.as_str())
     );
-    assert!(block_on(core.image_text_lines(&second.id))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_lines(&second.id))
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         core.0.ocr.state().priority.as_deref(),
         Some(second.id.as_str())
@@ -198,11 +204,13 @@ fn legacy_layout_is_priority_only_and_failed_rerun_keeps_text() {
     enable_paused(&core);
     fixture.runtime.handle().block_on(async {
         let mut connection = connect(&core.0).await.unwrap();
-        assert!(sqlx::query_as::<_, (String, String, String)>(db::NEXT_JOB)
-            .fetch_optional(&mut connection)
-            .await
-            .unwrap()
-            .is_none());
+        assert!(
+            sqlx::query_as::<_, (String, String, String)>(db::NEXT_JOB)
+                .fetch_optional(&mut connection)
+                .await
+                .unwrap()
+                .is_none()
+        );
         connection.close().await.unwrap();
     });
     assert!(block_on(core.image_text_lines(&item.id)).unwrap().is_none());
@@ -376,9 +384,11 @@ fn priority_starts_idle_session_before_background_queue() {
     let normal = seed(&fixture, &core, "normal-new", 1_800_000_002);
     fixture.events.lock().unwrap().clear();
     core.0.ocr.state().suspended = 0;
-    assert!(block_on(core.image_text_lines(&priority.id))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_lines(&priority.id))
+            .unwrap()
+            .is_none()
+    );
     wait_idle(&core);
     assert_eq!(
         block_on(core.image_text_lines(&priority.id)).unwrap(),
@@ -445,16 +455,22 @@ fn image_text_preview_requires_enabled_ocr_and_completed_nonempty_image_text() {
     let image = seed(&fixture, &core, "preview", 1_800_000_001);
     save_outcome(&fixture, &core, &image, &done("recognized"));
 
-    assert!(block_on(core.image_text_preview(&image.id))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_preview(&image.id))
+            .unwrap()
+            .is_none()
+    );
     enable(&core);
-    assert!(block_on(core.image_text_preview(&image.id))
-        .unwrap()
-        .is_some());
-    assert!(block_on(core.image_text_preview("missing"))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_preview(&image.id))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        block_on(core.image_text_preview("missing"))
+            .unwrap()
+            .is_none()
+    );
 
     let text = core
         .build_item(&ClipboardPayload::Text(crate::clipboard::TextPayload {
@@ -465,14 +481,18 @@ fn image_text_preview_requires_enabled_ocr_and_completed_nonempty_image_text() {
         .unwrap()
         .unwrap();
     block_on(core.store_item(text.clone(), None)).unwrap();
-    assert!(block_on(core.image_text_preview(&text.id))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_preview(&text.id))
+            .unwrap()
+            .is_none()
+    );
 
     let pending = seed(&fixture, &core, "pending", 1_800_000_002);
-    assert!(block_on(core.image_text_preview(&pending.id))
-        .unwrap()
-        .is_none());
+    assert!(
+        block_on(core.image_text_preview(&pending.id))
+            .unwrap()
+            .is_none()
+    );
     for outcome in [
         done(""),
         Outcome::Failed {
@@ -483,9 +503,11 @@ fn image_text_preview_requires_enabled_ocr_and_completed_nonempty_image_text() {
         },
     ] {
         save_outcome(&fixture, &core, &image, &outcome);
-        assert!(block_on(core.image_text_preview(&image.id))
-            .unwrap()
-            .is_none());
+        assert!(
+            block_on(core.image_text_preview(&image.id))
+                .unwrap()
+                .is_none()
+        );
     }
     block_on(core.shutdown()).unwrap();
 }
@@ -539,8 +561,8 @@ fn image_text_preview_returns_plain_text_payload_and_soft_wrapped_rows() {
 
 #[test]
 fn image_text_preview_words_share_text_record_metrics_and_limits() {
-    use crate::clipboard::{word_spans, MAX_SPLIT_CHARS};
-    use crate::presenter::{preview_content_metrics, PreviewContentMetrics, PreviewWordChip};
+    use crate::clipboard::{MAX_SPLIT_CHARS, word_spans};
+    use crate::presenter::{PreviewContentMetrics, PreviewWordChip, preview_content_metrics};
     use crate::settings::PreviewTextView;
 
     let fixture = Fixture::new();
@@ -632,10 +654,12 @@ fn image_words_copy_is_recorded_and_paste_follows_reuse_rules() {
         Some("hello  world")
     );
     // 复制出来的文字不登记回环：监听会把它当普通复制记成文字记录。
-    assert!(!core
-        .0
-        .guard
-        .should_skip(&items::content_hash(ClipboardKind::Text, "hello  world")));
+    assert!(
+        !core
+            .0
+            .guard
+            .should_skip(&items::content_hash(ClipboardKind::Text, "hello  world"))
+    );
     block_on(core.prepare_paste_fragment(
         &image.id,
         ClipboardFragment::ImageWords {
@@ -959,16 +983,18 @@ fn late_results_are_rejected_after_delete_clear_import_and_storage_switch() {
         assert_ne!(core.0.ocr.state().generation, generation);
         fixture.runtime.handle().block_on(async {
             let mut connection = connect(&core.0).await.unwrap();
-            assert!(!write_if_current(
-                &core.0,
-                generation,
-                &mut connection,
-                &item.id,
-                &item.content_hash,
-                &done("obsolete")
-            )
-            .await
-            .unwrap());
+            assert!(
+                !write_if_current(
+                    &core.0,
+                    generation,
+                    &mut connection,
+                    &item.id,
+                    &item.content_hash,
+                    &done("obsolete")
+                )
+                .await
+                .unwrap()
+            );
             connection.close().await.unwrap();
             assert!(core.image_text(&item.id).await.unwrap().is_none());
         })

@@ -1,15 +1,15 @@
-//! 窗口材质：设置 `appearance.material`（default / mica / acrylic，acrylic 现在是磨砂），与 1.x 的
+//! 窗口材质：设置 `appearance.material`（default / mica / acrylic，acrylic 现在是磨砂），对应
 //! 契约和门槛相同，DWM 细节在 `kwikpaste_os::win::material`。
 //!
 //! 设置值先收敛成「这台机器上真正生效的材质」（[`WindowMaterial::effective`]）：
-//! - 系统不支持（Mica 要 Windows 11，磨砂要 Windows 10 1809）→ default，与 1.x 相同；
-//! - 系统关了「透明效果」、开了高对比度 → default（1.x 前端的 `prefers-reduced-transparency`）；
+//! - 系统不支持（Mica 要 Windows 11，磨砂要 Windows 10 1809）→ default；
+//! - 系统关了「透明效果」、开了高对比度 → default；
 //! - DirectComposition 被关掉（崩溃后的降级模式，或 `GPUI_DISABLE_DIRECT_COMPOSITION`）→ default：
 //!   那时交换链没有 alpha。
 //!
 //! 生效的材质套到面板上：default 用 GPUI `Opaque`（拿回 ClearType）加圆角；mica / 磨砂用
 //! `Transparent`，mica 清掉 GPUI 的 accent 再设 DWM 背板，磨砂把 accent 换成 accent 亚克力。
-//! 窗口深浅色跟随 `appearance.theme`（auto 跟系统），与 1.x `setTheme` 相同。
+//! 窗口深浅色跟随 `appearance.theme`（auto 跟系统）。
 //! DWM 对非活动窗口只画 Mica 的纯色回退，面板、预览这类从不激活的浮层因此把框架状态留在活动
 //! （`kwikpaste_os::win::material::keep_popup_frame_active`）；偏好设置等普通窗口照系统惯例，
 //! 失焦时回退。
@@ -103,7 +103,7 @@ fn theme_kind(material: Material) -> theme::MaterialKind {
 }
 
 /// 窗口“框架”区（偏好设置的侧栏、标题栏）底色：默认材质与窗口底同色（`bg_layout`），
-/// 靠细分隔线区分；材质下照 1.x 叠一层很淡的 `bg_container`。
+/// 靠细分隔线区分；材质下叠一层很淡的 `bg_container`。
 pub fn chrome_surface(cx: &App) -> Hsla {
     let tokens = theme::semantic(cx);
     theme::palette::material_chrome_surface(tokens, theme_kind(current(cx).effective))
@@ -135,7 +135,7 @@ pub fn panel_surface(cx: &App) -> Hsla {
     theme::palette::material_surface(tokens, theme_kind(current(cx).effective))
 }
 
-/// 窗口外壳底色（1.x `.kp-material-surface`）：默认材质用窗口自己的 token；材质下统一是
+/// 窗口外壳底色：默认材质用窗口自己的 token；材质下统一是
 /// `bg_container` 按面板同样的比例半透明——暗色的 `bg_layout` 是纯黑，不能拿来透底。
 pub fn shell_surface(cx: &App, default: Hsla) -> Hsla {
     if current(cx).effective == Material::Default {

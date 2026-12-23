@@ -1,10 +1,9 @@
-//! 列表排布：列表风格与密度换算成的尺寸（1.x `useListLayout.ts`、`constants/listLayout.ts`），
-//! 以及图片卡片的显示尺寸预测（1.x `ImageCard.tsx` 的 `resolvePlaceholderSize`）。
+//! 列表排布：列表风格与密度换算成的尺寸，
+//! 以及图片卡片的显示尺寸预测。
 //!
-//! 数值都是 1.x 的设计 px（CSS px）。视图层统一除以 16 换成 rem，所以和 1.x 在 WebView2 里一样
-//! 随 Windows「文本大小」整体缩放。
+//! 数值都是设计 px（CSS px）。视图层统一除以 16 换成 rem，随 Windows「文本大小」整体缩放。
 
-/// 1.x 缩略图的最长边（Rust `THUMBNAIL_MAX` / 前端 `IMAGE_THUMBNAIL_MAX_EDGE`）。
+/// 缩略图的最长边（`THUMBNAIL_MAX`）。
 pub const THUMBNAIL_MAX_EDGE: f32 = 300.;
 
 /// 列表风格（设置 `clipboard.display.listStyle`）。
@@ -55,14 +54,14 @@ const COMPACT: CustomLayout = CustomLayout {
     padding_y: 4,
 };
 
-/// 自定义密度可选的条目间距与上下内边距（1.x `LIST_ITEM_GAP_VALUES` / `LIST_PADDING_Y_VALUES`）。
+/// 自定义密度可选的条目间距与上下内边距。
 const ITEM_GAP_VALUES: [u8; 6] = [0, 2, 4, 6, 8, 12];
 const PADDING_Y_VALUES: [u8; 4] = [2, 4, 6, 8];
 
 /// 卡片内容相关的显示设置（`clipboard.display` 的其余几项）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DisplayOptions {
-    /// 文本最多显示几行，1.x 夹到 1–5。
+    /// 文本最多显示几行，夹到 1–5。
     pub text_max_lines: u8,
     /// 图片最大显示高度（px）。
     pub image_max_height: u16,
@@ -173,7 +172,7 @@ impl LayoutSpec {
         )
     }
 
-    /// 未加载行的骨架高度：照两行文本卡片画，标准档是 1.x 的 84 px。
+    /// 未加载行的骨架高度：照两行文本卡片画，标准档高 84 px。
     pub fn placeholder_height(&self) -> f32 {
         let body = 2. * LINE_HEIGHT;
         let content = if self.header_row {
@@ -198,7 +197,7 @@ impl Default for LayoutSpec {
     }
 }
 
-/// 手改配置文件写入档位以外的值时，按最接近的档位渲染（1.x `nearestValue`，相等时取靠前的）。
+/// 手改配置文件写入档位以外的值时，按最接近的档位渲染。
 fn nearest(values: &[u8], value: u8) -> u8 {
     values
         .iter()
@@ -216,7 +215,7 @@ pub struct ImageBox {
 
 /// 按缩略图规则（最长边不超过 300）和最大显示高度，预测图片最终的显示尺寸。
 ///
-/// 照搬 1.x `resolvePlaceholderSize`：尺寸未知时是 `max_height` 见方；结果四舍五入到整 px。
+/// 尺寸未知时是 `max_height` 见方；结果四舍五入到整 px。
 /// 解码前的骨架、解码后的图片都用这个尺寸，行高从头到尾不变（附录 D L6）。
 pub fn predict_image_box(width: Option<u32>, height: Option<u32>, max_height: f32) -> ImageBox {
     let (Some(width), Some(height)) = (width.filter(|w| *w > 0), height.filter(|h| *h > 0)) else {
@@ -320,7 +319,7 @@ mod tests {
             },
         );
 
-        // 1 离 0 和 2 一样近，取靠前的 0（与 1.x reduce 的比较方式一致）。
+        // 1 离 0 和 2 一样近，取靠前的 0。
         assert_eq!(spec.item_gap, 0.);
         assert!(spec.ring_inset);
         assert_eq!(spec.card_padding_y, 6.);

@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
-use super::crypto::{hlc_newer, pack, parse_hlc, unpack, GroupKeys};
-use super::image::{self, Compress};
 use super::RemotePolicy;
+use super::crypto::{GroupKeys, hlc_newer, pack, parse_hlc, unpack};
+use super::image::{self, Compress};
 use crate::db::items::{set_item_favorite, set_item_pinned, update_item_note};
 use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
 use crate::db::remote::{self as state, RemoteStateRow};

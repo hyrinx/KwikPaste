@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn custom_ignore_sensitive_and_collect_secrets_apply_to_plain_source() {
-        use super::super::rules::{tests::rule, CompiledRules, RuleAction};
+        use super::super::rules::{CompiledRules, RuleAction, tests::rule};
         let (_dir, store) = store();
         let payload = text_payload(
             "正文 ABC-12345 结束",
@@ -1051,9 +1051,10 @@ mod tests {
         .unwrap();
 
         assert!(item.is_none());
-        assert!(!s
-            .origin_path(&format!("{}.png", blake3::hash(&bytes).to_hex()))
-            .exists());
+        assert!(
+            !s.origin_path(&format!("{}.png", blake3::hash(&bytes).to_hex()))
+                .exists()
+        );
     }
 
     #[test]
@@ -1079,9 +1080,11 @@ mod tests {
     #[test]
     fn blank_text_yields_none() {
         let (_d, s) = store();
-        assert!(build_item(&s, &text_payload("  \n\t", None, None))
-            .unwrap()
-            .is_none());
+        assert!(
+            build_item(&s, &text_payload("  \n\t", None, None))
+                .unwrap()
+                .is_none()
+        );
     }
 
     // 前后空行原样入库，去重仍把它和 trim 后的同一段文字当成一条。

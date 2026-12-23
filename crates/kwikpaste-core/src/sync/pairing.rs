@@ -4,8 +4,8 @@
 //! 一次性的共享密钥，旁观者无法穷举，主动冒充的人每次连接只能猜一次。双方再用这把密钥对
 //! Noise 握手哈希和两边的公钥各算一个确认值，确认值对上才说明公钥没被中间人换掉。
 
-use rand::rngs::OsRng;
 use rand::Rng;
+use rand::rngs::OsRng;
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 
 use super::protocol::from_hex;

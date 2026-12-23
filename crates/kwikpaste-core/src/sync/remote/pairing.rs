@@ -9,7 +9,7 @@ use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 
-use super::crypto::{from_base64, open, seal, to_base64, KEY_LEN};
+use super::crypto::{KEY_LEN, from_base64, open, seal, to_base64};
 
 const SPAKE_ID_JOINER: &[u8] = b"kwikpaste-remote-joiner";
 const SPAKE_ID_MEMBER: &[u8] = b"kwikpaste-remote-member";

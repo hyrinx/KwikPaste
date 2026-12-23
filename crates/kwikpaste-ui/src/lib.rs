@@ -4,7 +4,7 @@
 //! - 组件：[`Button`]、[`Checkbox`]、[`Switch`]、[`Input`]、[`TextArea`]、[`Select`]、[`Tag`]、[`Kbd`]、
 //!   [`KeyHint`]、Tooltip（[`TooltipExt`]）、[`ListScrollbar`]、[`toast`]、[`confirm()`]、[`form_dialog`]、
 //!   下拉与右键菜单（[`MenuTrigger`]、[`context_menu`]）。
-//! - 资源：[`Assets`]（组件图标加 1.x 导出的图标），自定义分组图标见 [`group_icon_path`]。
+//! - 资源：[`Assets`]（组件图标加导出的图标），自定义分组图标见 [`group_icon_path`]。
 //! - 组件层不带文案：默认文字由应用经 [`set_ui_strings`] 注入。
 // 渲染与事件回调里 panic 会让进程直接以 0xC0000409 退出，组件层一律不许 unwrap / expect / 越界下标。
 #![cfg_attr(

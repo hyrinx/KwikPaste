@@ -21,7 +21,7 @@ pub use semantic::SemanticTokens;
 use std::sync::OnceLock;
 pub use tokens::{TextSize, control_height, motion, panel, px_rems, radius, space};
 
-/// 用户的主题设置，对应 1.x `appearance.theme` 的 `auto` / `light` / `dark`。
+/// 用户的主题设置 `appearance.theme`：`auto` / `light` / `dark`。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemePreference {
     #[default]

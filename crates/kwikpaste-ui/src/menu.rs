@@ -129,7 +129,7 @@ impl MenuItem {
     }
 }
 
-/// 子菜单：悬停或 → 展开（1.x 右键菜单的“移动到分组”）。
+/// 子菜单：悬停或 → 展开。
 #[derive(Clone)]
 pub struct Submenu {
     label: SharedString,

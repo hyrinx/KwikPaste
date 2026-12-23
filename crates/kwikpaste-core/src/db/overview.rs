@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use crate::app_ids::app_family_key;
-use crate::db::items::{absorb_deleted, CleanupOutcome, DeletedRow};
+use crate::db::items::{CleanupOutcome, DeletedRow, absorb_deleted};
 use crate::db::models::{ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
 

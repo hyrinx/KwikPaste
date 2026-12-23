@@ -1,6 +1,6 @@
 //! 交给宿主（UI）处理的请求：后启动的实例转交的参数（含 `.kwikpastebak`）、冷启动带的备份文件、
 //! 托盘「偏好设置」、托盘单击（`general.trayClick = preference`）、偏好快捷键（`shortcuts.openPreference`，
-//! 默认 Alt+X）。与 1.x 相同的分派：
+//! 默认 Alt+X）。分派：
 //!
 //! - 参数里有 `.kwikpastebak` → [`HostRequest::ImportBackup`]（相对路径按对方的工作目录解析）；
 //! - 只是 `--auto-launch`（重复的自启）→ 忽略；
@@ -45,7 +45,7 @@ pub enum RequestSource {
 /// 交给 UI 的请求。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostRequest {
-    /// 打开偏好设置；未完成引导时 UI 应改开引导窗（与 1.x 相同）。
+    /// 打开偏好设置；未完成引导时 UI 应改开引导窗。
     OpenPreferences { source: RequestSource },
     /// 导入备份文件（双击 `.kwikpastebak`、或把它作为参数启动）。
     ImportBackup {

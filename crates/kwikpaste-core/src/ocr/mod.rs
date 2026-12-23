@@ -9,9 +9,9 @@ mod tests;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use sqlx::{sqlite::SqliteConnectOptions, ConnectOptions, Connection, SqliteConnection};
+use sqlx::{ConnectOptions, Connection, SqliteConnection, sqlite::SqliteConnectOptions};
 
-use crate::{root::CoreInner, Core, CoreEvent, Result};
+use crate::{Core, CoreEvent, Result, root::CoreInner};
 use protocol::{Outcome, Request, Response};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

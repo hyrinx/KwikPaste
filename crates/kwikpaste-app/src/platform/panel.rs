@@ -23,7 +23,7 @@ use super::material::WindowMaterial;
 use super::native::NativePanel;
 use super::{probe, window_state};
 
-/// 单栏面板的默认内容区尺寸（逻辑像素），与 1.x 相同；Windows 上再乘系统「文本大小」。
+/// 单栏面板的默认内容区尺寸（逻辑像素）；Windows 上再乘系统「文本大小」。
 pub const PANEL_SIZE: (f64, f64) = (360.0, 600.0);
 /// 单栏面板能缩到的最小内容区尺寸（逻辑像素）。
 const PANEL_MIN_SIZE: (f64, f64) = (280.0, 400.0);

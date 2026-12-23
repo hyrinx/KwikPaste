@@ -55,7 +55,7 @@ use crate::{
 };
 
 /// 菜单打开时主窗口的按键动作都不响应：菜单不处理的键（例如 ←/→ 落在没有子菜单的项上、Mod+D）
-/// 会冒泡到主窗口的绑定，而按键只该作用于菜单（1.x 的菜单是独立窗口，按键到不了列表）。
+/// 会冒泡到主窗口的绑定，而按键只该作用于菜单。
 /// 切分类时按目标在分类栏中的相对位置决定入场方向：向右 +1、向左 -1、未变 0。
 /// 「全部」位于分类栏最左侧之前，因此进出「全部」也有明确方向。
 fn category_slide_direction(
@@ -581,7 +581,7 @@ impl ClipboardPanel {
 
     // ------------------------------------------------------------ 分组
 
-    /// 重读自定义分组；选中的分组已不存在时回到全部（1.x `ensureSelectedGroupStillExists`）。
+    /// 重读自定义分组；选中的分组已不存在时回到全部。
     pub fn reload_groups(&mut self, cx: &mut Context<Self>) {
         let future = self.source.groups();
 
@@ -1098,7 +1098,7 @@ impl ClipboardPanel {
         );
     }
 
-    /// 管理分组（1.x 在偏好设置里，偏好设置窗口在 U3）：任何写入之后重读分组。
+    /// 管理分组：任何写入之后重读分组。
     pub(super) fn manage_groups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let panel = cx.entity().downgrade();
         group_dialogs::manage_groups(
@@ -1112,7 +1112,7 @@ impl ClipboardPanel {
         );
     }
 
-    /// 隐藏分组（1.x 右键菜单“隐藏分组”）：名称和图标不变，只改显隐。
+    /// 隐藏分组：名称和图标不变，只改显隐。
     fn hide_group(&mut self, group: Group, window: &mut Window, cx: &mut Context<Self>) {
         let name = group.name.clone();
         let future = self.source.hide_group(group);
@@ -1374,10 +1374,10 @@ impl ClipboardPanel {
         }
     }
 
-    /// 显示时（1.x `handleWindowVisibility`）：清空搜索词，按“打开窗口时选中”的设置切换范围、
+    /// 显示时：清空搜索词，按“打开窗口时选中”的设置切换范围、
     /// 分类、分组；设置了默认聚焦搜索框时请求编辑态。
     fn on_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // 隐藏重开回默认页（1.x 的窗口状态不保留表情页）：单栏回剪贴板，双栏右栏回表情。
+        // 隐藏重开回默认页：单栏回剪贴板，双栏右栏回表情。
         self.clear_tool_queries(cx);
         self.tool_page = PanelPage::Emoji;
         if self.page != PanelPage::Clipboard {
@@ -1480,7 +1480,7 @@ impl ClipboardPanel {
 
     // ------------------------------------------------------------ 按键
 
-    /// Esc 按预览、多选、分组、分类、窗口的顺序逐层退出（1.x `closeTopEscapeLayer`）；双栏时焦点在右栏
+    /// Esc 按预览、多选、分组、分类、窗口的顺序逐层退出；双栏时焦点在右栏
     /// 先回到左栏。
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
         // 表情 / 颜文字页面没有可逐层退出的内部状态，Esc 直接回列表（再按才隐藏窗口）。
@@ -1528,7 +1528,7 @@ impl ClipboardPanel {
         editing::begin(EditTarget::Search, EditTrigger::Keyboard, cx);
     }
 
-    /// 作用于当前项的快捷键；多选时不响应（1.x `handleSelectionKeyDown` 吞掉其余修饰键组合）。
+    /// 作用于当前项的快捷键；多选时不响应。
     fn with_active(
         &mut self,
         cx: &mut Context<Self>,
@@ -1574,12 +1574,12 @@ impl Render for ClipboardPanel {
                 panel.flush_keyword(cx);
                 panel.current().update(cx, |list, cx| {
                     if list.preview_words(cx).is_some() {
-                        // 预览里选了词：Enter 粘贴选中的词（1.x `enterPastePreviewWords`）。
+                        // 预览里选了词：Enter 粘贴选中的词。
                         list.use_preview_words(true, cx);
                     } else if !list.selecting() {
                         list.paste_active(false, cx);
                     } else if let Some(item) = list.active_item() {
-                        // 多选时 Enter 勾选 / 取消当前项（1.x `handleSelectionKeyDown`）。
+                        // 多选时 Enter 勾选 / 取消当前项。
                         list.toggle_checked(&item, cx);
                     }
                 });
@@ -1790,7 +1790,7 @@ impl Render for ClipboardPanel {
 }
 
 impl ClipboardPanel {
-    /// Tab / Shift+Tab：在可见的自定义分组间循环，落到当前分组上时取消（1.x `toggleCustomGroup`）。
+    /// Tab / Shift+Tab：在可见的自定义分组间循环，落到当前分组上时取消。
     fn cycle_group(&mut self, reverse: bool, cx: &mut Context<Self>) {
         let visible = self.groups.read(cx).visible_ids();
         let current = self.list.read(cx).filter().group_id.clone();

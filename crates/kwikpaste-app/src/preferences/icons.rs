@@ -1,4 +1,4 @@
-//! 偏好窗用到的 lucide 图标：从 1.x 的 iconify 包导出到 `icons/`（见 `icons/export-icons.mjs`），
+//! 偏好窗用到的 lucide 图标：从 iconify 包导出到 `icons/`（见 `icons/export-icons.mjs`），
 //! 内嵌进二进制，第一次用到时经 `kwikpaste_ui::register_svg` 登记成资源路径。
 
 use std::collections::HashMap;

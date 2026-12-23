@@ -1,4 +1,4 @@
-//! 窗口材质（Mica / 磨砂）的 DWM 调用，门槛与 1.x（window-vibrancy）相同，做法按附录 C §7：
+//! 窗口材质（Mica / 磨砂）的 DWM 调用，做法按附录 C §7：
 //!
 //! | 材质 | build ≥ 22523 | 22000–22522 | 17763–21999 | 更早 |
 //! |---|---|---|---|---|
@@ -57,7 +57,7 @@ const FROSTED_TINT_DARK: u32 = 1 << 24;
 /// 失活走完之后把框架重新置为活动的私有消息，只投递给窗口自己。
 const WM_REASSERT_ACTIVE_FRAME: u32 = WM_APP + 0x4d;
 
-/// 当前系统对两种材质的支持（与 1.x 的 `MaterialSupport` 相同的门槛）。
+/// 当前系统对两种材质的支持。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MaterialSupport {
     pub mica: bool,

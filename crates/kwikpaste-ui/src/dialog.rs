@@ -100,7 +100,7 @@ impl DialogSpec {
         self
     }
 
-    /// 页脚左侧的额外按钮（1.x `SortableTreeModal` 的 `footerExtra`），与右侧的取消、确定分开。
+    /// 页脚左侧的额外按钮，与右侧的取消、确定分开。
     pub fn footer_extra(
         mut self,
         extra: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,

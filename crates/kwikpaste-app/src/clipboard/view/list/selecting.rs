@@ -26,7 +26,7 @@ use crate::{
     i18n::{t, t_count},
 };
 
-/// 受保护提示的 key：连续碰到时原地刷新，不叠出多条（1.x `PROTECTED_HINT_KEY`）。
+/// 受保护提示的 key：连续碰到时原地刷新，不叠出多条。
 const PROTECTED_HINT_KEY: &str = "clipboard-selection-protected";
 
 impl ClipboardList {
@@ -277,7 +277,7 @@ impl ClipboardList {
         .detach();
     }
 
-    /// 批量删除后刷新：先用第一页替换整份缓存，第一页落地后再补视图范围（1.x `refreshAfterRemoval`）。
+    /// 批量删除后刷新：先用第一页替换整份缓存，第一页落地后再补视图范围。
     fn refresh_after_removal(&mut self, cx: &mut Context<Self>) {
         let request = self.model.refresh_after_removal();
         self.refetch_view_after_first_page = true;

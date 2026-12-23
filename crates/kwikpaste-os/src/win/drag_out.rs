@@ -1,6 +1,6 @@
 //! Windows 拖出：OLE `DoDragDrop`（附录 C §5，实测见 r2-03）。
 //!
-//! - 文本：自实现的 `IDataObject`（与 1.x 相同）提供 `Rich Text Format`、`HTML Format`、
+//! - 文本：自实现的 `IDataObject`提供 `Rich Text Format`、`HTML Format`、
 //!   `CF_UNICODETEXT`、`CF_TEXT`，接收方按偏好取。`EnumFormatEtc` 必须有（Qt / WinForms / WPF 靠它
 //!   列格式），`tymed` 按位掩码认，OLE 拖拽不会像剪贴板那样自动合成 `CF_TEXT`。
 //! - 文件（图片记录拖原图文件）：Shell 的数据对象（`IShellItemArray` → `BHID_DataObject`），

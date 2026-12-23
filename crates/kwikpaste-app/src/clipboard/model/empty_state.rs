@@ -1,4 +1,4 @@
-//! 空列表的提示文案（1.x `getEmptyDescription`）：按搜索词、范围、分类、自定义分组组合出 16 种；
+//! 空列表的提示文案：按搜索词、范围、分类、自定义分组组合出 16 种；
 //! 用了搜索框的筛选时只有一种。
 
 use super::filter::{Category, ListFilter};

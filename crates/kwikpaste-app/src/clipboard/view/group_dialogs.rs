@@ -3,8 +3,7 @@
 //! - 新增 / 编辑：名称必填（去首尾空白、最多 32 个字），图标是 12 个预设之一或导入的 SVG；
 //!   名称框要打字，弹框打开时请求编辑态（见 [`editing::begin_dialog_input`]）。
 //! - 管理：拖动排序、勾选显示在分组栏上、每行直接放铅笔 / 垃圾桶两个图标按钮（悬停提示名称），页脚“新增”；新增、编辑、删除当场
-//!   生效，排序和显隐点保存时一次写入。1.x 的管理框在偏好设置窗口里，偏好设置窗口在 U3，
-//!   这里先在主窗口里弹出同一个管理框。
+//!   生效，排序和显隐点保存时一次写入。
 //!
 
 use std::{collections::HashSet, rc::Rc, sync::Arc};
@@ -28,9 +27,8 @@ use crate::{
     i18n::{t, t_args},
 };
 
-/// 1.x `DEFAULT_GROUP_ICON`。
 const DEFAULT_ICON: &str = "i-lets-icons:folder";
-/// 1.x `PRESET_GROUP_ICONS`，每行 6 个。
+/// 预设分组图标，每行 6 个。
 const PRESET_ICONS: [&str; 12] = [
     DEFAULT_ICON,
     "i-lets-icons:star",
@@ -48,7 +46,7 @@ const PRESET_ICONS: [&str; 12] = [
 /// 管理框里有写入之后通知主窗口（重读分组）。
 pub type Changed = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// 1.x 名称框 `maxLength={32}`。
+/// 名称长度上限。
 const NAME_MAX_CHARS: usize = 32;
 
 fn is_custom(icon: &str) -> bool {
@@ -163,7 +161,7 @@ impl GroupEditor {
         cx.notify();
     }
 
-    /// 导入 SVG（1.x `importSvg`）：系统文件对话框打开期间点它不会让面板隐藏。
+    /// 导入 SVG：系统文件对话框打开期间点它不会让面板隐藏。
     fn import_svg(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let prompt = pin::prompt_for_paths(
             PathPromptOptions {
@@ -418,7 +416,7 @@ pub(super) async fn save_group(
     })
 }
 
-/// 删除分组前确认（1.x `requestDeleteGroup`）；确认并删除成功后调用 `on_deleted`。
+/// 删除分组前确认；确认并删除成功后调用 `on_deleted`。
 pub fn delete_group(
     source: Arc<dyn ClipboardSource>,
     group: Group,
@@ -690,7 +688,7 @@ impl GroupManager {
         );
     }
 
-    /// 点保存：一次写入顺序和显隐（1.x `updateClipboardGroupsLayout`）。
+    /// 点保存：一次写入顺序和显隐。
     pub fn layout(&self) -> (Vec<Arc<str>>, Vec<Arc<str>>) {
         let order: Vec<Arc<str>> = self.groups.iter().map(|group| group.id.clone()).collect();
         let visible = order

@@ -1,6 +1,6 @@
 //! 把剪贴板里的 CSS 颜色串（core 的 `colorPreview`）解析成 GPUI 颜色，供颜色卡片的色块使用。
 //!
-//! 1.x 把这个串直接塞给 CSS `background`；原生版只认 core 检测器放行的常见写法：
+//! 只认 core 检测器放行的常见写法：
 //! `#rgb` / `#rgba` / `#rrggbb` / `#rrggbbaa`，`rgb()` / `rgba()`，`hsl()` / `hsla()`（逗号或空格语法，
 //! 支持百分比和 `/ alpha`）。`hwb()`、`lab()`、`oklch()`、`color-mix()`、渐变等返回 `None`，
 //! 卡片退回显示文本正文。颜色值是剪贴板数据，不是主题色，所以和主题一起放在唯一允许构造颜色的目录里。

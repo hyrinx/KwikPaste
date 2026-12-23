@@ -6,7 +6,7 @@
 
 use std::future::Future;
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use tokio::runtime::{Builder, Handle, Runtime};
 
 use crate::error::{AppError, Result};

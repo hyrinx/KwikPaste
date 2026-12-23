@@ -1,4 +1,4 @@
-//! macOS 的按键注入（1.x `keystroke/macos.rs`），CGEvent 换成 objc2-core-graphics。
+//! macOS 的按键注入，CGEvent 换成 objc2-core-graphics。
 
 use std::io;
 

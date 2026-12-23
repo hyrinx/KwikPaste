@@ -1,5 +1,5 @@
 //! 数字输入框（antd `InputNumber` 加单位后缀）：只能输入非负整数，失焦或回车时按范围夹取后提交，
-//! 避免连续输入时频繁落盘（1.x `NumberControl`）。
+//! 避免连续输入时频繁落盘。
 
 use gpui::{
     App, AppContext as _, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Rems,

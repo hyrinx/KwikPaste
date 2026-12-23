@@ -1,8 +1,7 @@
-//! 列表上的记录操作：筛选、复制、收藏、置顶、备注、删除、打开、粘贴（1.x `List.tsx` 的各个 handler
-//! 与 `commands/index.ts` 的提示）。
+//! 列表上的记录操作：筛选、复制、收藏、置顶、备注、删除、打开、粘贴。
 //!
 //! core 的记录操作不发事件：成功后就地改列表（收藏视图里取消收藏、删除时移除，其余合并标记），
-//! 置顶影响排序，改完重拉当前范围。成功、失败都用顶部提示告知（与 1.x 的 `getMessageApi()` 一致）。
+//! 置顶影响排序，改完重拉当前范围。成功、失败都用顶部提示告知。
 
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -54,9 +53,9 @@ fn editable_area(input: &TextAreaInput, target: EditTarget) -> Div {
         .child(TextArea::new(input))
 }
 
-/// 1.x 备注框 `maxLength={256}`。
+/// 备注长度上限。
 const NOTE_MAX_CHARS: usize = 256;
-/// 复制按钮显示“已复制”的时长（1.x 1000 ms）。
+/// 复制按钮显示“已复制”的时长。
 const COPIED_FEEDBACK: Duration = Duration::from_secs(1);
 /// 挂起的按键最多等这么久；第一页查询正常几十毫秒就落地。
 const ACTIVATION_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -64,7 +63,7 @@ const ACTIVATION_TIMEOUT: Duration = Duration::from_millis(1500);
 /// 粘贴键被系统拦截时的提示停留时长：要留出点“重启快贴”的时间。
 const PASTE_BLOCKED_TOAST: Duration = Duration::from_secs(10);
 
-/// 失败提示：“{动作}失败：{原因}”（1.x `commands:error`）；粘贴键被系统拦截时说明原因并给出重启按钮。
+/// 失败提示：“{动作}失败：{原因}”；粘贴键被系统拦截时说明原因并给出重启按钮。
 pub(in crate::clipboard::view) fn error_toast(
     label: &str,
     err: &anyhow::Error,
@@ -101,7 +100,7 @@ impl ClipboardList {
         self.category_slide = kwikpaste_ui::motion::Slide::start(cx, direction);
     }
 
-    /// 换筛选条件：清空、回到顶部、重拉第一页；勾选清空（多选状态保留，1.x 同）。
+    /// 换筛选条件：清空、回到顶部、重拉第一页；勾选清空（多选状态保留）。
     pub fn set_filter(&mut self, filter: ListFilter, cx: &mut Context<Self>) {
         if *self.controller.filter() == filter {
             return;
@@ -123,7 +122,7 @@ impl ClipboardList {
             .hides_favorites(self.settings.clipboard.content.hide_favorites_in_all)
     }
 
-    /// core 的设置变了：排序变了整体重载；影响列表载荷的展示设置变了重拉当前范围（1.x 同）。
+    /// core 的设置变了：排序变了整体重载；影响列表载荷的展示设置变了重拉当前范围。
     pub fn apply_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
         let old = &self.settings.clipboard;
         let new = &settings.clipboard;
@@ -182,7 +181,7 @@ impl ClipboardList {
 
     // ------------------------------------------------------------ 提示
 
-    /// 失败提示：“{动作}失败：{原因}”（1.x `commands:error`）。
+    /// 失败提示：“{动作}失败：{原因}”。
     pub(super) fn toast_error(
         label: &str,
         err: &anyhow::Error,
@@ -348,7 +347,7 @@ impl ClipboardList {
         }
     }
 
-    /// 点卡片下方的快捷信息（1.x `pickSnippet`）：点击设置为复制时只复制这个片段，否则粘贴它。
+    /// 点卡片下方的快捷信息：点击设置为复制时只复制这个片段，否则粘贴它。
     pub fn pick_snippet(
         &mut self,
         item: Arc<ListItem>,
@@ -623,7 +622,6 @@ impl ClipboardList {
     // ------------------------------------------------------------ 收藏、置顶
 
     /// 翻转收藏：收藏视图里取消收藏、隐藏收藏的「全部」里收藏的记录立即移出，其余只更新标记
-    /// （1.x `handleFavoriteToggled`）。
     pub fn toggle_favorite(&mut self, id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(current) = self.model.find(&id).map(|item| item.is_favorite) else {
             return;
@@ -663,7 +661,7 @@ impl ClipboardList {
         .detach();
     }
 
-    /// 翻转置顶：置顶影响排序，成功后重拉当前范围，继续信任 core 的顺序（1.x `handleTogglePinned`）。
+    /// 翻转置顶：置顶影响排序，成功后重拉当前范围，继续信任 core 的顺序。
     pub fn toggle_pinned(&mut self, id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(current) = self.model.find(&id).map(|item| item.is_pinned) else {
             return;
@@ -701,7 +699,7 @@ impl ClipboardList {
 
     // ------------------------------------------------------------ 备注
 
-    /// 打开备注框（1.x `NoteModal`）：多行输入 3–6 行，保存时 core 去首尾空白、空串清空。
+    /// 打开备注框：多行输入 3–6 行，保存时 core 去首尾空白、空串清空。
     /// 备注框要打字，先请求编辑态，`EditingStarted` 后聚焦输入框（见列表的面板事件处理）。
     pub fn edit_note(&mut self, id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(item) = self.model.find(&id).cloned() else {
@@ -860,7 +858,7 @@ impl ClipboardList {
 
     // ------------------------------------------------------------ 删除
 
-    /// 删除一条：受保护的不响应；按设置二次确认（1.x `deleteClipboardItem`）。
+    /// 删除一条：受保护的不响应；按设置二次确认。
     pub fn delete(&mut self, id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(item) = self.model.find(&id).cloned() else {
             return;
@@ -915,7 +913,7 @@ impl ClipboardList {
 
     // ------------------------------------------------------------ 打开、拆词
 
-    /// 打开链接、发邮件或在文件管理器中定位（1.x `openClipboardItemLink` / `revealClipboardItem`）。
+    /// 打开链接、发邮件或在文件管理器中定位。
     pub fn open(
         &mut self,
         id: Arc<str>,
@@ -968,7 +966,7 @@ impl ClipboardList {
 
     // ------------------------------------------------------------ 快捷动作
 
-    /// 卡片上的悬停快捷动作（1.x `handleCardQuickAction`）。
+    /// 卡片上的悬停快捷动作。
     pub(super) fn run_quick_action(
         &mut self,
         item: Arc<ListItem>,
@@ -1004,7 +1002,7 @@ impl ClipboardList {
         cx.notify();
     }
 
-    /// 卡片按住拖过系统阈值：把这条记录拖到别的应用（1.x `startDragClipboardItem`）；多选时按住的
+    /// 卡片按住拖过系统阈值：把这条记录拖到别的应用；多选时按住的
     /// 是已勾选的卡片就整组一起拖出。拖出期间面板不激活；失败（文件已不存在等）时提示原因。
     pub(super) fn drag_out(&mut self, id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
         log::info!("drag-out requested for {id}");
@@ -1019,7 +1017,7 @@ impl ClipboardList {
         cx.emit(ListIntent::DragOut { id });
     }
 
-    /// 按住修饰键点了链接、邮箱卡片的正文（1.x `openItemLink`）：关掉预览，打开链接或写邮件。
+    /// 按住修饰键点了链接、邮箱卡片的正文：关掉预览，打开链接或写邮件。
     pub fn open_link(&mut self, item: &ListItem, window: &mut Window, cx: &mut Context<Self>) {
         self.close_preview(cx);
         let target = if item.link_sub_kind() == Some(SubKind::Email) {
@@ -1030,7 +1028,7 @@ impl ClipboardList {
         self.open(item.id.clone(), target, window, cx);
     }
 
-    /// Mod+O：按 core 声明的动作打开当前项（1.x `getOpenClipboardAction`）。
+    /// Mod+O：按 core 声明的动作打开当前项。
     pub fn open_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(item) = self.active_item() else {
             return;

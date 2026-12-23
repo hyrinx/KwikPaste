@@ -1,4 +1,4 @@
-//! 卡片右键菜单的条目，移植自 1.x `menu/clipboard_item.rs`：动作按四组排列、组间分隔，
+//! 卡片右键菜单的条目：动作按四组排列、组间分隔，
 //! 只列出 core 给这条记录算好的动作（`availableActions`）；受删除保护时去掉删除，有未隐藏的
 //! 自定义分组时才有“移动到分组”。切换类动作的文案按当前状态翻转。
 
@@ -34,7 +34,7 @@ pub enum MenuAction {
     Delete,
 }
 
-/// 视觉分组：组内顺序与组顺序即菜单顺序（1.x `ACTION_GROUPS`）。
+/// 视觉分组：组内顺序与组顺序即菜单顺序。
 const GROUPS: [&[MenuAction]; 4] = [
     &[
         MenuAction::Paste,
@@ -170,7 +170,7 @@ impl MenuAction {
     }
 }
 
-/// 这条记录的右键菜单，按组给出（空组不出现）。没有任何动作时为空，这时不弹菜单（1.x 同）。
+/// 这条记录的右键菜单，按组给出（空组不出现）。没有任何动作时为空，这时不弹菜单。
 pub fn menu_groups(item: &ListItem, can_delete: bool, has_groups: bool) -> Vec<Vec<MenuAction>> {
     let available = |action: MenuAction| match action {
         MenuAction::EditContent => item.kind == super::item::ItemKind::Text,

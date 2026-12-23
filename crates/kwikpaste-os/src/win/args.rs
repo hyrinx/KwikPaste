@@ -1,4 +1,4 @@
-//! Windows 命令行参数的引号规则（与 1.x `core/windows_args.rs` 相同）。
+//! Windows 命令行参数的引号规则。
 
 /// 给一个参数加引号：含空白或引号时用 C 运行库的规则包起来，否则原样返回。
 pub fn quote_arg(value: &str) -> String {

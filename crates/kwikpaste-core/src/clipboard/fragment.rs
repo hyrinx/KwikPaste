@@ -577,7 +577,7 @@ mod tests {
 
     #[test]
     fn custom_snippets_win_over_builtin_overlaps_and_keep_limits() {
-        use super::super::rules::{tests::rule, CompiledRules, RuleAction};
+        use super::super::rules::{CompiledRules, RuleAction, tests::rule};
         let rules = CompiledRules::new(&[rule("ABC-[0-9]+|[0-9]{11}", RuleAction::Snippet)]);
         let text = "工单ABC-12345，电话13800138000，时间14:00。";
         let mut item = text_item(ClipboardKind::Text, false);
@@ -878,7 +878,9 @@ mod tests {
     fn splits_han_per_character_and_keeps_latin_words() {
         assert_eq!(
             token_texts("钢化玻璃桌面尺寸 W2000*D800"),
-            ["钢", "化", "玻", "璃", "桌", "面", "尺", "寸", "W2000", "*", "D800"]
+            [
+                "钢", "化", "玻", "璃", "桌", "面", "尺", "寸", "W2000", "*", "D800"
+            ]
         );
         assert_eq!(
             token_texts("Hello, world! v1.3.0"),
@@ -890,7 +892,9 @@ mod tests {
     fn breaks_words_at_colons_and_fullwidth_separators() {
         assert_eq!(
             token_texts("型号SKU：AB123;tel:10086，1，2"),
-            ["型", "号", "SKU", "：", "AB123", ";", "tel", ":", "10086", "，", "1", "，", "2"]
+            [
+                "型", "号", "SKU", "：", "AB123", ";", "tel", ":", "10086", "，", "1", "，", "2"
+            ]
         );
         assert_eq!(snippet_texts("SKU:AB123 规格", false), ["AB123"]);
     }

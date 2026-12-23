@@ -121,7 +121,7 @@ impl Selection {
     }
 }
 
-/// 两条记录之间（含两端）的已加载条目；有一端或中间某行没加载时返回 `None`（1.x `getLoadedRangeRefs`）。
+/// 两条记录之间（含两端）的已加载条目；有一端或中间某行没加载时返回 `None`。
 pub fn loaded_range(model: &ListModel, from: &str, to: &str) -> Option<Vec<ItemRef>> {
     let from = model.index_of(from)?;
     let to = model.index_of(to)?;
@@ -131,7 +131,7 @@ pub fn loaded_range(model: &ListModel, from: &str, to: &str) -> Option<Vec<ItemR
         .collect()
 }
 
-/// 从当前视图的完整顺序里截出两条记录之间（含两端）的部分（1.x `fetchRangeRefs`）。
+/// 从当前视图的完整顺序里截出两条记录之间（含两端）的部分。
 pub fn range_in(refs: &[ItemRef], from: &str, to: &str) -> Option<Vec<ItemRef>> {
     let from = refs.iter().position(|item| &*item.id == from)?;
     let to = refs.iter().position(|item| &*item.id == to)?;

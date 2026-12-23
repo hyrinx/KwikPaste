@@ -7,15 +7,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use snow::StatelessTransportState;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader, BufWriter};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
 use super::identity::DeviceIdentity;
 use super::protocol::{
-    self, Message, HANDSHAKE_MESSAGE_BYTES, MAX_HEADER_BYTES, NOISE_PARAMS, NOISE_PROLOGUE,
+    self, HANDSHAKE_MESSAGE_BYTES, MAX_HEADER_BYTES, Message, NOISE_PARAMS, NOISE_PROLOGUE,
 };
 use crate::settings::LAN_SYNC_MAX_IMAGE_MB_MAX;
 

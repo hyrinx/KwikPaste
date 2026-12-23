@@ -8,15 +8,15 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use rust_xlsxwriter::{Format, Workbook};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqlitePool};
 use tempfile::NamedTempFile;
 
 use crate::error::Result;
-use crate::i18n::commands::{label, Key};
-use crate::i18n::readable_export::{type_label, words, ExportWords as Words};
+use crate::i18n::commands::{Key, label};
+use crate::i18n::readable_export::{ExportWords as Words, type_label, words};
 use crate::root::Core;
 use crate::settings::Language;
 
@@ -591,9 +591,11 @@ mod tests {
                                 .map(|e| e.unwrap().file_name())
                                 .collect();
                             assert_eq!(files.len(), expected);
-                            assert!(files
-                                .iter()
-                                .all(|name| !name.to_string_lossy().contains("空分组")));
+                            assert!(
+                                files
+                                    .iter()
+                                    .all(|name| !name.to_string_lossy().contains("空分组"))
+                            );
                         }
                     }
                 }
@@ -638,40 +640,46 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        assert!(export(
-            &pool,
-            o.clone(),
-            p.fingerprint,
-            path.to_string_lossy().into_owned(),
-            Language::ZhCN
-        )
-        .await
-        .is_err());
+        assert!(
+            export(
+                &pool,
+                o.clone(),
+                p.fingerprint,
+                path.to_string_lossy().into_owned(),
+                Language::ZhCN
+            )
+            .await
+            .is_err()
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing-file");
         let p = preview(&pool, &o, Language::ZhCN).await.unwrap();
-        assert!(export(
-            &pool,
-            o.clone(),
-            p.fingerprint,
-            "relative.md".into(),
-            Language::ZhCN
-        )
-        .await
-        .is_err());
+        assert!(
+            export(
+                &pool,
+                o.clone(),
+                p.fingerprint,
+                "relative.md".into(),
+                Language::ZhCN
+            )
+            .await
+            .is_err()
+        );
         let mut empty = o;
         empty.group_ids = Some(vec!["empty".into()]);
         empty.include_ungrouped = false;
         let p = preview(&pool, &empty, Language::ZhCN).await.unwrap();
         assert_eq!(p.file_count, 0);
-        assert!(export(
-            &pool,
-            empty,
-            p.fingerprint,
-            path.to_string_lossy().into_owned(),
-            Language::ZhCN
-        )
-        .await
-        .is_err());
+        assert!(
+            export(
+                &pool,
+                empty,
+                p.fingerprint,
+                path.to_string_lossy().into_owned(),
+                Language::ZhCN
+            )
+            .await
+            .is_err()
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing-file");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         println!("ERROR_PATHS: stale/empty/relative rejected; existing output unchanged");
@@ -739,7 +747,7 @@ mod tests {
     /// 宿主经 `Core` 调用：语言取当前设置，指纹在两次调用之间保持一致。
     #[test]
     fn core_facade_previews_and_exports_in_the_settings_language() {
-        use crate::testing::{block_on, Fixture};
+        use crate::testing::{Fixture, block_on};
 
         let fixture = Fixture::new();
         let core = fixture.start();

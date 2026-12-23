@@ -311,7 +311,7 @@ fn clear_pending_mouse_down(handle: AnyWindowHandle, cx: &mut AsyncApp) {
     }
 }
 
-/// 记录 → 拖出载荷（与 1.x `resolve_drag_payload` 相同）。HTML / RTF 记录的 `content` 是富格式源，
+/// 记录 → 拖出载荷。HTML / RTF 记录的 `content` 是富格式源，
 /// `search_text` 才是系统给的纯文本；其余文本记录 `content` 就是纯文本。
 fn payload(item: &ClipboardItem, core: &Core) -> anyhow::Result<DragData> {
     let language = core.language();
@@ -368,7 +368,6 @@ fn payload(item: &ClipboardItem, core: &Core) -> anyhow::Result<DragData> {
 }
 
 /// 预览图只读已有的缓存文件，不现场解码：图片用缩略图，文件用第一个路径的类型图标；文本没有
-/// （与 1.x 的 Windows 版相同）。
 async fn preview(item: &ClipboardItem, data: &DragData, core: &Core) -> Option<Vec<u8>> {
     let DragData::Files(paths) = data else {
         return None;

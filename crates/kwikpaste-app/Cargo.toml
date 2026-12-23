@@ -16,7 +16,7 @@ path = "src/main.rs"
 default = ["runtime-shaders"]
 # 只影响 macOS：运行时编译 Metal 着色器，构建机不需要 Xcode 的 metal 工具链。
 runtime-shaders = ["gpui_platform/runtime_shaders"]
-# 用正式版的 identifier（com.fastthree.kwikpaste），会与已安装的 1.x 互认单实例。
+# 用正式版的 identifier（com.fastthree.kwikpaste）。
 # 只有切换到原生版的发布流水线才打开；本机和 CI 的构建一律用开发 identifier。
 production-identity = []
 # Enables the local/CI self-update driver. Release builds never enable this feature.
@@ -26,7 +26,7 @@ e2e-overrides = ["kwikpaste-updater/e2e-overrides"]
 anyhow.workspace = true
 async-channel.workspace = true
 chrono.workspace = true
-# 保存图片的默认目录（下载文件夹，1.x 同）。
+# 保存图片的默认目录（下载文件夹）。
 dirs.workspace = true
 futures.workspace = true
 global-hotkey.workspace = true

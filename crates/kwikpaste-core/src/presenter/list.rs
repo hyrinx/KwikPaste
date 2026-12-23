@@ -9,8 +9,8 @@ use super::files::resolve_file_icon_path;
 use super::image_display_size;
 use super::view::{ClipboardAction, ClipboardItemView, FileEntry, FilesPreviewKind};
 use crate::clipboard::{
-    image_file_dimensions, quick_snippets, sanitize_css_color, validate_image_file_name,
     AppIconStore, FileCategory, FileIconStore, ImageStore, SUMMARY_MAX_CHARS,
+    image_file_dimensions, quick_snippets, sanitize_css_color, validate_image_file_name,
 };
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
@@ -71,8 +71,7 @@ impl<'a, Tz: TimeZone> ListContext<'a, Tz> {
     }
 }
 
-/// 加工一条列表记录，顺序与 1.4.0 的 `list_clipboard_items` 一致：先补齐附加字段，
-/// 再按设置脱敏，最后按脱敏后的状态算可用动作。
+/// 加工一条列表记录：先补齐附加字段，再按设置脱敏，最后按脱敏后的状态算可用动作。
 pub(crate) async fn present_list_item<Tz: TimeZone>(
     ctx: &ListContext<'_, Tz>,
     item: ClipboardItem,
@@ -555,11 +554,15 @@ mod tests {
             !compute_available_actions(&item, false).contains(&ClipboardAction::RestoreOriginal)
         );
         item.has_original = true;
-        assert!(compute_available_actions(&item, false).contains(&ClipboardAction::RestoreOriginal));
+        assert!(
+            compute_available_actions(&item, false).contains(&ClipboardAction::RestoreOriginal)
+        );
         for kind in [ClipboardKind::Image, ClipboardKind::Files] {
             item.kind = kind;
-            assert!(!compute_available_actions(&item, false)
-                .contains(&ClipboardAction::RestoreOriginal));
+            assert!(
+                !compute_available_actions(&item, false)
+                    .contains(&ClipboardAction::RestoreOriginal)
+            );
         }
         assert_eq!(
             serde_json::to_value(ClipboardAction::RestoreOriginal).unwrap(),

@@ -7,7 +7,7 @@ use anyhow::Context;
 use chrono::{DateTime, Utc};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
-use crate::db::items::{absorb_deleted, CleanupOutcome, DeletedRow};
+use crate::db::items::{CleanupOutcome, DeletedRow, absorb_deleted};
 use crate::db::models::ClipboardKind;
 use crate::db::overview::ContentCategory;
 use crate::error::Result;

@@ -1,9 +1,9 @@
 //! 主题度量：字号、圆角、控件高度、间距与动画。
 //!
-//! 数值沿用原生 1.x 的视觉契约，作为无色的公共度量；颜色必须通过语义或组件 token 读取。
+//! 数值作为无色的公共度量；颜色必须通过语义或组件 token 读取。
 
 use gpui::{Rems, rems};
-/// 标准语义字号，与 1.x UnoCSS wind4 一致：字号 / 行高（rem）。
+/// 标准语义字号：字号 / 行高（rem）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextSize {
     /// `text-xs`：12 / 16 px。

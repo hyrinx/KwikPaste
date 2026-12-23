@@ -13,10 +13,10 @@ use super::files::{
 use super::text::{
     count_preview_text_rows, is_armored_block, preview_sub_kind, preview_text, preview_text_source,
 };
-use super::{parse_preview_html, PreviewDocument};
+use super::{PreviewDocument, parse_preview_html};
 use crate::clipboard::{
-    preview_quick_snippets, split_words, validate_image_file_name, word_spans, FileCategory,
-    FileIconStore, ImageStore, PreviewSnippet, WordSpan,
+    FileCategory, FileIconStore, ImageStore, PreviewSnippet, WordSpan, preview_quick_snippets,
+    split_words, validate_image_file_name, word_spans,
 };
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
@@ -25,7 +25,7 @@ use crate::settings::{Clipboard, PreviewTextView};
 /// 预览面板最多列出的文件条数，控制图标抽取成本。
 pub const PREVIEW_FILE_ENTRY_LIMIT: usize = 64;
 
-// 拆词视图的词块尺寸，与 1.x 前端 `WordChipsViewer` 的样式一一对应：
+// 拆词视图的词块尺寸：
 // text-sm / leading-5 / px-1.5 / py-0.5 / min-w-6。
 const PREVIEW_WORD_FONT_SIZE: f64 = 14.0;
 const PREVIEW_WORD_NARROW_CHAR_EM: f64 = 0.5;
@@ -103,7 +103,7 @@ pub struct PreviewWordChip {
 }
 
 impl PreviewWordChip {
-    /// 按 1.x 词块样式估宽度：中日韩、全角与 emoji 记 1em，其余记 0.5em
+    /// 按词块样式估宽度：中日韩、全角与 emoji 记 1em，其余记 0.5em
     /// （界面字体实测西文平均约 0.47em），再加左右内边距。
     pub fn new(text: &str, line_break: bool) -> Self {
         let ems: f64 = text
@@ -479,10 +479,12 @@ mod tests {
             .unwrap();
         assert!(payload.snippets.is_empty());
         assert!(!payload.words.is_empty());
-        assert!(serde_json::to_value(payload)
-            .unwrap()
-            .get("snippets")
-            .is_none());
+        assert!(
+            serde_json::to_value(payload)
+                .unwrap()
+                .get("snippets")
+                .is_none()
+        );
 
         clipboard.display.quick_snippets = true;
         item.is_sensitive = true;
@@ -491,10 +493,12 @@ mod tests {
             .unwrap();
         assert_ne!(payload.text.as_deref(), Some(text));
         assert!(payload.document.is_none());
-        assert!(serde_json::to_value(&payload)
-            .unwrap()
-            .get("document")
-            .is_none());
+        assert!(
+            serde_json::to_value(&payload)
+                .unwrap()
+                .get("document")
+                .is_none()
+        );
         assert!(payload.words.is_empty());
         assert!(payload.snippets.is_empty());
 

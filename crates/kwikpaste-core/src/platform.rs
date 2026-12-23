@@ -37,7 +37,7 @@ pub struct ScannedApp {
 /// [`PlatformServices::play_copy_sound`] 不阻塞调用方。
 pub trait PlatformServices: Send + Sync + 'static {
     /// 当前前台应用；失败、没有前台应用或拿不到稳定 id 时返回 `None`。
-    /// 1.x 实现：macOS `NSWorkspace.frontmostApplication`（无 bundle id 的进程返回 `None`），
+    /// 实现：macOS `NSWorkspace.frontmostApplication`（无 bundle id 的进程返回 `None`），
     /// Windows `GetForegroundWindow` + `QueryFullProcessImageNameW`。
     fn frontmost_app(&self) -> Option<FrontmostApp>;
 
@@ -56,7 +56,7 @@ pub trait PlatformServices: Send + Sync + 'static {
         false
     }
 
-    /// 当前运行中的用户应用，按 id 去重。1.x 实现：macOS 取 activationPolicy 为 Regular 的
+    /// 当前运行中的用户应用，按 id 去重。实现：macOS 取 activationPolicy 为 Regular 的
     /// `runningApplications`；Windows 枚举可见且有标题的顶层窗口所属进程的 exe（规范化路径）。
     fn running_apps(&self) -> Vec<ScannedApp>;
 

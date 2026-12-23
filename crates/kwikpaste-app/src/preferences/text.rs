@@ -1,4 +1,4 @@
-//! 偏好窗的文案：key 由稳定的分类、分组、设置项 id 推导（1.x `preferenceI18n.ts`），以及字节数、
+//! 偏好窗的文案：key 由稳定的分类、分组、设置项 id 推导，以及字节数、
 //! 快捷键的显示格式。
 
 use gpui::SharedString;
@@ -137,7 +137,7 @@ pub fn capture_kind_label(kind: &str) -> SharedString {
     t(&format!("preferences:schema.captureKinds.{kind}"))
 }
 
-/// 字节数：1024 进制，B / KB / MB / GB / TB；B 或 ≥ 10 时不带小数，否则一位小数（1.x `formatBytes`）。
+/// 字节数：1024 进制，B / KB / MB / GB / TB；B 或 ≥ 10 时不带小数，否则一位小数。
 pub fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;

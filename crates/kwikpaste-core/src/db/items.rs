@@ -1045,7 +1045,9 @@ pub(crate) async fn image_text_flags(
     keyword: Option<&str>,
 ) -> Result<(bool, bool)> {
     let keyword = KeywordFilter::from_keyword(keyword);
-    let mut qb = QueryBuilder::<Sqlite>::new("SELECT EXISTS(SELECT 1 FROM image_texts WHERE item_id = clipboard_items.id AND status = 'done' AND text <> ''), (");
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT EXISTS(SELECT 1 FROM image_texts WHERE item_id = clipboard_items.id AND status = 'done' AND text <> ''), (",
+    );
     if keyword == KeywordFilter::None {
         qb.push("0");
     } else {
@@ -1158,10 +1160,12 @@ mod tests {
                 .unwrap(),
             Some(newer.id)
         );
-        assert!(find_item_by_content_hash(&pool, "missing")
-            .await
-            .unwrap()
-            .is_none());
+        assert!(
+            find_item_by_content_hash(&pool, "missing")
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -1197,10 +1201,12 @@ mod tests {
         assert_eq!(saved.is_favorite, first.is_favorite);
         assert_eq!(saved.is_pinned, first.is_pinned);
         assert_eq!(saved.note, first.note);
-        assert!(find_item_by_id(&pool, &duplicate.id)
-            .await
-            .unwrap()
-            .is_none());
+        assert!(
+            find_item_by_id(&pool, &duplicate.id)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -1727,13 +1733,15 @@ mod tests {
         };
         assert_eq!(ids(&query_items(&pool, &q).await.unwrap()), ["a", "b", "c"]);
         toggle_item_pinned(&pool, "a").await.unwrap();
-        assert!(sqlx::query_scalar::<_, Option<i64>>(
-            "SELECT pin_order FROM clipboard_items WHERE id = 'a'"
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap()
-        .is_none());
+        assert!(
+            sqlx::query_scalar::<_, Option<i64>>(
+                "SELECT pin_order FROM clipboard_items WHERE id = 'a'"
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .is_none()
+        );
         toggle_item_pinned(&pool, "b").await.unwrap();
 
         assert!(toggle_item_favorite(&pool, "a").await.unwrap());
@@ -2172,10 +2180,12 @@ mod tests {
         );
 
         assert_eq!(clear_items(&pool, true, true).await.unwrap().removed, 2);
-        assert!(query_items(&pool, &ClipboardItemQuery::default())
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            query_items(&pool, &ClipboardItemQuery::default())
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

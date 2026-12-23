@@ -7,7 +7,7 @@
 //! - [`service`]：监听、拨号、会话与状态；
 //! - [`engine`]：记录与线上格式互转、按水位线补齐、收到后入库和写剪贴板。
 //!
-//! 线上协议是 v2（1.x 的 v1 从未对外开放，不兼容），完整约定见同目录的 `PROTOCOL.md`。
+//! 线上协议是 v2，完整约定见同目录的 `PROTOCOL.md`。
 //! 经同步服务器的远程同步在 [`remote`]（协议见 `REMOTE.md`），与局域网共用设备身份、入库流程和回声过滤。
 //! 只同步本机采集的新记录：本机采集时分到一个递增的同步序号（`clipboard_items.sync_seq`），
 //! 从别的设备收到的、从备份导入的记录没有序号，不会再转给别人。
@@ -42,7 +42,7 @@ pub use remote::{
 };
 pub(crate) use service::LanSyncService;
 pub use service::{
-    LanDeviceView, LanNearbyView, LanSyncNetwork, LanSyncState, PairTarget, DEFAULT_PORT,
+    DEFAULT_PORT, LanDeviceView, LanNearbyView, LanSyncNetwork, LanSyncState, PairTarget,
 };
 
 impl Core {

@@ -5,7 +5,7 @@ use std::ops::Range;
 use crate::clipboard::fragment_source;
 use crate::db::models::{ClipboardItem, ClipboardSubKind};
 
-/// 与 1.x 前端 `PREVIEW_TEXT_SOFT_WRAP_CHARS` 保持一致：超长单行按这个字符数软切。
+/// 超长单行按这个字符数软切。
 const PREVIEW_TEXT_SOFT_WRAP_CHARS: usize = 32;
 
 /// armored 块（PEM 等）一行放得下的字符数：预览按等宽 `text-xs` 排版，面板里每行至少放得下 64 个字符。
@@ -161,7 +161,7 @@ pub(crate) fn preview_text_rows(item: &ClipboardItem, redact_sensitive: bool) ->
     )
 }
 
-/// 统计软切后的虚拟行数，规则与 1.x 前端 `buildTextPreviewRows` 一致；`masked` 为真时按
+/// 统计软切后的虚拟行数；`masked` 为真时按
 /// 遮罩后的文本统计。
 ///
 /// 长度按 UTF-16 码元计，因为前端切行用的是 JS 字符串长度；用 Rust 的字符数会在
@@ -232,7 +232,7 @@ mod tests {
     // 行数统计要和前端的软切规则一致，并且在面板撑满后停手。
     #[test]
     fn masking_preserves_context_but_deleted_rules_use_legacy_mask() {
-        use crate::clipboard::rules::{tests::rule, CompiledRules, RuleAction};
+        use crate::clipboard::rules::{CompiledRules, RuleAction, tests::rule};
         let rules = CompiledRules::new(&[rule("[0-9]+", RuleAction::Sensitive)]);
         assert_eq!(
             mask_with_rules("订单123456789012已发出", &rules),
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn masking_merges_overlapping_spans_and_counts_chars() {
-        use crate::clipboard::rules::{tests::rule, CompiledRules, RuleAction};
+        use crate::clipboard::rules::{CompiledRules, RuleAction, tests::rule};
         let rules = CompiledRules::new(&[rule(r"[0-9]+|秘密中文内容", RuleAction::Sensitive)]);
         assert_eq!(
             mask_with_rules(

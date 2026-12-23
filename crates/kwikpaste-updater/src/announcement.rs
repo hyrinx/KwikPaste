@@ -1,11 +1,11 @@
-//! 应用内公告（从 1.x 的 `update/announcement.rs` 搬来）：随检查更新从官网后端拉取，由宿主弹对话框。
+//! 应用内公告：随检查更新从官网后端拉取，由宿主弹对话框。
 //!
 //! 约定见官网仓库 `deploy/announcements.md`（schema 1，冻结、只读）。后端已经按版本、平台和
 //! 系统筛选过，这里仍把每条规则重新判断一遍：CDN 快照是没筛选过的兜底来源，后台万一被攻破也不能把
 //! 任意内容推到用户面前，所以只显示纯文本，链接只放行 https 的 fastthree.com / github.com / gitee.com。
 //!
 //! 每次启动最多弹一条（重要的优先），任何公告每天最多弹一次；状态记在 `<bootstrap>/announcements.json`
-//! （与 1.x 共用，不进 `settings.json`，也就不会随备份带到别的电脑）。对话框由宿主显示：
+//! （不进 `settings.json`，也就不会随备份带到别的电脑）。对话框由宿主显示：
 //! 本模块给出 [`AnnouncementPrompt`]（标题、正文、按顺序排好的按钮），宿主返回 [`AnnouncementOutcome`]。
 
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-//! 主窗口头部（1.x `Header.tsx` + `SearchInput.tsx`）：logo、占满剩余宽度的搜索框、固定窗口。
+//! 主窗口头部：logo、占满剩余宽度的搜索框、固定窗口。
 //! 偏好设置入口在页脚。
 //!
 //! 搜索框走平台层的编辑态：在输入框上按下鼠标请求 `BeginEditing(Mouse)`，`EditingStarted` 之后
@@ -46,7 +46,7 @@ const MIN_TYPING: f32 = 12.;
 /// 菜单里应用图标的边长（设计 px）。
 const APP_ICON: f32 = 16.;
 
-/// 1.x `useDebounceFn(..., { wait: 200 })`。
+/// 防抖 200 ms。
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(200);
 
 /// 搜索框当前服务的页面：占位文案与后缀控件随它切换。
@@ -263,7 +263,7 @@ pub struct Header {
     icons: Entity<KpImageCache>,
     /// 按住修饰键：图标换成快捷键角标。
     hints: bool,
-    /// 窗口已固定（1.x 固定按钮的本地状态）。
+    /// 窗口已固定。
     pinned: bool,
     /// 当前是否双栏布局（决定左上角布局按钮的图标）。
     split: bool,
@@ -458,7 +458,7 @@ impl Header {
         }
     }
 
-    /// 编辑态开始后聚焦输入框并全选（1.x `focus({ cursor: "all" })`）。
+    /// 编辑态开始后聚焦输入框并全选。
     pub fn focus_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.input.focus(window, cx);
         self.input.select_all(window, cx);

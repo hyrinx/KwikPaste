@@ -22,9 +22,9 @@ use crate::paths::CorePaths;
 use super::delta::SettingsDelta;
 use super::lenient::{self, SettingsLoadReport};
 use super::model::{
-    LanSync, Language, RetentionRule, Settings, LAN_SYNC_DEVICE_NAME_MAX_CHARS,
-    LAN_SYNC_MAX_IMAGE_MB_MAX, LAN_SYNC_MAX_IMAGE_MB_MIN, MAX_RETENTION_RULES,
-    WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL, WINDOW_OPEN_SELECTION_PRESERVE,
+    LAN_SYNC_DEVICE_NAME_MAX_CHARS, LAN_SYNC_MAX_IMAGE_MB_MAX, LAN_SYNC_MAX_IMAGE_MB_MIN, LanSync,
+    Language, MAX_RETENTION_RULES, RetentionRule, Settings, WINDOW_OPEN_GROUP_PREFIX,
+    WINDOW_OPEN_SELECTION_ALL, WINDOW_OPEN_SELECTION_PRESERVE,
 };
 
 const FILENAME: &str = "settings.json";
@@ -60,7 +60,7 @@ impl DiskState {
 impl SettingsStore {
     /// 读取（首次启动时创建）`<app_data_dir>/config/settings.json`。
     ///
-    /// `system_locale` 是宿主取到的系统语言标签（BCP 47，如 `zh-CN`，与 1.x 同源）；
+    /// `system_locale` 是宿主取到的系统语言标签（BCP 47，如 `zh-CN`）；
     /// 只在首次启动和恢复默认时决定界面语言。
     pub fn new(paths: &CorePaths, system_locale: Option<String>) -> Result<Self> {
         let dir = paths.config_dir()?;
@@ -466,7 +466,7 @@ mod tests {
 
     #[test]
     fn replacement_holds_memory_lock_until_persistence_finishes() {
-        use std::sync::{mpsc, Arc};
+        use std::sync::{Arc, mpsc};
         use std::time::{Duration, Instant};
 
         for reset in [true, false] {
@@ -507,7 +507,7 @@ mod tests {
 
     #[test]
     fn null_patch_resets_one_panel_override_without_touching_others() {
-        use super::super::{effective_panel_keys, PanelAction};
+        use super::super::{PanelAction, effective_panel_keys};
         let mut base = serde_json::json!({"shortcuts":{"panel":{
             "favoriteSelected":"secondary-b", "copySelected":""
         }}});
@@ -539,8 +539,8 @@ mod tests {
     #[test]
     fn custom_rule_patch_rejection_keeps_settings_and_disk_unchanged() -> anyhow::Result<()> {
         use crate::{
-            clipboard::rules::{tests::rule, RuleAction, RuleError},
-            testing::{block_on, Fixture},
+            clipboard::rules::{RuleAction, RuleError, tests::rule},
+            testing::{Fixture, block_on},
         };
         let fixture = Fixture::new();
         let core = fixture.start();
@@ -558,10 +558,12 @@ mod tests {
                 let result = block_on(
                     core.update_settings(serde_json::json!({"clipboard":{"customRules":[value]}})),
                 );
-                assert!(result
-                    .unwrap_err()
-                    .to_string()
-                    .contains(error.message(language)));
+                assert!(
+                    result
+                        .unwrap_err()
+                        .to_string()
+                        .contains(error.message(language))
+                );
                 assert_eq!(core.settings(), before);
                 assert_eq!(std::fs::read(&path)?, bytes);
             }
@@ -738,9 +740,11 @@ mod tests {
             crate::db::models::ClipboardItemSort::UpdatedAt
         );
         assert!(!parsed.clipboard.content.copy_then_hide_window);
-        assert!(serde_json::to_value(&parsed).unwrap()["clipboard"]
-            .get("ocr")
-            .is_none());
+        assert!(
+            serde_json::to_value(&parsed).unwrap()["clipboard"]
+                .get("ocr")
+                .is_none()
+        );
         assert!(
             parsed
                 .clipboard
