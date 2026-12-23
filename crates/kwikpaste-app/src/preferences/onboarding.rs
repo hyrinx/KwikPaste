@@ -1,4 +1,4 @@
-//! 首次启动引导窗：步骤和设置契约与 1.x `src/pages/Onboarding` 保持一致。
+//! 首次启动引导窗。
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -152,10 +152,7 @@ impl Onboarding {
                     i18n::t("preferences:schema.settings.appearance.language.options.en-US"),
                 ),
             ],
-            Some(match settings.appearance.language {
-                kwikpaste_core::settings::Language::ZhCN => "zh-CN",
-                kwikpaste_core::settings::Language::EnUS => "en-US",
-            }),
+            Some(settings.appearance.language.tag()),
             window,
             cx,
         );

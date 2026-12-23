@@ -1,5 +1,5 @@
 //! 设置值的读取与补丁：按点分路径在 `settings.json` 形状的 JSON 里取值，把控件的新值做成
-//! `Core::update_settings` 吃的深层补丁（1.x `services/preferenceSettings.ts`）。
+//! `Core::update_settings` 吃的深层补丁。
 
 use kwikpaste_core::settings::{CustomListLayout, ListDensity, Settings};
 use serde_json::{Map, Value, json};
@@ -13,20 +13,22 @@ pub fn to_json(settings: &Settings) -> Value {
 }
 
 /// 按点分路径取值。
-pub fn get<'a>(json: &'a Value, path: &str) -> Option<&'a Value> {
-    path.split('.').try_fold(json, |node, key| node.get(key))
+pub fn get<'a>(json: &'a Value, path: impl AsRef<str>) -> Option<&'a Value> {
+    path.as_ref()
+        .split('.')
+        .try_fold(json, |node, key| node.get(key))
 }
 
-pub fn get_bool(json: &Value, path: &str) -> bool {
+pub fn get_bool(json: &Value, path: impl AsRef<str>) -> bool {
     get(json, path).and_then(Value::as_bool).unwrap_or(false)
 }
 
-pub fn get_u64(json: &Value, path: &str) -> u64 {
+pub fn get_u64(json: &Value, path: impl AsRef<str>) -> u64 {
     get(json, path).and_then(Value::as_u64).unwrap_or(0)
 }
 
 /// 下拉的取值统一成字符串：枚举本来就是字符串，数字选项（列表间距）转成十进制。
-pub fn get_choice(json: &Value, path: &str) -> Option<String> {
+pub fn get_choice(json: &Value, path: impl AsRef<str>) -> Option<String> {
     match get(json, path)? {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),
@@ -36,13 +38,14 @@ pub fn get_choice(json: &Value, path: &str) -> Option<String> {
 }
 
 /// 只改 `path` 这一项的补丁。
-pub fn patch(path: &str, value: Value) -> Value {
-    path.rsplit('.')
+pub fn patch(path: impl AsRef<str>, value: Value) -> Value {
+    path.as_ref()
+        .rsplit('.')
         .fold(value, |inner, key| json!({ key: inner }))
 }
 
 /// 下拉选定后的补丁：数字选项写回数字。
-pub fn choice_patch(path: &str, value: &str, numeric: bool) -> Value {
+pub fn choice_patch(path: impl AsRef<str>, value: &str, numeric: bool) -> Value {
     let value = if numeric {
         value
             .parse::<u64>()

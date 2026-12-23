@@ -13,6 +13,7 @@ use kwikpaste_core::{
     ops::{PreferenceDirectory, StorageOverview},
     readable_export::{ExportFormat, ExportOptions, ExportPreview},
     settings::Settings,
+    settings::paths::SettingKey,
     settings::{
         CaptureKind, Content, CopySoundTone, GroupBarEntry, ItemAction, MouseAction, MouseKey,
         RetentionRule, RetentionUnit, SettingsDelta, SmoothScroll,
@@ -491,10 +492,7 @@ impl Preferences {
                 ),
                 SelectOption::new("en-US", "English"),
             ],
-            Some(match language_value {
-                kwikpaste_core::settings::Language::ZhCN => "zh-CN",
-                kwikpaste_core::settings::Language::EnUS => "en-US",
-            }),
+            Some(language_value.tag()),
             window,
             cx,
         );
@@ -539,8 +537,7 @@ impl Preferences {
                     match setting.control {
                         Control::Select(kind) => {
                             let numeric = matches!(kind, schema::Options::Numbers(_));
-                            let selected =
-                                values::get_choice(&settings_json, setting.path.unwrap_or(""));
+                            let selected = values::get_choice(&settings_json, setting.path_str());
                             let options = mouse_binding_options(setting, &settings)
                                 .unwrap_or_else(|| select_options(setting));
                             let state = SelectState::new(options, selected.as_deref(), window, cx);
@@ -603,7 +600,7 @@ impl Preferences {
                                     )
                                 })
                                 .collect::<Vec<_>>();
-                            let selected = values::get(&settings_json, setting.path.unwrap_or(""))
+                            let selected = values::get(&settings_json, setting.path_str())
                                 .and_then(serde_json::Value::as_str)
                                 .unwrap_or("all")
                                 .to_owned();
@@ -611,14 +608,14 @@ impl Preferences {
                             let path = setting.path;
                             let subscription = state.on_change(cx, move |this, value, cx| {
                                 if let (Some(path), Some(value)) = (path, value) {
-                                    this.update(path, json!(value.as_ref()), cx);
+                                    this.update(path.path(), json!(value.as_ref()), cx);
                                 }
                             });
                             setting_subscriptions.push(subscription);
                             selects.insert(setting.id, state);
                         }
                         Control::Slider { min, max } => {
-                            let value = values::get_u64(&settings_json, setting.path.unwrap_or(""))
+                            let value = values::get_u64(&settings_json, setting.path_str())
                                 .clamp(u64::from(min), u64::from(max))
                                 as u8;
                             let state = SliderState::new(value, min, max, cx);
@@ -628,14 +625,14 @@ impl Preferences {
                                 cx,
                                 move |this, value, cx| {
                                     if let Some(path) = path {
-                                        this.update(path, json!(value), cx);
+                                        this.update(path.path(), json!(value), cx);
                                     }
                                 },
                             ));
                             sliders.insert(setting.id, state);
                         }
                         Control::Number { min, max, .. } => {
-                            let value = values::get(&settings_json, setting.path.unwrap_or(""))
+                            let value = values::get(&settings_json, setting.path_str())
                                 .and_then(serde_json::Value::as_u64)
                                 .unwrap_or(min);
                             let mut state = NumberInputState::new(value, min, max, window, cx);
@@ -650,7 +647,7 @@ impl Preferences {
                             let subscription =
                                 state.on_commit(window, cx, move |this, value, _, cx| {
                                     if let Some(path) = path {
-                                        this.update(path, json!(value), cx);
+                                        this.update(path.path(), json!(value), cx);
                                     }
                                 });
                             setting_subscriptions.push(subscription);
@@ -705,7 +702,7 @@ impl Preferences {
                 }
             });
         selects.insert("history.retention.unit", retention_unit_state);
-        // 材质切换后窗口重套背板，分层底色也要跟着重画；选项显示的仍是用户的设置值（同 1.x）。
+        // 材质切换后窗口重套背板，分层底色也要跟着重画；选项显示的仍是用户的设置值。
         let material_subscription =
             cx.observe_global::<crate::platform::material::WindowMaterial>(|_, cx| cx.notify());
         let hotkey_status_subscription =
@@ -1103,7 +1100,7 @@ impl Preferences {
             .flat_map(|tab| &tab.sections)
             .flat_map(|section| &section.settings)
         {
-            let Some(path) = setting.path.filter(|path| delta.touches(path)) else {
+            let Some(path) = setting.path.filter(|key| delta.touches(key.path())) else {
                 continue;
             };
             if let Some(state) = self.selects.get(setting.id)
@@ -1393,7 +1390,7 @@ impl Preferences {
             .detach();
     }
 
-    /// 清空记录（1.x `confirmClearClipboardItems`）：收藏和置顶默认保留，勾选后连带删除。
+    /// 清空记录：收藏和置顶默认保留，勾选后连带删除。
     fn clear_history(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.changes.pending() {
             return;
@@ -1850,7 +1847,7 @@ impl Preferences {
     /// 分段与磁贴选定后写回设置；换音色时顺带试听，点已选中的音色也再响一次。
     fn choice_handler(
         &self,
-        path: Option<&'static str>,
+        path: Option<SettingKey>,
         numeric: bool,
         cx: &Context<Self>,
     ) -> choices::OnSelect {
@@ -1860,12 +1857,12 @@ impl Preferences {
                 return;
             };
             let _ = entity.update(cx, |this, cx| {
-                if path == "clipboard.feedback.copySoundTone"
+                if path == SettingKey::CopySoundTone
                     && let Ok(tone) = serde_json::from_value(json!(value))
                 {
                     this.preview_copy_sound(tone, cx);
                 }
-                if path == "clipboard.feedback.pasteSoundTone"
+                if path == SettingKey::PasteSoundTone
                     && let Ok(tone) = serde_json::from_value(json!(value))
                 {
                     this.preview_paste_sound(tone, cx);
@@ -1874,7 +1871,7 @@ impl Preferences {
                     this.apply_patch(values::choice_patch(path, value, true), cx);
                 } else {
                     // 走 `update`：切到自定义密度时要带上当前档位的间距作起点。
-                    this.update(path, json!(value), cx);
+                    this.update(path.path(), json!(value), cx);
                 }
             });
         })
@@ -2496,7 +2493,7 @@ impl Preferences {
             .into_any_element()
     }
 
-    /// 采集类型使用与 1.x 相同的五项多选控件，并一次性提交对象补丁。
+    /// 采集类型使用五项多选控件，并一次性提交对象补丁。
     fn render_capture_kinds(
         &self,
         value: Option<serde_json::Value>,
@@ -3109,7 +3106,8 @@ impl Preferences {
         let value = path.and_then(|path| values::get(&settings_json, path).cloned());
         let choice = path.and_then(|path| values::get_choice(&settings_json, path));
         let disabled = setting.is_disabled(&self.settings)
-            || (self.changes.busy() && path.is_some_and(|p| p.starts_with("clipboard.history.")));
+            || (self.changes.busy()
+                && path.is_some_and(|p| p.path().starts_with("clipboard.history.")));
         let control = match setting.control {
             Control::Switch => {
                 let configured = value
@@ -3129,7 +3127,7 @@ impl Preferences {
                     .on_change(move |checked, _, cx| {
                         if let Some(path) = path {
                             let _ = entity.update(cx, |this, cx| {
-                                this.update(path, json!(checked), cx);
+                                this.update(path.path(), json!(checked), cx);
                             });
                         }
                     })
@@ -5665,7 +5663,7 @@ pub(super) fn shortcut_path(id: &str) -> Option<&'static str> {
 }
 
 /// GPUI 把标点键报成字符本身，Shift+数字/标点报成上档字符并去掉 Shift；
-/// 按美式键位还原成 1.x 的主键写法，第二项表示需要补回 Shift。
+/// 按美式键位还原主键写法，第二项表示需要补回 Shift。
 fn normalize_recorded_key(key: &str) -> Option<(String, bool)> {
     const SHIFTED: [(char, char); 21] = [
         ('~', '`'),
@@ -5775,8 +5773,8 @@ fn shortcut_setting_problem(
                 }
             }
             let (key_separator, reason_separator) = match i18n::language() {
-                i18n::Language::ZhCn => ("、", "；"),
-                i18n::Language::EnUs => (", ", "; "),
+                i18n::Language::ZhCN => ("、", "；"),
+                i18n::Language::EnUS => (", ", "; "),
             };
             if !occupied.is_empty() {
                 reasons.push(

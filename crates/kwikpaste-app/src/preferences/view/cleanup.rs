@@ -433,10 +433,10 @@ impl Preferences {
         row: gpui::AnyElement,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let Some(path) = setting.path else {
+        let Some(key) = setting.path else {
             return row;
         };
-        self.with_patch_feedback(setting.id, path, row, cx)
+        self.with_patch_feedback(setting.id, key.path(), row, cx)
     }
 
     /// 动态设置行和静态设置行共用错误呈现，按实际写入路径关联重试动作。

@@ -2,26 +2,9 @@
 //! [`set_texts`] 注入 [`KaomojiTexts::for_language`] 的结果，crate 自身不依赖应用的翻译设施。
 
 use gpui::{App, Global, SharedString};
+use kwikpaste_core::settings::Language;
 
 use crate::data::KaomojiCategoryId;
-
-/// 颜文字 crate 的界面语言，与主应用保持一致：zh-CN 默认、en-US。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum KaomojiLanguage {
-    ZhCn,
-    EnUs,
-}
-
-impl KaomojiLanguage {
-    /// 按语言 tag 解析；未知 tag 回退中文（默认语言）。
-    pub fn from_tag(tag: &str) -> Self {
-        if tag == "en-US" {
-            Self::EnUs
-        } else {
-            Self::ZhCn
-        }
-    }
-}
 
 /// 颜文字页面的全部文案。
 #[derive(Clone, Debug)]
@@ -75,22 +58,22 @@ impl KaomojiTexts {
     }
 
     /// 按语言取整套文案。
-    pub fn for_language(language: KaomojiLanguage) -> Self {
+    pub fn for_language(language: Language) -> Self {
         fn text(value: &'static str) -> SharedString {
             SharedString::from(value)
         }
 
         let (entry, search_placeholder, empty) = match language {
-            KaomojiLanguage::ZhCn => ("颜文字", "搜索颜文字", "这里空空如也"),
-            KaomojiLanguage::EnUs => ("Kaomoji", "Search kaomoji", "Nothing here yet"),
+            Language::ZhCN => ("颜文字", "搜索颜文字", "这里空空如也"),
+            Language::EnUS => ("Kaomoji", "Search kaomoji", "Nothing here yet"),
         };
         let (recent, favorite) = match language {
-            KaomojiLanguage::ZhCn => ("最近使用", "常用"),
-            KaomojiLanguage::EnUs => ("Recent", "Favorites"),
+            Language::ZhCN => ("最近使用", "常用"),
+            Language::EnUS => ("Recent", "Favorites"),
         };
         let (menu_paste, menu_copy, menu_add_favorite, menu_remove_favorite) = match language {
-            KaomojiLanguage::ZhCn => ("粘贴", "仅复制", "设为常用", "从常用移除"),
-            KaomojiLanguage::EnUs => (
+            Language::ZhCN => ("粘贴", "仅复制", "设为常用", "从常用移除"),
+            Language::EnUS => (
                 "Paste",
                 "Copy only",
                 "Add to favorites",
@@ -98,13 +81,13 @@ impl KaomojiTexts {
             ),
         };
         let (footer_settings, footer_search_results, footer_total, footer_item) = match language {
-            KaomojiLanguage::ZhCn => (
+            Language::ZhCN => (
                 "设置",
                 "共 {count} 个结果",
                 "共 {count} 条颜文字",
                 "{category} · {name}",
             ),
-            KaomojiLanguage::EnUs => (
+            Language::EnUS => (
                 "Settings",
                 "{count} results",
                 "{count} kaomoji",
@@ -112,10 +95,10 @@ impl KaomojiTexts {
             ),
         };
         let (happy, sad, angry, surprised, love, cute, greeting, daily) = match language {
-            KaomojiLanguage::ZhCn => (
+            Language::ZhCN => (
                 "开心", "难过", "生气", "惊讶", "喜爱", "卖萌", "招呼", "日常",
             ),
-            KaomojiLanguage::EnUs => (
+            Language::EnUS => (
                 "Happy",
                 "Sad",
                 "Angry",
@@ -176,12 +159,12 @@ pub fn set_texts(cx: &mut App, texts: KaomojiTexts) {
 pub fn texts(cx: &App) -> KaomojiTexts {
     cx.try_global::<KaomojiTexts>()
         .cloned()
-        .unwrap_or_else(|| KaomojiTexts::for_language(KaomojiLanguage::ZhCn))
+        .unwrap_or_else(|| KaomojiTexts::for_language(Language::ZhCN))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{KaomojiLanguage, KaomojiTexts};
+    use super::{KaomojiTexts, Language};
     use crate::data::KaomojiCategoryId;
 
     #[test]
@@ -198,7 +181,7 @@ mod tests {
             KaomojiCategoryId::Greeting,
             KaomojiCategoryId::Daily,
         ];
-        for language in [KaomojiLanguage::ZhCn, KaomojiLanguage::EnUs] {
+        for language in [Language::ZhCN, Language::EnUS] {
             let texts = KaomojiTexts::for_language(language);
             for id in categories {
                 assert!(!texts.category(id).is_empty());
@@ -215,8 +198,8 @@ mod tests {
 
     #[test]
     fn languages_differ() {
-        let zh = KaomojiTexts::for_language(KaomojiLanguage::ZhCn);
-        let en = KaomojiTexts::for_language(KaomojiLanguage::EnUs);
+        let zh = KaomojiTexts::for_language(Language::ZhCN);
+        let en = KaomojiTexts::for_language(Language::EnUS);
         assert_ne!(zh.entry, en.entry);
         assert_ne!(zh.search_placeholder, en.search_placeholder);
         assert_ne!(

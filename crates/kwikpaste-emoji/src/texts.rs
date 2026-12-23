@@ -2,26 +2,9 @@
 //! [`set_texts`] 注入 [`EmojiTexts::for_language`] 的结果，crate 自身不依赖应用的翻译设施。
 
 use gpui::{App, Global, SharedString};
+use kwikpaste_core::settings::Language;
 
 use crate::data::EmojiCategoryId;
-
-/// 表情 crate 的界面语言，与主应用保持一致：zh-CN 默认、en-US。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum EmojiLanguage {
-    ZhCn,
-    EnUs,
-}
-
-impl EmojiLanguage {
-    /// 按语言 tag 解析；未知 tag 回退中文（默认语言）。
-    pub fn from_tag(tag: &str) -> Self {
-        if tag == "en-US" {
-            Self::EnUs
-        } else {
-            Self::ZhCn
-        }
-    }
-}
 
 /// 表情页面的全部文案。
 #[derive(Clone, Debug)]
@@ -79,22 +62,22 @@ impl EmojiTexts {
     }
 
     /// 按语言取整套文案。
-    pub fn for_language(language: EmojiLanguage) -> Self {
+    pub fn for_language(language: Language) -> Self {
         fn text(value: &'static str) -> SharedString {
             SharedString::from(value)
         }
 
         let (entry, search_placeholder, empty) = match language {
-            EmojiLanguage::ZhCn => ("表情", "搜索表情", "这里空空如也"),
-            EmojiLanguage::EnUs => ("Emoji", "Search emoji", "Nothing here yet"),
+            Language::ZhCN => ("表情", "搜索表情", "这里空空如也"),
+            Language::EnUS => ("Emoji", "Search emoji", "Nothing here yet"),
         };
         let (recent, favorite) = match language {
-            EmojiLanguage::ZhCn => ("最近使用", "常用"),
-            EmojiLanguage::EnUs => ("Recent", "Favorites"),
+            Language::ZhCN => ("最近使用", "常用"),
+            Language::EnUS => ("Recent", "Favorites"),
         };
         let (menu_paste, menu_copy, menu_add_favorite, menu_remove_favorite) = match language {
-            EmojiLanguage::ZhCn => ("粘贴", "仅复制", "设为常用", "从常用移除"),
-            EmojiLanguage::EnUs => (
+            Language::ZhCN => ("粘贴", "仅复制", "设为常用", "从常用移除"),
+            Language::EnUS => (
                 "Paste",
                 "Copy only",
                 "Add to favorites",
@@ -103,14 +86,14 @@ impl EmojiTexts {
         };
         let (footer_settings, footer_search_results, footer_total, footer_position, footer_aux) =
             match language {
-                EmojiLanguage::ZhCn => (
+                Language::ZhCN => (
                     "设置",
                     "共 {count} 个结果",
                     "共 {count} 项",
                     "第 {index} / {count} 项 · {name}",
                     "{category} · 第 {index} / {count} 个 · {name}",
                 ),
-                EmojiLanguage::EnUs => (
+                Language::EnUS => (
                     "Settings",
                     "{count} results",
                     "{count} items",
@@ -120,7 +103,7 @@ impl EmojiTexts {
             };
         let (smileys, people, animals, food, travel, activities, objects, symbols, flags) =
             match language {
-                EmojiLanguage::ZhCn => (
+                Language::ZhCN => (
                     "笑脸与情感",
                     "人物与身体",
                     "动物与自然",
@@ -131,7 +114,7 @@ impl EmojiTexts {
                     "符号",
                     "旗帜",
                 ),
-                EmojiLanguage::EnUs => (
+                Language::EnUS => (
                     "Smileys & Emotion",
                     "People & Body",
                     "Animals & Nature",
@@ -195,12 +178,12 @@ pub fn set_texts(cx: &mut App, texts: EmojiTexts) {
 pub fn texts(cx: &App) -> EmojiTexts {
     cx.try_global::<EmojiTexts>()
         .cloned()
-        .unwrap_or_else(|| EmojiTexts::for_language(EmojiLanguage::ZhCn))
+        .unwrap_or_else(|| EmojiTexts::for_language(Language::ZhCN))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{EmojiLanguage, EmojiTexts};
+    use super::{EmojiTexts, Language};
     use crate::data::EmojiCategoryId;
 
     /// 所有分类在两种语言下都有文案。
@@ -218,7 +201,7 @@ mod tests {
             EmojiCategoryId::Symbols,
             EmojiCategoryId::Flags,
         ];
-        for language in [EmojiLanguage::ZhCn, EmojiLanguage::EnUs] {
+        for language in [Language::ZhCN, Language::EnUS] {
             let texts = EmojiTexts::for_language(language);
             for id in categories {
                 assert!(!texts.category(id).is_empty());
@@ -236,8 +219,8 @@ mod tests {
     /// 两种语言的文案确实不同，防止复制粘贴出同一份。
     #[test]
     fn languages_differ() {
-        let zh = EmojiTexts::for_language(EmojiLanguage::ZhCn);
-        let en = EmojiTexts::for_language(EmojiLanguage::EnUs);
+        let zh = EmojiTexts::for_language(Language::ZhCN);
+        let en = EmojiTexts::for_language(Language::EnUS);
         assert_ne!(zh.entry, en.entry);
         assert_ne!(zh.search_placeholder, en.search_placeholder);
         assert_ne!(

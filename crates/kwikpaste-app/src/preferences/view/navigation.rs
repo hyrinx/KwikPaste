@@ -187,7 +187,7 @@ impl Preferences {
                 .h(rems(2.25))
                 .pl(icon_inset)
                 .pr(space(2.5))
-                .when(i18n::language() == i18n::Language::EnUs, |row| {
+                .when(i18n::language() == i18n::Language::EnUS, |row| {
                     row.gap(space(1.5)).pr(space(1.))
                 })
                 .when(nested, |item| {
@@ -218,7 +218,7 @@ impl Preferences {
                 ))
                 // 收起时只留图标，名称放进提示。
                 .when(
-                    !show_labels || i18n::language() == i18n::Language::EnUs,
+                    !show_labels || i18n::language() == i18n::Language::EnUS,
                     |item| item.kp_tooltip(title.clone()),
                 )
                 .when(show_labels, |item| {
@@ -554,7 +554,7 @@ impl Preferences {
             )
         })
         .when(
-            show_labels && i18n::language() == i18n::Language::ZhCn,
+            show_labels && i18n::language() == i18n::Language::ZhCN,
             |item| {
                 item.child(
                     div()

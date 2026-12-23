@@ -16,10 +16,7 @@ fn action_key(action: RuleAction) -> &'static str {
     }
 }
 fn error_text(error: RuleError) -> &'static str {
-    error.message(match i18n::language() {
-        i18n::Language::ZhCn => kwikpaste_core::settings::Language::ZhCN,
-        i18n::Language::EnUs => kwikpaste_core::settings::Language::EnUS,
-    })
+    error.message(i18n::language())
 }
 
 impl Preferences {

@@ -1,6 +1,6 @@
-//! 文案加载器（附录 D §7）：直接读与 1.x `src/locales` 同结构的 i18next JSON，不引入 rust-i18n。
+//! 文案加载器：直接读 i18next JSON，不引入 rust-i18n。
 //!
-//! - key 写成 `命名空间:点分路径`，如 `common:actions.save`，与 1.x 的 `t("common:actions.save")` 一致；
+//! - key 写成 `命名空间:点分路径`，如 `common:actions.save`；
 //! - `{{var}}` 插值，不转义（界面一律按纯文本渲染）；
 //! - 复数：en 在 n == 1 时取 `_one`，否则取 `_other`；zh 取基础 key；
 //! - 找不到时依次回退到基础 key、zh-CN（i18next 的 `fallbackLng`），最后原样返回 key。
@@ -17,121 +17,86 @@ use std::{
 };
 
 use gpui::{App, SharedString};
+use kwikpaste_emoji::EmojiTexts;
+use kwikpaste_kaomoji::KaomojiTexts;
 use kwikpaste_ui::{UiLocale, UiStrings};
 use serde_json::Value;
 
-/// 界面语言，取值与 1.x 设置 `appearance.language` 相同。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Language {
-    #[default]
-    ZhCn,
-    EnUs,
-}
+/// 界面语言统一使用 core 的规范枚举，与设置 `appearance.language` 同类型。
+pub use kwikpaste_core::settings::Language;
 
-impl Language {
-    pub const ALL: [Self; 2] = [Self::ZhCn, Self::EnUs];
+/// 回退语言。
+const FALLBACK: Language = Language::ZhCN;
 
-    pub fn tag(self) -> &'static str {
-        match self {
-            Self::ZhCn => "zh-CN",
-            Self::EnUs => "en-US",
-        }
-    }
-
-    pub fn from_tag(tag: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|language| language.tag() == tag)
-    }
-
-    fn index(self) -> u8 {
-        match self {
-            Self::ZhCn => 0,
-            Self::EnUs => 1,
-        }
-    }
-
-    fn from_index(index: u8) -> Self {
-        match index {
-            1 => Self::EnUs,
-            _ => Self::ZhCn,
-        }
-    }
-}
-
-use kwikpaste_emoji::{EmojiLanguage, EmojiTexts};
-use kwikpaste_kaomoji::{KaomojiLanguage, KaomojiTexts};
-
-/// 回退语言（1.x `fallbackLng`）。
-const FALLBACK: Language = Language::ZhCn;
-
-/// 命名空间与 1.x 一致；`gallery` 与 `onboarding` 是原生版窗口使用的新增命名空间。
+/// `gallery` 与 `onboarding` 是原生版窗口使用的命名空间。
 const SOURCES: &[(Language, &str, &str)] = &[
     (
-        Language::ZhCn,
+        Language::ZhCN,
         "common",
         include_str!("../locales/zh-CN/common.json"),
     ),
     (
-        Language::ZhCn,
+        Language::ZhCN,
         "commands",
         include_str!("../locales/zh-CN/commands.json"),
     ),
     (
-        Language::ZhCn,
+        Language::ZhCN,
         "clipboard",
         include_str!("../locales/zh-CN/clipboard.json"),
     ),
     (
-        Language::ZhCn,
+        Language::ZhCN,
         "preferences",
         include_str!("../locales/zh-CN/preferences.json"),
     ),
     (
-        Language::ZhCn,
+        Language::ZhCN,
         "preview",
         include_str!("../locales/zh-CN/preview.json"),
     ),
     (
-        Language::ZhCn,
+        Language::ZhCN,
         "gallery",
         include_str!("../locales/zh-CN/gallery.json"),
     ),
     (
-        Language::ZhCn,
+        Language::ZhCN,
         "onboarding",
         include_str!("../locales/zh-CN/onboarding.json"),
     ),
     (
-        Language::EnUs,
+        Language::EnUS,
         "common",
         include_str!("../locales/en-US/common.json"),
     ),
     (
-        Language::EnUs,
+        Language::EnUS,
         "commands",
         include_str!("../locales/en-US/commands.json"),
     ),
     (
-        Language::EnUs,
+        Language::EnUS,
         "clipboard",
         include_str!("../locales/en-US/clipboard.json"),
     ),
     (
-        Language::EnUs,
+        Language::EnUS,
         "preferences",
         include_str!("../locales/en-US/preferences.json"),
     ),
     (
-        Language::EnUs,
+        Language::EnUS,
         "preview",
         include_str!("../locales/en-US/preview.json"),
     ),
     (
-        Language::EnUs,
+        Language::EnUS,
         "gallery",
         include_str!("../locales/en-US/gallery.json"),
     ),
     (
-        Language::EnUs,
+        Language::EnUS,
         "onboarding",
         include_str!("../locales/en-US/onboarding.json"),
     ),
@@ -226,9 +191,9 @@ fn flatten(value: &Value, prefix: &str, out: &mut Vec<(String, String)>) -> Resu
 /// i18next 的复数后缀：en 区分 one / other；zh 只有一种形式，用基础 key。
 fn plural_suffix(language: Language, count: i64) -> &'static str {
     match language {
-        Language::EnUs if count == 1 => "_one",
-        Language::EnUs => "_other",
-        Language::ZhCn => "",
+        Language::EnUS if count == 1 => "_one",
+        Language::EnUS => "_other",
+        Language::ZhCN => "",
     }
 }
 
@@ -255,10 +220,24 @@ fn interpolate(template: &str, args: &[(&str, &str)]) -> String {
 
 static CATALOGS: LazyLock<Catalogs> =
     LazyLock::new(|| Catalogs::parse(SOURCES).unwrap_or_default());
+fn language_index(language: Language) -> u8 {
+    Language::ALL
+        .iter()
+        .position(|&entry| entry == language)
+        .unwrap_or(0) as u8
+}
+
+fn language_from_index(index: u8) -> Language {
+    Language::ALL
+        .get(index as usize)
+        .copied()
+        .unwrap_or_default()
+}
+
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 pub fn language() -> Language {
-    Language::from_index(CURRENT.load(Ordering::Relaxed))
+    language_from_index(CURRENT.load(Ordering::Relaxed))
 }
 
 /// 初始化：把当前语言的组件默认文案注入组件层。在 `kwikpaste_ui::init` 之后调用。
@@ -268,14 +247,15 @@ pub fn init(cx: &mut App) {
 
 /// 切换界面语言并刷新所有窗口。
 pub fn set_language(language: Language, cx: &mut App) {
-    CURRENT.store(language.index(), Ordering::Relaxed);
+    CURRENT.store(language_index(language), Ordering::Relaxed);
     inject_ui_strings(cx);
 }
 
+/// 语言切换的唯一适配点：把规范 `Language` 转成组件层的 `UiLocale`，并刷新各子面板文案。
 fn inject_ui_strings(cx: &mut App) {
     let locale = match language() {
-        Language::ZhCn => UiLocale::ZhCn,
-        Language::EnUs => UiLocale::EnUs,
+        Language::ZhCN => UiLocale::ZhCn,
+        Language::EnUS => UiLocale::EnUs,
     };
     let strings = UiStrings {
         ok: t("common:ui.ok"),
@@ -284,14 +264,8 @@ fn inject_ui_strings(cx: &mut App) {
     };
 
     kwikpaste_ui::set_ui_strings(locale, strings, cx);
-    kwikpaste_emoji::set_texts(
-        cx,
-        EmojiTexts::for_language(EmojiLanguage::from_tag(language().tag())),
-    );
-    kwikpaste_kaomoji::set_texts(
-        cx,
-        KaomojiTexts::for_language(KaomojiLanguage::from_tag(language().tag())),
-    );
+    kwikpaste_emoji::set_texts(cx, EmojiTexts::for_language(language()));
+    kwikpaste_kaomoji::set_texts(cx, KaomojiTexts::for_language(language()));
 }
 
 fn translate(key: &str, count: Option<i64>, args: &[(&str, &str)]) -> SharedString {
@@ -390,8 +364,8 @@ mod tests {
                 .map(|key| base_key(key).to_string())
                 .collect()
         };
-        let zh = keys(Language::ZhCn);
-        let en = keys(Language::EnUs);
+        let zh = keys(Language::ZhCN);
+        let en = keys(Language::EnUS);
 
         assert_eq!(
             zh.difference(&en).collect::<Vec<_>>(),
@@ -407,11 +381,11 @@ mod tests {
 
     #[test]
     fn placeholders_match_between_languages() {
-        for key in catalogs().keys(Language::EnUs) {
-            let en = placeholders(catalogs().get(Language::EnUs, key).unwrap_or_default());
+        for key in catalogs().keys(Language::EnUS) {
+            let en = placeholders(catalogs().get(Language::EnUS, key).unwrap_or_default());
             let zh_text = catalogs()
-                .get(Language::ZhCn, key)
-                .or_else(|| catalogs().get(Language::ZhCn, base_key(key)))
+                .get(Language::ZhCN, key)
+                .or_else(|| catalogs().get(Language::ZhCN, base_key(key)))
                 .unwrap_or_default();
             assert_eq!(en, placeholders(zh_text), "placeholders of {key}");
         }
@@ -499,12 +473,12 @@ mod tests {
     fn fixture() -> Catalogs {
         Catalogs::parse(&[
             (
-                Language::ZhCn,
+                Language::ZhCN,
                 "demo",
                 r#"{"apps":"{{count}} 个应用","greet":"你好，{{ name }}","onlyZh":"只有中文"}"#,
             ),
             (
-                Language::EnUs,
+                Language::EnUS,
                 "demo",
                 r#"{"apps_one":"{{count}} app","apps_other":"{{count}} apps","greet":"Hello, {{name}}"}"#,
             ),
@@ -522,20 +496,20 @@ mod tests {
             interpolate(text, &[("count", &count.to_string())])
         };
 
-        assert_eq!(render(Language::EnUs, 1), "1 app");
-        assert_eq!(render(Language::EnUs, 0), "0 apps");
-        assert_eq!(render(Language::EnUs, 3), "3 apps");
-        assert_eq!(render(Language::ZhCn, 1), "1 个应用");
+        assert_eq!(render(Language::EnUS, 1), "1 app");
+        assert_eq!(render(Language::EnUS, 0), "0 apps");
+        assert_eq!(render(Language::EnUS, 3), "3 apps");
+        assert_eq!(render(Language::ZhCN, 1), "1 个应用");
     }
 
     #[test]
     fn missing_keys_fall_back_to_zh_cn_then_to_the_key() {
         let catalogs = fixture();
         assert_eq!(
-            catalogs.lookup(Language::EnUs, "demo:onlyZh", None),
+            catalogs.lookup(Language::EnUS, "demo:onlyZh", None),
             Some("只有中文")
         );
-        assert_eq!(catalogs.lookup(Language::EnUs, "demo:nope", None), None);
+        assert_eq!(catalogs.lookup(Language::EnUS, "demo:nope", None), None);
         assert_eq!(t("demo:nope"), "demo:nope");
     }
 
@@ -554,7 +528,7 @@ mod tests {
 
     #[test]
     fn non_string_leaves_are_rejected() {
-        let error = Catalogs::parse(&[(Language::ZhCn, "bad", r#"{"a":{"b":1}}"#)]);
+        let error = Catalogs::parse(&[(Language::ZhCN, "bad", r#"{"a":{"b":1}}"#)]);
         assert!(error.is_err());
     }
 
@@ -567,15 +541,15 @@ mod tests {
                 "{key}"
             );
         };
-        check(Language::ZhCn, "common:actions.save", "保存");
-        check(Language::EnUs, "common:actions.save", "Save");
+        check(Language::ZhCN, "common:actions.save", "保存");
+        check(Language::EnUS, "common:actions.save", "Save");
         check(
-            Language::ZhCn,
+            Language::ZhCN,
             "commands:error",
             "{{label}}失败：{{message}}",
         );
         check(
-            Language::EnUs,
+            Language::EnUS,
             "preferences:schema.settings.appearance.theme.options.auto",
             "Follow system",
         );

@@ -164,7 +164,7 @@ pub enum Material {
     Frosted,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum Language {
     #[default]
     #[serde(rename = "zh-CN")]
@@ -174,6 +174,22 @@ pub enum Language {
 }
 
 impl Language {
+    /// 支持的语言列表，界面语言选择器与持久化枚举共用。
+    pub const ALL: [Self; 2] = [Self::ZhCN, Self::EnUS];
+
+    /// 设置文件与界面文案使用的语言标签。
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::ZhCN => "zh-CN",
+            Self::EnUS => "en-US",
+        }
+    }
+
+    /// 按语言标签精确解析；未知标签返回 `None`。
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|language| language.tag() == tag)
+    }
+
     /// 把系统 locale（如 `zh_CN.UTF-8` / `en-US` / `ja-JP`）映射到支持的语言；
     /// 任何 zh-* 都归到 zh-CN，其余一律 en-US。
     pub fn from_system_locale(tag: &str) -> Self {

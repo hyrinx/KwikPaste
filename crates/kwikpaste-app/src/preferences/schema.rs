@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use super::icons::PrefIcon;
-use kwikpaste_core::settings::paths::OFFLINE_MODE;
+use kwikpaste_core::settings::paths::SettingKey;
 use kwikpaste_core::settings::{ListDensity, ListStyle, MouseKey, Settings};
 
 /// 侧栏分类。
@@ -130,9 +130,9 @@ pub enum Control {
     Tiles(TilesKind),
     /// 要记录的内容类型：一组复选框，提交时展开成 `capture.<kind>` 五个开关。
     CaptureKinds,
-    /// 采集优先级：可拖动排序的列表（1.x `sortableTree`）。
+    /// 采集优先级：可拖动排序的列表。
     CaptureOrder,
-    /// 卡片上显示哪些快捷按钮及顺序（1.x `sortableCheckboxTree`）。
+    /// 卡片上显示哪些快捷按钮及顺序。
     ActionVisibility,
     /// 左右并列的内置与自定义分组栏设置，直接拖动排序与勾选显隐。
     GroupBarLayout,
@@ -197,8 +197,8 @@ pub struct Setting {
     pub indented: bool,
     pub keywords: &'static [&'static str],
     pub control: Control,
-    /// `settings.json` 里的点分路径；按钮、概览这类没有设置值的行为 `None`。
-    pub path: Option<&'static str>,
+    /// 对应的设置键；按钮、概览这类没有设置值的行为 `None`。
+    pub path: Option<SettingKey>,
     /// 子项：父开关关闭时整行收起。
     pub parent: Option<&'static str>,
     pub disabled_when: Option<fn(&Settings) -> bool>,
@@ -218,6 +218,11 @@ impl Setting {
         }
     }
 
+    /// 对应的 `settings.json` 点分路径；没有设置值时返回空串。
+    pub fn path_str(&self) -> &'static str {
+        self.path.map_or("", SettingKey::path)
+    }
+
     const fn advanced(mut self) -> Self {
         self.advanced = true;
         self.indented = true;
@@ -229,7 +234,7 @@ impl Setting {
         self
     }
 
-    const fn path(mut self, path: &'static str) -> Self {
+    const fn path(mut self, path: SettingKey) -> Self {
         self.path = Some(path);
         self
     }
@@ -319,7 +324,7 @@ const DOUBLE_TAP_KEYWORDS: &[&str] = &[
     "command",
     "modifier",
 ];
-/// 快速粘贴的修饰键：显示顺序与 1.x 相同，快捷键字面量与 `QuickPasteModifiers::accelerator` 一致。
+/// 快速粘贴的修饰键：显示顺序，快捷键字面量与 `QuickPasteModifiers::accelerator` 一致。
 pub const QUICK_PASTE_MODIFIERS: &[(&str, &str)] = &[
     ("disabled", "Disabled"),
     ("controlShift", "Control+Shift"),
@@ -336,7 +341,7 @@ fn not_custom_density(settings: &Settings) -> bool {
     settings.clipboard.display.density != ListDensity::Custom
 }
 
-/// 全部分类。平台条件与 1.x 相同；`portable` 时不显示以管理员身份运行（计划任务记着 exe 路径）。
+/// 全部分类。平台条件：`portable` 时不显示以管理员身份运行（计划任务记着 exe 路径）。
 /// 结构只随 `portable` 变化，偏好窗每帧都要遍历，所以各建一次后共用。
 pub fn tabs(portable: bool) -> &'static [Tab] {
     static INSTALLED: LazyLock<Vec<Tab>> = LazyLock::new(|| build_tabs(false));
@@ -466,10 +471,10 @@ fn general_sections(portable: bool) -> Vec<Section> {
         id: "startup",
         settings: vec![
             Setting::new("control.autoStart", Control::Switch)
-                .path("general.autoStart")
+                .path(SettingKey::AutoStart)
                 .keywords(&["startup", "login", "autostart"]),
             Setting::new("control.trayIcon", Control::Switch)
-                .path("general.trayIcon")
+                .path(SettingKey::TrayIcon)
                 .keywords(&["tray", "menu bar", "system"]),
             // macOS 单击菜单栏图标弹出菜单，没有可选的单击行为。
             #[cfg(target_os = "windows")]
@@ -477,12 +482,12 @@ fn general_sections(portable: bool) -> Vec<Section> {
                 "control.trayClick",
                 Control::Segmented(Options::Values(TRAY_CLICK)),
             )
-            .path("general.trayClick")
+            .path(SettingKey::TrayClick)
             .keywords(&["tray", "click", "preferences", "clipboard"])
             .child_of("control.trayIcon", |settings| !settings.general.tray_icon),
             #[cfg(target_os = "macos")]
             Setting::new("control.dockIcon", Control::Switch)
-                .path("general.dockIcon")
+                .path(SettingKey::DockIcon)
                 .keywords(&["dock", "taskbar", "icon"]),
         ],
     }];
@@ -490,7 +495,7 @@ fn general_sections(portable: bool) -> Vec<Section> {
         id: "network",
         settings: vec![
             Setting::new("control.offlineMode", Control::Switch)
-                .path(OFFLINE_MODE)
+                .path(SettingKey::OfflineMode)
                 .keywords(&[
                     "offline", "network", "internet", "privacy", "update", "离线", "断网", "联网",
                     "外网", "隐私",
@@ -557,7 +562,7 @@ fn shortcut_sections() -> Vec<Section> {
             id: "globalShortcuts",
             settings: vec![
                 Setting::new("shortcuts.openClipboard", Control::ShortcutRecorder)
-                    .path("shortcuts.openClipboard")
+                    .path(SettingKey::OpenClipboard)
                     .keywords(&[
                         "shortcut",
                         "hotkey",
@@ -577,22 +582,22 @@ fn shortcut_sections() -> Vec<Section> {
                     "shortcuts.doubleTap",
                     Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
                 )
-                .path("shortcuts.doubleTap.key")
+                .path(SettingKey::DoubleTapKey)
                 .keywords(DOUBLE_TAP_KEYWORDS)
                 .child_of("shortcuts.openClipboard", |_| false),
                 Setting::new(
                     "shortcuts.doubleTapSide",
                     Control::Select(Options::Values(KEY_SIDES)),
                 )
-                .path("shortcuts.doubleTap.side")
+                .path(SettingKey::DoubleTapSide)
                 .keywords(DOUBLE_TAP_KEYWORDS)
                 .child_of("shortcuts.doubleTap", |_| false),
                 #[cfg(target_os = "windows")]
                 Setting::new("shortcuts.winV", Control::Switch)
-                    .path("shortcuts.winV")
+                    .path(SettingKey::WinV)
                     .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
                 Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
-                    .path("shortcuts.pastePlain")
+                    .path(SettingKey::ShortcutsPastePlain)
                     .keywords(&[
                         "shortcut",
                         "hotkey",
@@ -603,16 +608,16 @@ fn shortcut_sections() -> Vec<Section> {
                         "纯文本",
                     ]),
                 Setting::new("shortcuts.screenshotOcr", Control::ShortcutRecorder)
-                    .path("shortcuts.screenshotOcr")
+                    .path(SettingKey::ScreenshotOcr)
                     .keywords(SCREENSHOT_KEYWORDS),
                 Setting::new("shortcuts.screenshotTranslate", Control::ShortcutRecorder)
-                    .path("shortcuts.screenshotTranslate")
+                    .path(SettingKey::ScreenshotTranslate)
                     .keywords(SCREENSHOT_KEYWORDS),
                 Setting::new(
                     "shortcuts.quickPaste",
                     Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
                 )
-                .path("shortcuts.quickPaste.modifiers")
+                .path(SettingKey::QuickPasteModifiers)
                 .keywords(&[
                     "quick paste",
                     "快捷键",
@@ -625,7 +630,7 @@ fn shortcut_sections() -> Vec<Section> {
                     "shift",
                 ]),
                 Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
-                    .path("shortcuts.openPreference")
+                    .path(SettingKey::OpenPreference)
                     .keywords(&["shortcut", "hotkey", "快捷键", "preference"]),
             ],
         },
@@ -644,10 +649,10 @@ fn shortcut_sections() -> Vec<Section> {
                 // TODO: macOS 还没有全屏判断（见 `kwikpaste_os::mac::trigger_pause`），先只在 Windows 显示。
                 #[cfg(target_os = "windows")]
                 Setting::new("shortcuts.pauseInFullscreen", Control::Switch)
-                    .path("shortcuts.pauseInFullscreen")
+                    .path(SettingKey::PauseInFullscreen)
                     .keywords(PAUSE_KEYWORDS),
                 Setting::new("shortcuts.pauseApps", Control::AppExclusion)
-                    .path("shortcuts.pauseAppIds")
+                    .path(SettingKey::PauseAppIds)
                     .keywords(PAUSE_KEYWORDS),
             ],
         },
@@ -658,28 +663,28 @@ fn shortcut_sections() -> Vec<Section> {
 pub(super) fn shortcut_settings() -> Vec<Setting> {
     vec![
         Setting::new("shortcuts.openClipboard", Control::ShortcutRecorder)
-            .path("shortcuts.openClipboard")
+            .path(SettingKey::OpenClipboard)
             .keywords(&["shortcut", "hotkey", "open"]),
         Setting::new(
             "shortcuts.doubleTap",
             Control::Select(Options::Values(DOUBLE_TAP_KEYS)),
         )
-        .path("shortcuts.doubleTap.key")
+        .path(SettingKey::DoubleTapKey)
         .keywords(DOUBLE_TAP_KEYWORDS)
         .child_of("shortcuts.openClipboard", |_| false),
         Setting::new(
             "shortcuts.doubleTapSide",
             Control::Select(Options::Values(KEY_SIDES)),
         )
-        .path("shortcuts.doubleTap.side")
+        .path(SettingKey::DoubleTapSide)
         .keywords(DOUBLE_TAP_KEYWORDS)
         .child_of("shortcuts.doubleTap", |_| false),
         #[cfg(target_os = "windows")]
         Setting::new("shortcuts.winV", Control::Switch)
-            .path("shortcuts.winV")
+            .path(SettingKey::WinV)
             .keywords(&["win", "winv", "windows", "clipboard history", "super"]),
         Setting::new("shortcuts.pastePlain", Control::ShortcutRecorder)
-            .path("shortcuts.pastePlain")
+            .path(SettingKey::ShortcutsPastePlain)
             .keywords(&[
                 "shortcut",
                 "hotkey",
@@ -693,7 +698,7 @@ pub(super) fn shortcut_settings() -> Vec<Setting> {
             "shortcuts.quickPaste",
             Control::Select(Options::Shortcuts(QUICK_PASTE_MODIFIERS)),
         )
-        .path("shortcuts.quickPaste.modifiers")
+        .path(SettingKey::QuickPasteModifiers)
         .keywords(&[
             "quick paste",
             "number",
@@ -706,17 +711,17 @@ pub(super) fn shortcut_settings() -> Vec<Setting> {
             "shift",
         ]),
         Setting::new("shortcuts.openPreference", Control::ShortcutRecorder)
-            .path("shortcuts.openPreference")
+            .path(SettingKey::OpenPreference)
             .keywords(&["shortcut", "hotkey", "preference"])
             .advanced(),
         // TODO: macOS 还没有全屏判断（见 `kwikpaste_os::mac::trigger_pause`），先只在 Windows 显示。
         #[cfg(target_os = "windows")]
         Setting::new("shortcuts.pauseInFullscreen", Control::Switch)
-            .path("shortcuts.pauseInFullscreen")
+            .path(SettingKey::PauseInFullscreen)
             .keywords(PAUSE_KEYWORDS)
             .advanced(),
         Setting::new("shortcuts.pauseApps", Control::AppExclusion)
-            .path("shortcuts.pauseAppIds")
+            .path(SettingKey::PauseAppIds)
             .keywords(PAUSE_KEYWORDS)
             .advanced(),
     ]
@@ -728,10 +733,10 @@ fn appearance_sections() -> Vec<Section> {
             id: "appearance",
             settings: vec![
                 Setting::new("appearance.theme", Control::Tiles(TilesKind::Theme))
-                    .path("appearance.theme")
+                    .path(SettingKey::Theme)
                     .keywords(&["theme", "dark", "light", "夜间", "暗色", "亮色"]),
                 Setting::new("appearance.material", Control::Tiles(TilesKind::Material))
-                    .path("appearance.material")
+                    .path(SettingKey::Material)
                     .keywords(&[
                         "material",
                         "mica",
@@ -745,13 +750,13 @@ fn appearance_sections() -> Vec<Section> {
                     "appearance.language",
                     Control::Select(Options::Values(LANGUAGES)),
                 )
-                .path("appearance.language")
+                .path(SettingKey::Language)
                 .keywords(&["language", "locale", "english"]),
                 Setting::new(
                     "appearance.textSize",
                     Control::Segmented(Options::Values(TEXT_SIZES)),
                 )
-                .path("appearance.textSize")
+                .path(SettingKey::TextSize)
                 .keywords(&[
                     "font",
                     "text",
@@ -771,7 +776,7 @@ fn appearance_sections() -> Vec<Section> {
                     "motion.effects",
                     Control::Segmented(Options::Values(MOTION_MODES)),
                 )
-                .path("appearance.motion")
+                .path(SettingKey::Motion)
                 .keywords(&[
                     "motion",
                     "animation",
@@ -787,7 +792,7 @@ fn appearance_sections() -> Vec<Section> {
                     "window.smoothScroll",
                     Control::Segmented(Options::Values(SMOOTH_SCROLLS)),
                 )
-                .path("clipboard.window.smoothScroll")
+                .path(SettingKey::SmoothScroll)
                 .keywords(&[
                     "scroll", "smooth", "wheel", "mouse", "speed", "滚动", "滚轮", "平滑", "速度",
                 ]),
@@ -800,25 +805,25 @@ fn appearance_sections() -> Vec<Section> {
                     "appearance.panelLayout",
                     Control::Tiles(TilesKind::PanelLayout),
                 )
-                .path("clipboard.display.layout")
+                .path(SettingKey::Layout)
                 .keywords(&[
                     "layout", "split", "column", "favorite", "group", "sidebar", "两栏", "分栏",
                 ]),
                 Setting::new("appearance.listStyle", Control::Tiles(TilesKind::ListStyle))
-                    .path("clipboard.display.listStyle")
+                    .path(SettingKey::ListStyle)
                     .keywords(&["list", "card", "seamless", "divider", "style"]),
                 Setting::new(
                     "appearance.listDensity",
                     Control::Segmented(Options::Values(LIST_DENSITIES)),
                 )
-                .path("clipboard.display.density")
+                .path(SettingKey::Density)
                 .keywords(&["density", "compact", "spacing", "height", "custom"]),
                 // 无间风格条目贴边排列，间距不生效，一并收起。
                 Setting::new(
                     "appearance.itemGap",
                     Control::Segmented(Options::Numbers(LIST_ITEM_GAPS)),
                 )
-                .path("clipboard.display.customLayout.itemGap")
+                .path(SettingKey::CustomLayoutItemGap)
                 .keywords(&["density", "gap", "spacing", "margin"])
                 .child_of("appearance.listDensity", |settings| {
                     not_custom_density(settings)
@@ -828,7 +833,7 @@ fn appearance_sections() -> Vec<Section> {
                     "appearance.itemPadding",
                     Control::Segmented(Options::Numbers(LIST_PADDINGS_Y)),
                 )
-                .path("clipboard.display.customLayout.paddingY")
+                .path(SettingKey::CustomLayoutPaddingY)
                 .keywords(&["density", "padding", "height"])
                 .child_of("appearance.listDensity", not_custom_density),
             ],
@@ -837,7 +842,7 @@ fn appearance_sections() -> Vec<Section> {
             id: "cards",
             settings: vec![
                 Setting::new("appearance.headerRow", Control::Switch)
-                    .path("clipboard.display.customLayout.headerRow")
+                    .path(SettingKey::CustomLayoutHeaderRow)
                     .keywords(&[
                         "density",
                         "header",
@@ -849,13 +854,13 @@ fn appearance_sections() -> Vec<Section> {
                     ])
                     .child_of("appearance.listDensity", not_custom_density),
                 Setting::new("actions.visible", Control::ActionVisibility)
-                    .path("clipboard.content.itemActions")
+                    .path(SettingKey::ItemActions)
                     .keywords(&["action", "hover", "buttons", "快捷动作", "悬停按钮"]),
                 Setting::new("paste.quickSnippets", Control::Switch)
-                    .path("clipboard.display.quickSnippets")
+                    .path(SettingKey::QuickSnippets)
                     .keywords(&["quick", "snippet", "extract", "number", "code"]),
                 Setting::new("paste.quickSnippetColors", Control::Switch)
-                    .path("clipboard.display.quickSnippetColors")
+                    .path(SettingKey::QuickSnippetColors)
                     .keywords(&["quick", "snippet", "color", "highlight"])
                     .child_of("paste.quickSnippets", |settings| {
                         !settings.clipboard.display.quick_snippets
@@ -864,7 +869,7 @@ fn appearance_sections() -> Vec<Section> {
                     "appearance.textMaxLines",
                     Control::Segmented(Options::Numbers(DISPLAY_COUNTS)),
                 )
-                .path("clipboard.display.textMaxLines")
+                .path(SettingKey::TextMaxLines)
                 .keywords(&["density", "text", "line", "compact"]),
                 Setting::new(
                     "appearance.imageMaxHeight",
@@ -874,13 +879,13 @@ fn appearance_sections() -> Vec<Section> {
                         suffix: Some("px"),
                     },
                 )
-                .path("clipboard.display.imageMaxHeight")
+                .path(SettingKey::ImageMaxHeight)
                 .keywords(&["density", "image", "height", "thumbnail"]),
                 Setting::new(
                     "appearance.fileMaxCount",
                     Control::Segmented(Options::Numbers(DISPLAY_COUNTS)),
                 )
-                .path("clipboard.display.fileMaxCount")
+                .path(SettingKey::FileMaxCount)
                 .keywords(&["density", "file", "count", "array"]),
             ],
         },
@@ -888,7 +893,7 @@ fn appearance_sections() -> Vec<Section> {
             id: "categoryTags",
             settings: vec![
                 Setting::new("appearance.categoryTags", Control::CategoryTags)
-                    .path(kwikpaste_core::settings::paths::CATEGORY_TAGS)
+                    .path(SettingKey::CategoryTags)
                     .keywords(&[
                         "tag", "badge", "category", "color", "hide", "文件", "分类", "标签",
                         "颜色", "隐藏",
@@ -908,7 +913,7 @@ fn symbols_sections() -> Vec<Section> {
                 "emoji.cellStroke",
                 Control::Tiles(TilesKind::EmojiCellStroke),
             )
-            .path("symbols.emoji.cellStroke")
+            .path(SettingKey::EmojiCellStroke)
             .keywords(&[
                 "emoji", "stroke", "border", "grid", "表情", "格子", "描边", "边框",
             ]),
@@ -922,27 +927,27 @@ fn window_sections() -> Vec<Section> {
             id: "window",
             settings: vec![
                 Setting::new("window.position", Control::Tiles(TilesKind::WindowPosition))
-                    .path("clipboard.window.position")
+                    .path(SettingKey::WindowPosition)
                     .keywords(&["window", "position", "cursor"]),
                 Setting::new("window.scrollToTopOnOpen", Control::Switch)
-                    .path("clipboard.window.scrollToTopOnOpen")
+                    .path(SettingKey::ScrollToTopOnOpen)
                     .keywords(&["window", "scroll", "top", "open"]),
                 Setting::new(
                     "window.selectRangeOnOpen",
                     Control::Segmented(Options::Values(OPEN_RANGES)),
                 )
-                .path("clipboard.window.selectRangeOnOpen")
+                .path(SettingKey::SelectRangeOnOpen)
                 .keywords(&["window", "range", "all", "favorite", "open"])
                 .indented(),
                 Setting::new(
                     "window.selectCategoryOnOpen",
                     Control::Select(Options::Values(OPEN_CATEGORIES)),
                 )
-                .path("clipboard.window.selectCategoryOnOpen")
+                .path(SettingKey::SelectCategoryOnOpen)
                 .keywords(&["window", "category", "kind", "all", "open"])
                 .indented(),
                 Setting::new("window.selectGroupOnOpen", Control::GroupSelect)
-                    .path("clipboard.window.selectGroupOnOpen")
+                    .path(SettingKey::SelectGroupOnOpen)
                     .keywords(&["window", "group", "folder", "all", "open"])
                     .indented(),
             ],
@@ -951,10 +956,10 @@ fn window_sections() -> Vec<Section> {
             id: "search",
             settings: vec![
                 Setting::new("search.defaultFocus", Control::Switch)
-                    .path("clipboard.search.defaultFocus")
+                    .path(SettingKey::SearchDefaultFocus)
                     .keywords(&["search", "focus", "open"]),
                 Setting::new("search.clearOnHide", Control::Switch)
-                    .path("clipboard.search.clearOnHide")
+                    .path(SettingKey::SearchClearOnHide)
                     .keywords(&["search", "clear", "hide"]),
             ],
         },
@@ -962,34 +967,34 @@ fn window_sections() -> Vec<Section> {
             id: "preview",
             settings: vec![
                 Setting::new("preview.hover", Control::Switch)
-                    .path("clipboard.preview.hoverEnabled")
+                    .path(SettingKey::PreviewHoverEnabled)
                     .keywords(&["preview", "hover"]),
                 Setting::new(
                     "preview.delay",
                     Control::Segmented(Options::Values(HOVER_DELAYS)),
                 )
-                .path("clipboard.preview.hoverDelayMs")
+                .path(SettingKey::PreviewHoverDelayMs)
                 .keywords(&["preview", "delay", "hover"])
                 .child_of("preview.hover", |settings| {
                     !settings.clipboard.preview.hover_enabled
                 }),
                 Setting::new("preview.space", Control::Switch)
-                    .path("clipboard.preview.spaceEnabled")
+                    .path(SettingKey::PreviewSpaceEnabled)
                     .keywords(&["space", "preview", "keyboard"]),
                 Setting::new(
                     "preview.textView",
                     Control::Segmented(Options::Values(TEXT_VIEWS)),
                 )
-                .path("clipboard.preview.textView")
+                .path(SettingKey::PreviewTextView)
                 .keywords(&["preview", "text", "words", "split"]),
                 Setting::new("appearance.showOriginalPreview", Control::Switch)
-                    .path("clipboard.content.showOriginalPreview")
+                    .path(SettingKey::ShowOriginalPreview)
                     .keywords(&["note", "hover", "original", "preview"]),
                 Setting::new(
                     "preview.gap",
                     Control::Segmented(Options::Numbers(PREVIEW_GAPS)),
                 )
-                .path("clipboard.preview.gap")
+                .path(SettingKey::PreviewGap)
                 .keywords(&["preview", "gap", "spacing", "distance", "margin"]),
             ],
         },
@@ -1002,31 +1007,31 @@ fn paste_sections() -> Vec<Section> {
             id: "copy",
             settings: vec![
                 Setting::new("binding.copy", Control::Select(Options::Values(MOUSE_KEYS)))
-                    .path("clipboard.content.mouseBindings.copy")
+                    .path(SettingKey::MouseBindingCopy)
                     .keywords(&["copy", "binding", "mouse", "key", "鼠标", "键位", "绑定"]),
                 Setting::new("copy.plainDefault", Control::Switch)
-                    .path("clipboard.content.copyPlain")
+                    .path(SettingKey::CopyPlain)
                     .keywords(&["copy", "plain", "format"])
                     .child_of("binding.copy", |settings| {
                         settings.clipboard.content.mouse_bindings.copy == MouseKey::Disabled
                     }),
                 Setting::new("copy.hideWindow", Control::Switch)
-                    .path("clipboard.content.copyThenHideWindow")
+                    .path(SettingKey::CopyThenHideWindow)
                     .keywords(&["copy", "hide", "window"]),
                 Setting::new("copy.sound", Control::Switch)
-                    .path("clipboard.feedback.copySound")
+                    .path(SettingKey::CopySound)
                     .keywords(&["sound", "feedback", "copy", "音效", "提示音", "声音"]),
                 Setting::new(
                     "copy.sound.tone",
                     Control::Segmented(Options::Values(COPY_SOUND_TONES)),
                 )
-                .path("clipboard.feedback.copySoundTone")
+                .path(SettingKey::CopySoundTone)
                 .keywords(&["音色", "音效", "提示音", "试听", "tone", "sound", "preview"])
                 .child_of("copy.sound", |settings| {
                     !settings.clipboard.feedback.copy_sound
                 }),
                 Setting::new("copy.sound.volume", Control::Slider { min: 0, max: 100 })
-                    .path("clipboard.feedback.copySoundVolume")
+                    .path(SettingKey::CopySoundVolume)
                     .keywords(&["音量", "音效", "试听", "volume", "sound", "preview"])
                     .child_of("copy.sound", |settings| {
                         !settings.clipboard.feedback.copy_sound
@@ -1040,22 +1045,22 @@ fn paste_sections() -> Vec<Section> {
                     "binding.paste",
                     Control::Select(Options::Values(MOUSE_KEYS)),
                 )
-                .path("clipboard.content.mouseBindings.paste")
+                .path(SettingKey::MouseBindingPaste)
                 .keywords(&["paste", "binding", "mouse", "key", "鼠标", "键位", "绑定"]),
                 Setting::new("paste.plainDefault", Control::Switch)
-                    .path("clipboard.content.pastePlain")
+                    .path(SettingKey::ContentPastePlain)
                     .keywords(&["plain", "paste", "format"])
                     .child_of("binding.paste", |settings| {
                         settings.clipboard.content.mouse_bindings.paste == MouseKey::Disabled
                     }),
                 Setting::new("paste.hideWindow", Control::Switch)
-                    .path("clipboard.content.pasteThenHideWindow")
+                    .path(SettingKey::PasteThenHideWindow)
                     .keywords(&["paste", "hide", "window"]),
                 Setting::new("paste.fileMode", Control::Switch)
-                    .path("clipboard.content.pasteFilesAsPath")
+                    .path(SettingKey::PasteFilesAsPath)
                     .keywords(&["file", "path", "paste"]),
                 Setting::new("paste.imageAsFile", Control::Switch)
-                    .path("clipboard.content.pasteImageAsFile")
+                    .path(SettingKey::PasteImageAsFile)
                     .keywords(&[
                         "image",
                         "picture",
@@ -1068,19 +1073,19 @@ fn paste_sections() -> Vec<Section> {
                         "文件",
                     ]),
                 Setting::new("paste.sound", Control::Switch)
-                    .path("clipboard.feedback.pasteSound")
+                    .path(SettingKey::PasteSound)
                     .keywords(&["sound", "feedback", "paste", "音效", "提示音", "声音"]),
                 Setting::new(
                     "paste.sound.tone",
                     Control::Segmented(Options::Values(COPY_SOUND_TONES)),
                 )
-                .path("clipboard.feedback.pasteSoundTone")
+                .path(SettingKey::PasteSoundTone)
                 .keywords(&["音色", "音效", "提示音", "试听", "tone", "sound", "preview"])
                 .child_of("paste.sound", |settings| {
                     !settings.clipboard.feedback.paste_sound
                 }),
                 Setting::new("paste.sound.volume", Control::Slider { min: 0, max: 100 })
-                    .path("clipboard.feedback.pasteSoundVolume")
+                    .path(SettingKey::PasteSoundVolume)
                     .keywords(&["音量", "音效", "试听", "volume", "sound", "preview"])
                     .child_of("paste.sound", |settings| {
                         !settings.clipboard.feedback.paste_sound
@@ -1096,7 +1101,7 @@ fn capture_sections() -> Vec<Section> {
             id: "capture",
             settings: vec![
                 Setting::new("capture.kinds", Control::CaptureKinds)
-                    .path("clipboard.capture")
+                    .path(SettingKey::Capture)
                     .keywords(&[
                         "text",
                         "plain",
@@ -1110,7 +1115,7 @@ fn capture_sections() -> Vec<Section> {
                         "record",
                     ]),
                 Setting::new("capture.order", Control::CaptureOrder)
-                    .path("clipboard.capture.order")
+                    .path(SettingKey::CaptureOrder)
                     .keywords(&[
                         "priority",
                         "order",
@@ -1127,7 +1132,7 @@ fn capture_sections() -> Vec<Section> {
                         suffix: Some("mb"),
                     },
                 )
-                .path("clipboard.capture.maxTextMb")
+                .path(SettingKey::CaptureMaxTextMb)
                 .keywords(&["text", "size", "limit", "mb"]),
                 Setting::new(
                     "capture.maxImageMb",
@@ -1137,10 +1142,10 @@ fn capture_sections() -> Vec<Section> {
                         suffix: Some("mb"),
                     },
                 )
-                .path("clipboard.capture.maxImageMb")
+                .path(SettingKey::CaptureMaxImageMb)
                 .keywords(&["image", "picture", "size", "limit", "mb"]),
                 Setting::new("capture.mergeLinesApps", Control::AppExclusion)
-                    .path("clipboard.capture.mergeLinesAppIds")
+                    .path(SettingKey::CaptureMergeLinesAppIds)
                     .keywords(&["pdf", "line break", "newline", "换行", "回车", "app"]),
             ],
         },
@@ -1148,7 +1153,7 @@ fn capture_sections() -> Vec<Section> {
             id: "sourceFilter",
             settings: vec![
                 Setting::new("source.excludedApps", Control::AppExclusion)
-                    .path("clipboard.filters.excludedAppIds")
+                    .path(SettingKey::ExcludedAppIds)
                     .keywords(&["exclude", "ignore", "app", "source", "黑名单", "排除应用"]),
             ],
         },
@@ -1156,10 +1161,10 @@ fn capture_sections() -> Vec<Section> {
             id: "sensitive",
             settings: vec![
                 Setting::new("sensitive.collectSecrets", Control::Switch)
-                    .path("clipboard.sensitive.collectSecrets")
+                    .path(SettingKey::CollectSecrets)
                     .keywords(&["token", "key", "secret", "code"]),
                 Setting::new("sensitive.redactSecrets", Control::Switch)
-                    .path("clipboard.sensitive.redactSecrets")
+                    .path(SettingKey::RedactSecrets)
                     .keywords(&["token", "key", "secret", "redact", "mask"]),
             ],
         },
@@ -1188,10 +1193,10 @@ fn organize_sections() -> Vec<Section> {
             id: "organizeRules",
             settings: vec![
                 Setting::new("autoGroupRules", Control::AutoGroupRules)
-                    .path("clipboard.autoGroupRules")
+                    .path(SettingKey::AutoGroupRules)
                     .keywords(&["group", "app", "source", "code", "editor", "snippet"]),
                 Setting::new("customRules", Control::CustomRules)
-                    .path(kwikpaste_core::settings::paths::CUSTOM_RULES)
+                    .path(SettingKey::CustomRules)
                     .keywords(&["regex", "pattern", "snippet", "sensitive", "ignore"]),
             ],
         },
@@ -1199,10 +1204,10 @@ fn organize_sections() -> Vec<Section> {
             id: "sort",
             settings: vec![
                 Setting::new("search.sort", Control::Segmented(Options::Values(SORTS)))
-                    .path("clipboard.content.sort")
+                    .path(SettingKey::Sort)
                     .keywords(&["sort", "frequency", "usage", "created", "updated"]),
                 Setting::new("copy.updateOnReuse", Control::Switch)
-                    .path("clipboard.content.updateOnReuse")
+                    .path(SettingKey::UpdateOnReuse)
                     .keywords(&[
                         "copy",
                         "paste",
@@ -1218,10 +1223,10 @@ fn organize_sections() -> Vec<Section> {
             id: "organizing",
             settings: vec![
                 Setting::new("organizing.hideFavoritesInAll", Control::Switch)
-                    .path("clipboard.content.hideFavoritesInAll")
+                    .path(SettingKey::HideFavoritesInAll)
                     .keywords(&["favorite", "hide", "all", "收藏", "隐藏"]),
                 Setting::new("organizing.autoFavorite", Control::Switch)
-                    .path("clipboard.content.autoFavorite")
+                    .path(SettingKey::AutoFavorite)
                     .keywords(&["note", "favorite", "auto"]),
             ],
         },
@@ -1229,13 +1234,13 @@ fn organize_sections() -> Vec<Section> {
             id: "deleteProtection",
             settings: vec![
                 Setting::new("actions.deleteConfirm", Control::Switch)
-                    .path("clipboard.content.deleteConfirm")
+                    .path(SettingKey::DeleteConfirm)
                     .keywords(&["delete", "confirm"]),
                 Setting::new("actions.deleteFavoriteItems", Control::Switch)
-                    .path("clipboard.content.deleteFavoriteItems")
+                    .path(SettingKey::DeleteFavoriteItems)
                     .keywords(&["delete", "favorite", "allow"]),
                 Setting::new("actions.deleteFavoriteConfirm", Control::Switch)
-                    .path("clipboard.content.deleteFavoriteConfirm")
+                    .path(SettingKey::DeleteFavoriteConfirm)
                     .keywords(&["delete", "favorite", "confirm"])
                     .child_of("actions.deleteFavoriteItems", |settings| {
                         !settings.clipboard.content.delete_favorite_items
@@ -1244,16 +1249,16 @@ fn organize_sections() -> Vec<Section> {
                     "actions.deleteFavoriteItemsOnlyInFavoriteGroup",
                     Control::Switch,
                 )
-                .path("clipboard.content.deleteFavoriteItemsOnlyInFavoriteGroup")
+                .path(SettingKey::DeleteFavoriteItemsOnlyInFavoriteGroup)
                 .keywords(&["delete", "favorite", "group"])
                 .child_of("actions.deleteFavoriteItems", |settings| {
                     !settings.clipboard.content.delete_favorite_items
                 }),
                 Setting::new("actions.deletePinnedItems", Control::Switch)
-                    .path("clipboard.content.deletePinnedItems")
+                    .path(SettingKey::DeletePinnedItems)
                     .keywords(&["delete", "pinned", "pin", "allow"]),
                 Setting::new("actions.deletePinnedConfirm", Control::Switch)
-                    .path("clipboard.content.deletePinnedConfirm")
+                    .path(SettingKey::DeletePinnedConfirm)
                     .keywords(&["delete", "pinned", "pin", "confirm"])
                     .child_of("actions.deletePinnedItems", |settings| {
                         !settings.clipboard.content.delete_pinned_items
@@ -1284,7 +1289,7 @@ fn data_sections() -> Vec<Section> {
             id: "retention",
             settings: vec![
                 Setting::new("history.retention", Control::Retention)
-                    .path("clipboard.history.retention")
+                    .path(SettingKey::Retention)
                     .keywords(&["retention", "cleanup", "history", "expire"]),
                 Setting::new(
                     "history.maxCount",
@@ -1294,10 +1299,10 @@ fn data_sections() -> Vec<Section> {
                         suffix: Some("items"),
                     },
                 )
-                .path("clipboard.history.maxCount")
+                .path(SettingKey::HistoryMaxCount)
                 .keywords(&["max", "count", "limit"]),
                 Setting::new("history.rules", Control::RetentionRules)
-                    .path("clipboard.history.rules")
+                    .path(SettingKey::HistoryRules)
                     .keywords(&[
                         "retention",
                         "rules",
@@ -1316,13 +1321,13 @@ fn data_sections() -> Vec<Section> {
                         suffix: Some("mb"),
                     },
                 )
-                .path("clipboard.history.storageLimitMb")
+                .path(SettingKey::StorageLimitMb)
                 .keywords(&["storage", "limit", "size", "quota", "disk"]),
                 Setting::new(
                     "localData.storageLimitAction",
                     Control::Segmented(Options::Values(STORAGE_LIMIT_ACTIONS)),
                 )
-                .path("clipboard.history.storageLimitAction")
+                .path(SettingKey::StorageLimitAction)
                 .keywords(&["storage", "limit", "cleanup", "remind"]),
             ],
         },
@@ -1748,7 +1753,8 @@ mod tests {
             for section in &tab.sections {
                 for setting in &section.settings {
                     assert!(ids.insert(setting.id), "duplicate id {}", setting.id);
-                    if let Some(path) = setting.path {
+                    if let Some(key) = setting.path {
+                        let path = key.path();
                         assert!(
                             defaults.pointer(&pointer(path)).is_some(),
                             "{} has no settings key {path}",
