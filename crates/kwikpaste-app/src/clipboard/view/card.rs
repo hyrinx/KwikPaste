@@ -496,7 +496,7 @@ fn meta(
                 .child(hinted_icon(env, item, hint, app_icon_state))
                 .child(type_tag(env, item.type_key()))
                 .children(
-                    image_size_label(item.kind, item.width, item.height).map(|label| {
+                    image_size_label(item).map(|label| {
                         div()
                             .flex_none()
                             .child(SharedString::from(label))
@@ -702,11 +702,20 @@ fn tag_capsule(env: &CardEnv<'_>, kind: TagKind) -> Div {
         .child(tag_label(kind))
 }
 
-/// 图片记录在类型标签后显示的原始像素尺寸，如 `1920 × 1080`；宽高未知或不是图片时留空。
-fn image_size_label(kind: ItemKind, width: Option<u32>, height: Option<u32>) -> Option<String> {
-    if kind != ItemKind::Image {
-        return None;
-    }
+/// 卡片头部在类型标签后显示的原始像素尺寸，如 `1920 × 1080`。
+/// 字节入库的图片用 DB 行里存的宽高；单个图片文件用文件头读出的宽高
+/// （core 在 `attach_file_image_preview` 里已回填到首条文件条目）。
+/// 宽高未知或为 0 时留空。
+fn image_size_label(item: &ListItem) -> Option<String> {
+    let (width, height) = match item.kind {
+        ItemKind::Image => (item.width, item.height),
+        ItemKind::Files if item.files_preview_kind == Some(FilesPreview::ImagePreview) => item
+            .file_rows()
+            .first()
+            .map(|row| (row.width, row.height))
+            .unwrap_or((None, None)),
+        _ => return None,
+    };
     let width = width.filter(|w| *w > 0)?;
     let height = height.filter(|h| *h > 0)?;
     Some(format!("{width} × {height}"))
@@ -1481,25 +1490,75 @@ mod tests {
     use kwikpaste_core::clipboard::SnippetKind;
 
     use super::{image_size_label, note_line, snippet_open_url, sub_kind_tag, tag_kind};
-    use crate::clipboard::model::item::{ItemKind, SubKind, TypeKey};
+    use crate::clipboard::model::item::{ListItem, SubKind, TypeKey};
     use kwikpaste_core::clipboard::TagKind;
+
+    /// 字节入库的图片记录，指定行的原始像素宽高。
+    fn image_item(width: Option<u32>, height: Option<u32>) -> ListItem {
+        let mut item: ListItem = serde_json::from_str(
+            r#"{"id":"x","kind":"image","isFavorite":false,"isPinned":false,"isSensitive":false,
+                "platform":"windows","createdAt":"2026-01-01T00:00:00Z"}"#,
+        )
+        .expect("parses");
+        item.width = width;
+        item.height = height;
+        item
+    }
+
+    /// 单图文件记录（文件预览 = 图片卡片），首条文件条目带 core 读出的文件头宽高。
+    fn file_image_item(width: Option<u32>, height: Option<u32>) -> ListItem {
+        let mut item: ListItem = serde_json::from_str(
+            r#"{"id":"x","kind":"files","isFavorite":false,"isPinned":false,"isSensitive":false,
+                "platform":"windows","createdAt":"2026-01-01T00:00:00Z",
+                "filesPreviewKind":"imagePreview",
+                "fileEntries":[{"path":"C:\\a.png","name":"a.png","exists":true}]}"#,
+        )
+        .expect("parses");
+        let row = item.file_entries.as_mut().expect("has a row").first_mut().unwrap();
+        row.width = width;
+        row.height = height;
+        item
+    }
+
+    /// 多文件列表记录（文件预览 = 列表），不留宽高。
+    fn files_list_item() -> ListItem {
+        let item: ListItem = serde_json::from_str(
+            r#"{"id":"x","kind":"files","isFavorite":false,"isPinned":false,"isSensitive":false,
+                "platform":"windows","createdAt":"2026-01-01T00:00:00Z",
+                "filesPreviewKind":"list",
+                "fileEntries":[{"path":"C:\\a.png","name":"a.png","exists":true}]}"#,
+        )
+        .expect("parses");
+        item
+    }
 
     #[test]
     fn only_images_with_dimensions_show_size() {
+        // 字节入库的图片：用行的原始宽高。
         assert_eq!(
-            image_size_label(ItemKind::Image, Some(1920), Some(1080)).as_deref(),
+            image_size_label(&image_item(Some(1920), Some(1080))).as_deref(),
             Some("1920 × 1080")
         );
-        assert_eq!(image_size_label(ItemKind::Image, Some(0), Some(1080)), None);
-        assert_eq!(image_size_label(ItemKind::Image, Some(1920), None), None);
+        assert_eq!(image_size_label(&image_item(Some(0), Some(1080))), None);
+        assert_eq!(image_size_label(&image_item(Some(1920), None)), None);
+
+        // 单图文件（文件预览 = 图片卡片）：用 core 从文件头读出的宽高。
         assert_eq!(
-            image_size_label(ItemKind::Text, Some(1920), Some(1080)),
-            None
+            image_size_label(&file_image_item(Some(800), Some(600))).as_deref(),
+            Some("800 × 600")
         );
-        assert_eq!(
-            image_size_label(ItemKind::Files, Some(1920), Some(1080)),
-            None
-        );
+        assert_eq!(image_size_label(&file_image_item(None, None)), None);
+
+        // 不是图片、也不是图片卡片的文件记录一律不显示。
+        let mut text: ListItem = serde_json::from_str(
+            r#"{"id":"x","kind":"text","isFavorite":false,"isPinned":false,"isSensitive":false,
+                "platform":"windows","createdAt":"2026-01-01T00:00:00Z"}"#,
+        )
+        .expect("parses");
+        text.width = Some(1920);
+        text.height = Some(1080);
+        assert_eq!(image_size_label(&text), None);
+        assert_eq!(image_size_label(&files_list_item()), None);
     }
 
     #[test]

@@ -726,8 +726,8 @@ impl From<FileEntry> for FileRow {
             exists: entry.exists,
             modified: entry.modified,
             icon_path: entry.icon_path.map(shared),
-            width: None,
-            height: None,
+            width: entry.width,
+            height: entry.height,
         }
     }
 }

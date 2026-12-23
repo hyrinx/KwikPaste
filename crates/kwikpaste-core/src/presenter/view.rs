@@ -156,6 +156,13 @@ pub struct FileEntry {
     pub modified: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
+    /// 图片文件头读出的像素尺寸（只读文件头，不解码整图）；单文件图片预览并读出成功时才填，
+    /// 非图片、读不出（SVG、权限、超出解码上限）或按文件列表显示时为空。
+    /// 前端用卡片头部显示 `宽 × 高`，并让占位尺寸按真实宽高预测。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 
 /// 文件卡片的渲染模式。

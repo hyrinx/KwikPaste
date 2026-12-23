@@ -129,8 +129,8 @@ pub struct FileRow {
     /// 文件类型图标（PNG 绝对路径）。
     #[serde(default)]
     pub icon_path: Option<Arc<str>>,
-    /// 单图预览时图片的像素尺寸。今天的 `FileEntry` 没有这两个字段，需要 core S1 补上（见报告）；
-    /// 缺省时按方形预测占位尺寸。
+    /// 单图预览时图片的像素尺寸（core 在 `attach_file_image_preview` 里从文件头读出并回填）；
+    /// 非图片、读不出或按文件列表显示时为空，缺省时按方形预测占位尺寸。
     #[serde(default)]
     pub width: Option<u32>,
     #[serde(default)]

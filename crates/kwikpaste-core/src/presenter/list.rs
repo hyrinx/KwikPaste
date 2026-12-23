@@ -279,6 +279,11 @@ fn attach_file_image_preview(store: &ImageStore, view: &mut ClipboardItemView, m
         .file_thumbnail_path(&path)
         .filter(|thumb| thumb.exists())
         .and_then(|thumb| thumb.to_str().map(str::to_owned));
+    // 把文件头读出的真实像素尺寸回填给第一条文件条目，前端卡片头部据此显示「宽 × 高」。
+    if let Some(entry) = view.file_entries.as_mut().and_then(|entries| entries.first_mut()) {
+        entry.width = Some(width);
+        entry.height = Some(height);
+    }
 }
 
 /// 把 `created_at`（UTC）按 `now` 所在时区做三档格式化：
@@ -419,6 +424,8 @@ async fn attach_file_entries(
             exists,
             modified,
             icon_path,
+            width: None,
+            height: None,
         });
     }
 

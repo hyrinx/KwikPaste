@@ -499,10 +499,12 @@
         {
           "exists": true,
           "fileCategory": "image",
+          "height": 4,
           "iconPath": "<root>/resources/file-icons/31938a42fb67ce8cb5f290e861c2e84d4405f3310b9d7d68ad6eff66323c4bd1.png",
           "isDir": false,
           "name": "cat.png",
-          "path": "<root>/photos/cat.png"
+          "path": "<root>/photos/cat.png",
+          "width": 4
         }
       ],
       "fileTypes": "f",
