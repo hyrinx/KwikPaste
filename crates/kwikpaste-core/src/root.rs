@@ -23,7 +23,7 @@ use crate::db::{self, DatabaseState};
 use crate::env::{AppInfo, CoreOptions};
 use crate::error::{AppError, Result};
 use crate::events::{CoreEvent, EventSink};
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::paths::CorePaths;
 use crate::platform::{NoPlatformServices, PlatformServices};
 use crate::presenter::{
@@ -236,21 +236,6 @@ impl Core {
 
         *watcher = Some(clipboard::watcher::spawn(&self.0)?);
         Ok(())
-    }
-
-    /// 2.0 正常启动后调用：在后台删掉 1.x 留下的 WebView2 数据目录（只删一次，见 [`crate::legacy`]）。
-    /// 不阻塞调用方，失败只记日志、下次启动再试。
-    pub fn remove_legacy_webview_data(&self) {
-        let paths = self.0.paths.clone();
-        self.0.rt.spawn_blocking(
-            move || match crate::legacy::remove_webview_data_once(&paths) {
-                Ok(crate::legacy::WebviewCleanup::Removed) => {
-                    log::info!("removed the WebView2 data left by 1.x");
-                }
-                Ok(_) => {}
-                Err(err) => log::warn!("the WebView2 data left by 1.x was not removed: {err}"),
-            },
-        );
     }
 
     /// 暂停或恢复采集。暂停期间监听收到的变化直接丢弃（切换存储位置、覆盖导入备份时用）。
@@ -797,13 +782,13 @@ mod tests {
     use super::*;
     use crate::clipboard::{MemoryClipboard, MemoryState};
     use crate::db::models::ClipboardKind;
-    use crate::testing::{block_on, sample_png, Fixture};
+    use crate::testing::{Fixture, block_on, sample_png};
 
     #[test]
     fn custom_rules_update_presentation_without_rescanning_history() {
         use crate::clipboard::{
-            rules::{tests::rule, RuleAction},
             TextPayload,
+            rules::{RuleAction, tests::rule},
         };
         let fixture = Fixture::new();
         let core = fixture.start();
@@ -892,10 +877,11 @@ mod tests {
         block_on(core.store_item(image_item.clone(), None)).unwrap();
         let thumbnail = block_on(core.ensure_thumbnail(&image_item.content)).unwrap();
         assert!(thumbnail.is_file());
-        assert!(core
-            .image_origin_path(&image_item.content)
-            .unwrap()
-            .is_file());
+        assert!(
+            core.image_origin_path(&image_item.content)
+                .unwrap()
+                .is_file()
+        );
         assert!(block_on(core.ensure_thumbnail("../escape.png")).is_err());
 
         let (rows, total) = block_on(core.query_items_raw(ClipboardItemQuery::default())).unwrap();
@@ -903,10 +889,13 @@ mod tests {
         assert_eq!(rows.len(), 2);
         let listed = block_on(core.list_items(ClipboardItemQuery::default())).unwrap();
         assert_eq!(listed.total, 2);
-        assert!(listed
-            .list
-            .iter()
-            .all(|item| !item.available_actions.is_empty() && !item.display_created_at.is_empty()));
+        assert!(
+            listed
+                .list
+                .iter()
+                .all(|item| !item.available_actions.is_empty()
+                    && !item.display_created_at.is_empty())
+        );
         let image_view = listed
             .list
             .iter()
@@ -1014,10 +1003,12 @@ mod tests {
         .unwrap();
 
         assert!(block_on(core.find_item(&stored.id)).unwrap().is_none());
-        assert!(fixture
-            .take_events()
-            .iter()
-            .any(|event| matches!(event, CoreEvent::ClipboardCleaned { removed: 1 })));
+        assert!(
+            fixture
+                .take_events()
+                .iter()
+                .any(|event| matches!(event, CoreEvent::ClipboardCleaned { removed: 1 }))
+        );
         block_on(core.shutdown()).unwrap();
     }
 }

@@ -1,6 +1,6 @@
 # 原生 2.0（GPUI）的 workspace。
 [workspace]
-members = ["crates/*", "tools/db-convert"]
+members = ["crates/*"]
 exclude = ["src-gpui"]
 resolver = "3"
 
@@ -31,7 +31,7 @@ kwikpaste-emoji = { path = "crates/kwikpaste-emoji" }
 # 颜文字页面：编译期接入的插件式 UI 模块。
 kwikpaste-kaomoji = { path = "crates/kwikpaste-kaomoji" }
 
-# kwikpaste-core。数据契约相关的 crate 锁定版本要保守：1.x 用户升级上来后读的是同一个库，
+# kwikpaste-core。数据契约相关的 crate 锁定版本要保守：已发布版本读的是同一个库，
 # sqlx 和它带的 libsqlite3-sys（SQLite 版本、迁移校验和）、serde 系、chrono、blake3（去重指纹）都不要随手升。
 kwikpaste-core = { path = "crates/kwikpaste-core" }
 blake3 = "1"
@@ -129,7 +129,7 @@ embed-resource = "3"
 # 与 windows 0.62 配套，GPUI 已经在用，不多编一份。
 windows-core = "0.62"
 
-# 开机自启。2.0 覆盖安装 1.x 后接管同一个启动项。
+# 开机自启。覆盖安装时接管已发布的启动项。
 auto-launch = "0.6"
 
 [workspace.lints.rust]

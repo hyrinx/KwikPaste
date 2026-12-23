@@ -219,7 +219,7 @@ impl Launch {
 /// 必须在 [`create`] 之前调用：第二实例不初始化 GPU，也不碰数据库。
 pub fn launch() -> anyhow::Result<Option<Launch>> {
     let identifier = crate::identity::identifier();
-    // 设置要求以管理员运行而当前没提权：拉起提权的进程后退出（与 1.x 相同，在判重之前）。
+    // 设置要求以管理员运行而当前没提权：拉起提权的进程后退出。
     if autostart::elevate_if_configured() {
         return Ok(None);
     }
@@ -290,7 +290,7 @@ pub fn create() -> anyhow::Result<Rc<dyn Platform>> {
     Ok(gpui_platform::current_platform(false))
 }
 
-/// macOS 点 Dock 图标重新打开应用：没有可见窗口时打开偏好设置（未完成引导时改开引导窗），与 1.x 相同。
+/// macOS 点 Dock 图标重新打开应用：没有可见窗口时打开偏好设置（未完成引导时改开引导窗）。
 #[cfg(target_os = "macos")]
 pub fn reopen_from_dock(cx: &mut App) {
     let any_visible = cx.windows().iter().any(|handle| {
@@ -340,9 +340,6 @@ pub fn start<V: Render>(
     settings::apply_language(cx);
     let text_scale = system::init(cx);
     updater::start(cx);
-    if let Some(core) = core_host::core(cx) {
-        window_state::migrate_legacy(core);
-    }
 
     if selftest::enabled(selftest::PLATFORM) && !selftest::enabled(selftest::UI_PANEL) {
         panel::open(cx, text_scale, |window, cx| {
@@ -385,7 +382,7 @@ pub fn start<V: Render>(
     // 冷启动携带的备份文件先排队，注册时立即交给处理函数。
     host::queue_launch_arguments(cx);
     host::set_handler(cx, |request, cx| {
-        // 与 1.x 相同：面板置顶，不收起会一直压在偏好窗口上（盖住标题栏的关闭按钮）。按点击外部处理，
+        // 面板置顶，不收起会一直压在偏好窗口上（盖住标题栏的关闭按钮）。按点击外部处理，
         // 固定面板时照旧保留。
         self::request(
             cx,
@@ -394,7 +391,7 @@ pub fn start<V: Render>(
         let result = if matches!(request, host::HostRequest::OpenPreferences { .. })
             && core_host::core(cx).is_some_and(|core| !core.settings().onboarding.completed)
         {
-            // 与 1.x 相同：首次启动尚未完成引导时，偏好请求先打开引导窗。
+            // 首次启动尚未完成引导时，偏好请求先打开引导窗。
             crate::preferences::open_onboarding(cx)
         } else {
             crate::preferences::open_request(cx, request.clone())
@@ -422,12 +419,6 @@ pub fn start<V: Render>(
         && let Some(core) = core_host::core(cx)
     {
         show_crash_notice(core.paths().log_dir(), cx);
-    }
-    // 面板起来了才算正常启动：这时再在后台清掉 1.x 的 WebView2 数据（只清一次，不挡启动）。
-    if !selftest::active()
-        && let Some(core) = core_host::core(cx)
-    {
-        core.remove_legacy_webview_data();
     }
     health::set_phase(health::Phase::Idle);
 
