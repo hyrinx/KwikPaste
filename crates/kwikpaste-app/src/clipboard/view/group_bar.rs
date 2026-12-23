@@ -93,7 +93,7 @@ pub struct GroupBar {
     tabs_scroll: ScrollHandle,
     /// 最近一次滚进可见区的页签（工具种类、序号、页签数）：变化时在下一帧对齐滚动。
     tabs_reveal: Option<(u8, usize, usize)>,
-    /// 页签切换动效的档位：跟随剪贴板窗口的平滑滚动设置。
+    /// 页签切换动画的档位：跟随剪贴板窗口的平滑滚动设置。
     smooth_scroll: SmoothScroll,
     hints: bool,
 }
@@ -234,7 +234,7 @@ impl GroupBar {
         }
     }
 
-    /// 页签切换动效跟随全局平滑滚动档位（剪贴板窗口设置）。
+    /// 页签切换动画跟随全局平滑滚动档位（剪贴板窗口设置）。
     pub fn set_smooth_scroll(&mut self, speed: SmoothScroll, cx: &mut Context<Self>) {
         if self.smooth_scroll != speed {
             self.smooth_scroll = speed;

@@ -32,7 +32,7 @@ const CHIP_HEIGHT: f32 = 32.;
 const SECTION_STRIDE: usize = 1000;
 /// 网格左右内边距默认值：与剪贴板卡片风格一致（宿主按列表风格同步，无间 12）。
 const DEFAULT_CONTENT_PADDING: f32 = 20.;
-/// 平滑滚动的基准时间常数（秒）：与剪贴板列表、表情视图同一套动效参数。
+/// 平滑滚动的基准时间常数（秒）：与剪贴板列表、表情视图同一套动画参数。
 const TAU_S: f32 = 0.030;
 /// 滚轮一行的距离（设计 px）：与 Chromium 在 Windows 上相同（100/3 px）。
 const WHEEL_LINE: f32 = 100. / 3.;
@@ -258,7 +258,7 @@ impl KaomojiView {
         self.category
     }
 
-    /// 跟随宿主设置的平滑滚动档位（滚轮衰减与页签切换动效）。
+    /// 跟随宿主设置的平滑滚动档位（滚轮衰减与页签切换动画）。
     pub fn set_smooth_scroll(&mut self, speed: SmoothScroll, cx: &mut Context<Self>) {
         if self.smooth_scroll != speed {
             self.smooth_scroll = speed;
@@ -266,7 +266,7 @@ impl KaomojiView {
         }
     }
 
-    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表、表情同一套动效参数）。
+    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表、表情同一套动画参数）。
     fn run_motion(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
         let now = Instant::now();
         let dt = self
@@ -844,7 +844,7 @@ impl Render for KaomojiView {
             let entity = cx.entity().downgrade();
             let intercept = wheel_tau(self.smooth_scroll).is_some() && !cx.reduce_motion();
             // 滚轮拦截层：capture 阶段先于滚动区接管鼠标滚轮的行增量（触控板像素增量放行），
-            // 由 run_motion 分帧滚完；关闭平滑滚动或系统减动效时不注册，走原生滚动。
+            // 由 run_motion 分帧滚完；关闭平滑滚动或系统减少动画时不注册，走原生滚动。
             let wheel = canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {

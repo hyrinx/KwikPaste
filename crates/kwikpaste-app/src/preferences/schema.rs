@@ -291,7 +291,7 @@ const LIST_PADDINGS_Y: &[u64] = &[2, 4, 6, 8];
 const DISPLAY_COUNTS: &[u64] = &[1, 2, 3, 4, 5];
 const WINDOW_POSITIONS: &[&str] = &["followCursor", "center", "remember"];
 const SMOOTH_SCROLLS: &[&str] = &["off", "fast", "standard", "slow"];
-/// 界面动效的播放方式，与 `MotionMode` 的 serde 值一致。
+/// 界面动画的播放方式，与 `MotionMode` 的 serde 值一致。
 const MOTION_MODES: &[&str] = &["followSystem", "always", "off"];
 /// 表情格子描边的四种效果，与 `EmojiCellStroke` 的 serde 值一致。
 const EMOJI_CELL_STROKES: &[&str] = &["off", "hover", "always", "strong"];

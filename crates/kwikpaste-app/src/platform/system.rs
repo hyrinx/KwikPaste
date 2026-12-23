@@ -23,7 +23,7 @@ pub struct SystemSignals {
     /// Windows「文本大小」，1.0–2.25；macOS 恒为 1。
     pub text_scale: f64,
     pub high_contrast: bool,
-    /// 系统「减少动画」原始值（不含偏好设置里的「动效」与降级模式）。
+    /// 系统「减少动画」原始值（不含偏好设置里的「动画」与降级模式）。
     pub reduce_motion: bool,
     /// 系统「透明效果」打开（关掉时材质收敛为 default）。
     pub transparency: bool,
@@ -65,7 +65,7 @@ pub fn apply_text_size(level: TextSizeLevel, cx: &mut App) -> f64 {
     scale
 }
 
-/// 偏好设置里的「动效」变了：按当前系统信号重算并写入 `cx.reduce_motion()`。
+/// 偏好设置里的「动画」变了：按当前系统信号重算并写入 `cx.reduce_motion()`。
 pub fn apply_motion(cx: &mut App) {
     let Some(signals) = cx.try_global::<SystemSignals>().copied() else {
         return;

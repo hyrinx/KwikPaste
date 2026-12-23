@@ -34,7 +34,7 @@ const CELL_GAP: f32 = 4.;
 /// 网格行高（设计 px）；分类标题行也用同一高度，列表总高才恒定：滚动条滑块按
 /// 「已测量行 + 未测量行的统一高度提示」求内容总高，行高不一致会让滑块在滚动中反复变长变短。
 const ROW: f32 = 40.;
-/// 平滑滚动的基准时间常数（秒）：与剪贴板列表同一套动效参数。
+/// 平滑滚动的基准时间常数（秒）：与剪贴板列表同一套动画参数。
 const TAU_S: f32 = 0.030;
 /// 滚轮一行的距离（设计 px）：与 Chromium 在 Windows 上相同（100/3 px）。
 const WHEEL_LINE: f32 = 100. / 3.;
@@ -649,7 +649,7 @@ impl EmojiView {
         }
     }
 
-    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表同一套动效参数）。
+    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表同一套动画参数）。
     fn run_motion(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
         let now = Instant::now();
         let dt = self
@@ -1014,7 +1014,7 @@ impl Render for EmojiView {
             let entity = cx.entity().downgrade();
             let intercept = wheel_tau(self.smooth_scroll).is_some() && !cx.reduce_motion();
             // 滚轮拦截层：capture 阶段先于列表接管鼠标滚轮的行增量（触控板像素增量放行），
-            // 由 run_motion 分帧滚完；关闭平滑滚动或系统减动效时不注册，走原生滚动。
+            // 由 run_motion 分帧滚完；关闭平滑滚动或系统减少动画时不注册，走原生滚动。
             let wheel = canvas(
                 |_, _, _| {},
                 move |bounds, _, window, _| {

@@ -97,7 +97,7 @@ pub struct Appearance {
     /// 偏好设置窗口的侧栏收起成只有图标；旧配置没有这个字段，按展开读取。
     pub preferences_sidebar_collapsed: bool,
     pub text_size: TextSizeLevel,
-    /// 界面动效总开关；旧配置没有这个字段，按「跟随系统」读取。
+    /// 界面动画总开关；旧配置没有这个字段，按「跟随系统」读取。
     pub motion: MotionMode,
 }
 
@@ -114,7 +114,7 @@ impl Default for Appearance {
     }
 }
 
-/// 界面动效什么时候播放：跟随系统「减少动画」、始终播放，或全部关闭。
+/// 界面动画什么时候播放：跟随系统「减少动画」、始终播放，或全部关闭。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum MotionMode {
