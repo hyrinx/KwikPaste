@@ -70,7 +70,7 @@ use crate::{
             list_model::{Applied, FetchRequest, ListModel},
             selection::Selection,
         },
-        source::{ClipboardSource, Group, ListQuery, core_source::item_kind},
+        source::{ClipboardSource, Group, ListQuery},
     },
     platform::{
         CoreEvents, Panel, PanelEvent, drag_out::DragTracker, window_drag::WindowDragArea as _,
@@ -86,7 +86,7 @@ const WHEEL_LINE: f32 = 100. / 3.;
 /// 平均行高的采样数到这个值，就用实测均值重新施加一次 hint（附录 D L2）。
 const MIN_HEIGHT_SAMPLES: u64 = 8;
 const MAX_HEIGHT_SAMPLES: u64 = 5000;
-/// 缩略图路径缓存的上限（1.x `useImageThumbnail` 的 512）。
+/// 缩略图路径缓存的上限。
 const THUMBNAIL_PATHS_MAX: usize = 512;
 /// 列表视图里最多保留的已缩放应用/文件图标数。
 const ICON_CACHE_CAPACITY: usize = 128;
@@ -502,7 +502,7 @@ impl ClipboardList {
                     group_id,
                 } => ListUpdate::Upserted {
                     id: Arc::from(id.as_str()),
-                    kind: item_kind(*kind),
+                    kind: *kind,
                     deduplicated: *deduplicated,
                     group_id: group_id.as_deref().map(Arc::from),
                 },
@@ -562,7 +562,7 @@ impl ClipboardList {
             UpdateAction::RefreshInPlace | UpdateAction::Ignore => false,
         };
         if reset_selection {
-            // 清理、导入之后不再勾着可能已经不存在的记录（1.x `resetChecked`）。
+            // 清理、导入之后不再勾着可能已经不存在的记录。
             self.selection.reset();
         }
         if action != UpdateAction::Ignore {
@@ -649,7 +649,7 @@ impl ClipboardList {
                 self.activation_timeout = None;
                 dismiss_menu(window, cx);
                 self.close_preview(cx);
-                // 隐藏时退出多选（1.x `exitClipboardSelection`），收起备注框（当作取消）。
+                // 隐藏时退出多选，收起备注框（当作取消）。
                 self.selection.exit();
                 if self.note.is_some() {
                     close_dialog(window, cx);
@@ -659,7 +659,7 @@ impl ClipboardList {
                 self.images
                     .update(cx, |images, cx| images.clear(Some(window), cx));
                 self.model.release_rows();
-                // 缩略图路径只是字符串，留着；与 1.x 的 `useImageThumbnail` 一样封顶 512 条。
+                // 缩略图路径只是字符串，留着；封顶 512 条。
                 if self.thumbnails.len() > THUMBNAIL_PATHS_MAX {
                     self.thumbnails.clear();
                 }
@@ -790,13 +790,13 @@ impl ClipboardList {
         }
     }
 
-    /// 在顶部重拉第一页（有新内容时，1.x `reload`）。
+    /// 有新内容时在顶部重拉第一页。
     pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
         let request = self.model.reload();
         self.fetch(request, cx);
     }
 
-    /// 查询条件变了：清空行表、回到顶部、显示加载态后拉第一页（1.x `resetAndReload`）。
+    /// 查询条件变了：清空行表、回到顶部、显示加载态后拉第一页。
     fn reload_from_scratch(&mut self, cx: &mut Context<Self>) {
         self.row_animations.highlight = None;
         self.state.reset(0);
@@ -1058,7 +1058,7 @@ impl ClipboardList {
         self.navigate(Nav::Down, cx);
     }
 
-    /// 指针进出卡片：进入时它成为当前项（1.x hover 与键盘共用选中），并显示快捷动作。
+    /// 指针进出卡片：进入时它成为当前项，并显示快捷动作。
     fn hover_card(&mut self, id: &Arc<str>, hovered: bool, cx: &mut Context<Self>) {
         if self.reorder.as_ref().is_some_and(|drag| drag.active) {
             return;
@@ -1491,7 +1491,7 @@ impl ClipboardList {
         cx.notify();
     }
 
-    /// 按下卡片（1.x `handleCardMouseDown`）：多选时左键勾选、Shift 连选，并记下拖出的起点（按住
+    /// 按下卡片：多选时左键勾选、Shift 连选，并记下拖出的起点（按住
     /// 已勾选的卡片拖动时整组拖出）；否则按住 Ctrl/Cmd 或 Shift 的左键直接进入多选（见
     /// [`Self::begin_selection`]），普通左键选中、记下拖出的起点并预备单击动作（见
     /// [`Self::click_card`]），中键按中键设置执行。
@@ -1601,7 +1601,7 @@ impl ClipboardList {
     }
 
     /// 点击卡片（左键在同一张卡片上按下又松开）：“单击粘贴 / 复制”在没有拖出时执行，“双击粘贴 /
-    /// 复制”在第二次点击时执行（1.x `handleCardDoubleClick`）；多选时只取消按下时就已勾选的那张。
+    /// 复制”在第二次点击时执行；多选时只取消按下时就已勾选的那张。
     /// 单击动作不放在按下时：那样拖出图片会先粘贴一次、投放时再贴一次。
     fn click_card(
         &mut self,
@@ -1901,7 +1901,7 @@ impl ClipboardList {
             });
             handler
         });
-        // 链接卡片的正文始终可点；邮箱卡片仍只在按住修饰键时可点（1.x `isLinkActive`）。
+        // 链接卡片的正文始终可点；邮箱卡片仍只在按住修饰键时可点。
         let on_link = (!selecting
             && (self.key_hints || matches!(item.sub_kind, Some(SubKind::Cloud | SubKind::Url))))
         .then(|| {
@@ -2084,7 +2084,7 @@ impl ClipboardList {
         element
     }
 
-    /// 当前项滑动到悬停的卡片（1.x `movingHighlight`）：底色在列表下面绘制，命中、快捷键和预览
+    /// 当前项滑动到悬停的卡片：底色在列表下面绘制，命中、快捷键和预览
     /// 始终以实际选中项为准。
     fn moving_highlight(&mut self, window: &Window, now: Instant) -> Option<gpui::Div> {
         let previous = self.row_animations.highlight.take();

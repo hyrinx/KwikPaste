@@ -9,13 +9,10 @@ use futures::{FutureExt as _, future::BoxFuture};
 use kwikpaste_core::{
     AppEnv, AppInfo, Core, CoreEvent, CoreOptions, CorePaths, CoreRuntime,
     clipboard::{ClipboardPayload, ImagePayload, MemoryClipboard, TextPayload},
-    db::models::{
-        ClipboardGroup, ClipboardItemQuery, ClipboardKind, ClipboardSubKind,
-        Platform as CorePlatform,
-    },
+    db::models::{ClipboardGroup, ClipboardItemQuery},
     ocr::ImageTextLine,
     ops::{ClipboardGroupInput, ClipboardGroupLayoutInput},
-    presenter::{ClipboardAction, ClipboardItemView, FileEntry, FilesPreviewKind},
+    presenter::{ClipboardItemView, FileEntry},
     settings::Settings,
 };
 
@@ -27,10 +24,7 @@ use super::{
 use crate::clipboard::model::{
     actions::OpenTarget,
     filter::{Category, ListFilter, SourceApp},
-    item::{
-        FileRow, FilesPreview, ItemAction, ItemKind, ItemRef, ListItem, Platform, SubKind,
-        TextSnippet,
-    },
+    item::{FileRow, ItemKind, ItemRef, ListItem, TextSnippet},
     layout::ImageBox,
     list_model::Page,
 };
@@ -59,7 +53,7 @@ impl CoreSource {
     }
 }
 
-/// 列表的筛选条件转成 core 的查询（1.x `itemQuery`：`favorite`、`groupId`、`keyword`、`kind`、`sort`）。
+/// 列表的筛选条件转成 core 的查询（`favorite`、`groupId`、`keyword`、`kind`、`sort`）。
 pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
     let ListFilter {
         range: _,
@@ -71,18 +65,7 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
 
     ClipboardItemQuery {
         // 图片、视频、文档按 sub_kind 语义筛选，显式 kind 留空（与 core 的 `group` 取值一致）。
-        kind: category.and_then(|category| {
-            if category.file_sub_kind() {
-                return None;
-            }
-            Some(match category.kind() {
-                ItemKind::Text => ClipboardKind::Text,
-                ItemKind::Html => ClipboardKind::Html,
-                ItemKind::Rtf => ClipboardKind::Rtf,
-                ItemKind::Image => ClipboardKind::Image,
-                ItemKind::Files => ClipboardKind::Files,
-            })
-        }),
+        kind: category.and_then(|category| (!category.file_sub_kind()).then(|| category.kind())),
         group_id: group_id.as_deref().map(str::to_owned),
         favorite: if query.filter.favorites() {
             Some(true)
@@ -108,40 +91,20 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
         sub_kinds: search
             .kinds
             .iter()
-            .flat_map(|kind| kind.sub_kinds().iter().map(|sub| core_sub_kind(*sub)))
+            .flat_map(|kind| kind.sub_kinds())
+            .copied()
             .collect(),
         kinds: search
             .kinds
             .iter()
             .filter(|kind| kind.is_rich())
-            .flat_map(|_| [ClipboardKind::Html, ClipboardKind::Rtf])
+            .flat_map(|_| [ItemKind::Html, ItemKind::Rtf])
             .collect(),
         created_since: search.since.map(|since| since.start(chrono::Local::now())),
         sort: query.sort,
         limit: i64::try_from(query.limit).unwrap_or(i64::MAX),
         offset: i64::try_from(query.offset).unwrap_or(i64::MAX),
         ..ClipboardItemQuery::default()
-    }
-}
-
-fn core_sub_kind(sub: SubKind) -> ClipboardSubKind {
-    match sub {
-        SubKind::Cloud => ClipboardSubKind::Cloud,
-        SubKind::Url => ClipboardSubKind::Url,
-        SubKind::Email => ClipboardSubKind::Email,
-        SubKind::Color => ClipboardSubKind::Color,
-        SubKind::Path => ClipboardSubKind::Path,
-        SubKind::Image => ClipboardSubKind::Image,
-        SubKind::Video => ClipboardSubKind::Video,
-        SubKind::Audio => ClipboardSubKind::Audio,
-        SubKind::Document => ClipboardSubKind::Document,
-        SubKind::Archive => ClipboardSubKind::Archive,
-        SubKind::Code => ClipboardSubKind::Code,
-        SubKind::Executable => ClipboardSubKind::Executable,
-        SubKind::Font => ClipboardSubKind::Font,
-        SubKind::Design => ClipboardSubKind::Design,
-        SubKind::Files => ClipboardSubKind::Files,
-        SubKind::Directory => ClipboardSubKind::Directory,
     }
 }
 
@@ -631,42 +594,14 @@ fn dimension(value: Option<i64>) -> Option<u32> {
     value.and_then(|value| u32::try_from(value).ok())
 }
 
-/// core 的记录类型转成列表的类型。
-pub fn item_kind(kind: ClipboardKind) -> ItemKind {
-    match kind {
-        ClipboardKind::Text => ItemKind::Text,
-        ClipboardKind::Html => ItemKind::Html,
-        ClipboardKind::Rtf => ItemKind::Rtf,
-        ClipboardKind::Image => ItemKind::Image,
-        ClipboardKind::Files => ItemKind::Files,
-    }
-}
-
 impl From<ClipboardItemView> for ListItem {
     fn from(view: ClipboardItemView) -> Self {
         let item = view.item;
 
         Self {
             id: shared(item.id),
-            kind: item_kind(item.kind),
-            sub_kind: item.sub_kind.map(|sub_kind| match sub_kind {
-                ClipboardSubKind::Cloud => SubKind::Cloud,
-                ClipboardSubKind::Url => SubKind::Url,
-                ClipboardSubKind::Email => SubKind::Email,
-                ClipboardSubKind::Color => SubKind::Color,
-                ClipboardSubKind::Path => SubKind::Path,
-                ClipboardSubKind::Image => SubKind::Image,
-                ClipboardSubKind::Video => SubKind::Video,
-                ClipboardSubKind::Audio => SubKind::Audio,
-                ClipboardSubKind::Document => SubKind::Document,
-                ClipboardSubKind::Archive => SubKind::Archive,
-                ClipboardSubKind::Code => SubKind::Code,
-                ClipboardSubKind::Executable => SubKind::Executable,
-                ClipboardSubKind::Font => SubKind::Font,
-                ClipboardSubKind::Design => SubKind::Design,
-                ClipboardSubKind::Files => SubKind::Files,
-                ClipboardSubKind::Directory => SubKind::Directory,
-            }),
+            kind: item.kind,
+            sub_kind: item.sub_kind,
             group_id: item.group_id.map(shared),
             content: shared(item.content),
             summary: item.summary.map(shared),
@@ -675,10 +610,7 @@ impl From<ClipboardItemView> for ListItem {
             is_favorite: item.is_favorite,
             is_pinned: item.is_pinned,
             is_sensitive: item.is_sensitive,
-            platform: match item.platform {
-                CorePlatform::Macos => Platform::Macos,
-                CorePlatform::Windows => Platform::Windows,
-            },
+            platform: item.platform,
             note: item.note.map(shared),
             created_at: item.created_at,
             source_app_id: item.source_app_id.map(shared),
@@ -690,15 +622,8 @@ impl From<ClipboardItemView> for ListItem {
             file_entries: view
                 .file_entries
                 .map(|entries| entries.into_iter().map(FileRow::from).collect()),
-            files_preview_kind: view.files_preview_kind.map(|kind| match kind {
-                FilesPreviewKind::ImagePreview => FilesPreview::ImagePreview,
-                FilesPreviewKind::List => FilesPreview::List,
-            }),
-            available_actions: view
-                .available_actions
-                .into_iter()
-                .map(ItemAction::from)
-                .collect(),
+            files_preview_kind: view.files_preview_kind,
+            available_actions: view.available_actions,
             color_preview: view.color_preview.map(shared),
             quick_snippets: view.quick_snippets,
             image_display: view.image_display_size.map(|size| ImageBox {
@@ -732,33 +657,6 @@ impl From<FileEntry> for FileRow {
     }
 }
 
-impl From<ClipboardAction> for ItemAction {
-    fn from(action: ClipboardAction) -> Self {
-        match action {
-            ClipboardAction::Paste => Self::Paste,
-            ClipboardAction::PasteAsPlainText => Self::PasteAsPlainText,
-            ClipboardAction::PasteAsPath => Self::PasteAsPath,
-            ClipboardAction::Copy => Self::Copy,
-            ClipboardAction::SaveImage => Self::SaveImage,
-            ClipboardAction::CopyImageText => Self::CopyImageText,
-            ClipboardAction::SplitWords => Self::SplitWords,
-            ClipboardAction::Translate => Self::Translate,
-            ClipboardAction::CopyTranslation => Self::CopyTranslation,
-            ClipboardAction::PasteTranslation => Self::PasteTranslation,
-            ClipboardAction::OpenLink => Self::OpenLink,
-            ClipboardAction::SendEmail => Self::SendEmail,
-            ClipboardAction::RevealInFinder => Self::RevealInFinder,
-            ClipboardAction::RevealInExplorer => Self::RevealInExplorer,
-            ClipboardAction::ToggleFavorite => Self::ToggleFavorite,
-            ClipboardAction::TogglePinned => Self::TogglePinned,
-            ClipboardAction::EditNote => Self::EditNote,
-            ClipboardAction::RestoreOriginal => Self::RestoreOriginal,
-            ClipboardAction::Select => Self::Select,
-            ClipboardAction::Delete => Self::Delete,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -767,11 +665,7 @@ mod tests {
     use crate::clipboard::model::item::FilesPreview;
 
     #[test]
-    fn restore_original_action_maps_from_core() {
-        assert_eq!(
-            ItemAction::from(ClipboardAction::RestoreOriginal),
-            ItemAction::RestoreOriginal
-        );
+    fn restore_original_action_deserializes() {
         assert_eq!(
             serde_json::from_str::<ItemAction>(r#""restoreOriginal""#).unwrap(),
             ItemAction::RestoreOriginal

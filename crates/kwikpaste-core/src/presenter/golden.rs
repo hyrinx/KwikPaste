@@ -1,10 +1,11 @@
 //! 展示层 golden：用一组覆盖各类卡片的记录跑列表与预览加工，与 `tests/fixtures/presenter/` 比对。
 //!
-//! 夹具按 1.4.0 的加工规则录制，之后任何改动都必须让输出保持不变。设置环境变量
+//! 夹具锁定 2.0 展示层的加工契约（脱敏、摘要、快捷信息、预览块），之后任何改动都必须让输出保持不变。设置环境变量
 //! `KWIKPASTE_UPDATE_GOLDEN=1` 运行时重写夹具（只有确认行为应当改变时才这么做）。
 //!
 //! 比较前将临时数据目录和路径分隔符归一化，忽略文件的实时修改时间，
 //! 并把 macOS 的 `revealInFinder` 换成 Windows 的 `revealInExplorer`。
+//! 夹具同时作为宿主侧列表数据源的测试样本。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use chrono::{DateTime, FixedOffset, TimeZone, Utc};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use super::{build_preview_payload, present_list_item, ListContext};
+use super::{ListContext, build_preview_payload, present_list_item};
 use crate::clipboard::{AppIconStore, FileIconStore, ImageStore};
 use crate::db::items::{content_hash, find_item_by_id, find_item_for_list_by_id, insert_item};
 use crate::db::models::{

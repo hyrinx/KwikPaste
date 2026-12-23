@@ -2,9 +2,7 @@
 name = "kwikpaste-core"
 description = "KwikPaste's data contracts and business logic, free of GPUI."
 version.workspace = true
-# 保持 edition 2021：代码迁移自 1.x，rustfmt 风格与 if let / 尾表达式临时值的析构时机都按 2021 的语义写，
-# 换成 2024 会改变这些地方的行为。
-edition = "2021"
+edition.workspace = true
 authors.workspace = true
 license.workspace = true
 homepage.workspace = true
@@ -22,7 +20,6 @@ clipboard-rs.workspace = true
 dirs.workspace = true
 fancy-regex.workspace = true
 file_icon_provider.workspace = true
-flate2.workspace = true
 html5ever = "0.27"
 if-addrs.workspace = true
 # 单图文件记录的宽高与缩略图要读常见图片格式；这些解码器 clipboard-rs 的默认特性已经打开，这里写明依赖。
@@ -43,7 +40,6 @@ snow.workspace = true
 socket2.workspace = true
 spake2.workspace = true
 sqlx.workspace = true
-tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "net", "io-util", "macros"] }

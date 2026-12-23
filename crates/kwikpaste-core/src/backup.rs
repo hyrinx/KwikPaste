@@ -1,6 +1,6 @@
 //! `.kwikpastebak` 历史备份的导出与导入。
 //!
-//! 格式与 1.x 相同，两边的备份可以互相读：
+//! 格式，两边的备份可以互相读：
 //! - 明文模式是标准 ZIP：`manifest.json`、`db/clipboard.db`、`resources/**`、`config/settings.json`；
 //! - 加密模式是 KwikPaste 自有容器：`KWIKPASTEBAK` + u32 LE 头长度 + JSON 头 + 密文。
 //!   密钥由 Argon2id（64 MiB、t=3、p=1、16 字节盐）从密码派生，XChaCha20-Poly1305 加密整个 ZIP。
@@ -21,12 +21,11 @@ use std::io::{BufReader, BufWriter, Cursor, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{AeadInPlace, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
-use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
-use flate2::read::GzDecoder;
+use chrono::{DateTime, Utc};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
@@ -42,7 +41,7 @@ use crate::disk::dir_size;
 use crate::env::AppInfo;
 use crate::error::{AppError, Result};
 use crate::events::CoreEvent;
-use crate::i18n::commands::{label, Key};
+use crate::i18n::commands::{Key, label};
 use crate::paths::CorePaths;
 use crate::root::{Core, CoreInner};
 use crate::settings::SettingsDelta;
@@ -50,9 +49,7 @@ use crate::settings::SettingsDelta;
 pub const BACKUP_EXTENSION: &str = "kwikpastebak";
 
 const MAGIC: &[u8; 12] = b"KWIKPASTEBAK";
-const ECOPASTE_MAGIC: &[u8; 12] = b"ECOPASTEBAK1";
 const ZIP_MAGIC: &[u8; 2] = b"PK";
-const GZIP_MAGIC: &[u8; 2] = b"\x1f\x8b";
 const HEADER_LEN_BYTES: usize = 4;
 const FORMAT_VERSION: u16 = 1;
 const ARGON2_MEMORY_KIB: u32 = 64 * 1024;
@@ -361,17 +358,13 @@ async fn import_history_backup(
         import_settings,
     } = input;
     let password = password.map(Zeroizing::new);
-    let (temp, legacy) = blocking(move || {
+    let temp = blocking(move || {
         match open_backup_payload(&path, password.as_ref().map(|value| value.as_str()))? {
             BackupPayload::File(file) => extract_payload(BufReader::new(file)),
             BackupPayload::Decrypted(bytes) => extract_payload(Cursor::new(bytes)),
         }
     })
     .await?;
-
-    if legacy {
-        return import_ecopaste_history(core, temp.path()).await;
-    }
 
     match strategy {
         BackupImportStrategy::Merge => merge_import(core, temp.path(), import_settings).await,
@@ -384,13 +377,13 @@ async fn import_history_backup(
     }
 }
 
-/// manifest 里带 `scope` 的是部分备份。1.x 与更早的 2.0 写出的备份没有这个字段，都是整库。
+/// manifest 里带 `scope` 的是部分备份；没有这个字段的备份都是整库。
 fn is_partial_backup(root: &Path) -> Result<bool> {
     let manifest = read_json_file(&root.join(MANIFEST_FILENAME))?;
     Ok(manifest.get("scope").is_some_and(|scope| !scope.is_null()))
 }
 
-/// 按文件头识别 KwikPaste 或 EcoPaste 备份的容器模式；不解密、不导入。
+/// 按文件头识别备份的容器模式；不解密、不导入。
 pub fn inspect_backup_file(path: &Path) -> Result<BackupContainerMode> {
     let mut file = File::open(path).with_context(|| format!("failed to open backup {path:?}"))?;
     inspect_backup_reader(&mut file)
@@ -883,7 +876,7 @@ fn should_skip_backup_path(path: &Path, file_name: &str, target_path: &Path) -> 
         || file_name == ".DS_Store"
 }
 
-/// 随时能重建的缓存不进备份：单图文件记录的缩略图（2.0 新增，1.x 的备份里本来就没有）。
+/// 随时能重建的缓存不进备份：单图文件记录的缩略图。
 fn is_rebuildable_cache(relative: &Path) -> bool {
     let mut parts = relative.components().map(|part| part.as_os_str());
     parts.next() == Some(std::ffi::OsStr::new("clipboard-images"))
@@ -1043,12 +1036,12 @@ fn open_backup_payload(path: &Path, password: Option<&str>) -> Result<BackupPayl
         .read_to_end(&mut magic)
         .with_context(|| format!("failed to read backup {path:?}"))?;
 
-    if magic.starts_with(ZIP_MAGIC) || magic.starts_with(GZIP_MAGIC) {
+    if magic.starts_with(ZIP_MAGIC) {
         file.rewind()
             .with_context(|| format!("failed to read backup {path:?}"))?;
         return Ok(BackupPayload::File(file));
     }
-    if !magic.starts_with(MAGIC) && !magic.starts_with(ECOPASTE_MAGIC) {
+    if !magic.starts_with(MAGIC) {
         return app_error("不是有效的 KwikPaste 备份文件");
     }
 
@@ -1114,21 +1107,11 @@ fn decrypt_payload(
     Ok(ciphertext)
 }
 
-/// 解包备份载荷：zip 解到临时目录并检查必需文件；EcoPaste 0.x 的 tar.gz 返回 `true`。
-fn extract_payload<R: Read + Seek>(mut reader: R) -> Result<(TempDir, bool)> {
-    let mut magic = Vec::with_capacity(GZIP_MAGIC.len());
-    Read::by_ref(&mut reader)
-        .take(GZIP_MAGIC.len() as u64)
-        .read_to_end(&mut magic)
-        .context("failed to read backup payload")?;
-    reader.rewind().context("failed to read backup payload")?;
-    if magic.starts_with(GZIP_MAGIC) {
-        return Ok((extract_payload_tar_gz(reader)?, true));
-    }
-
+/// 解包备份载荷：zip 解到临时目录并检查必需文件。
+fn extract_payload<R: Read + Seek>(reader: R) -> Result<TempDir> {
     let temp = extract_payload_zip(reader)?;
     validate_extracted_payload(temp.path())?;
-    Ok((temp, false))
+    Ok(temp)
 }
 
 /// 把备份里的 zip 解到临时目录。只解普通文件和目录：zip 的 `extract` 遇到符号链接条目时按条目里
@@ -1165,230 +1148,6 @@ fn extract_payload_zip<R: Read + Seek>(payload: R) -> Result<TempDir> {
     Ok(temp)
 }
 
-/// EcoPaste 0.x 的 tar.gz 只接受临时目录内的普通相对路径、文件和目录。
-fn extract_payload_tar_gz<R: Read>(payload: R) -> Result<TempDir> {
-    let temp = tempfile::tempdir().context("failed to create temporary import directory")?;
-    let mut archive = tar::Archive::new(GzDecoder::new(payload));
-    for entry in archive
-        .entries()
-        .context("failed to read EcoPaste archive")?
-    {
-        let mut entry = entry.context("failed to read EcoPaste archive entry")?;
-        let relative = entry.path().context("failed to read EcoPaste entry path")?;
-        if relative.as_os_str().is_empty()
-            || relative
-                .components()
-                .any(|part| !matches!(part, std::path::Component::Normal(_)))
-        {
-            return app_error("备份文件里有无效的路径");
-        }
-        let target = temp.path().join(relative);
-        let kind = entry.header().entry_type();
-        if kind.is_dir() {
-            fs::create_dir_all(&target).with_context(|| format!("failed to create {target:?}"))?;
-            continue;
-        }
-        if !kind.is_file() {
-            return app_error("备份文件里有不支持的条目");
-        }
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).with_context(|| format!("failed to create {parent:?}"))?;
-        }
-        let mut file =
-            File::create(&target).with_context(|| format!("failed to create {target:?}"))?;
-        std::io::copy(&mut entry, &mut file).context("failed to extract EcoPaste payload")?;
-    }
-
-    Ok(temp)
-}
-
-#[derive(sqlx::FromRow)]
-struct EcoPasteRow {
-    #[sqlx(rename = "type")]
-    kind: String,
-    value: String,
-    search: Option<String>,
-    favorite: Option<i64>,
-    #[sqlx(rename = "createTime")]
-    create_time: Option<String>,
-    note: Option<String>,
-    width: Option<i32>,
-    height: Option<i32>,
-}
-
-impl EcoPasteRow {
-    /// 旧图片路径只取文件名；设置、分组与使用次数不属于历史内容载荷。
-    fn payload(&self, root: &Path) -> Result<Option<clipboard::ClipboardPayload>> {
-        use clipboard::{ClipboardPayload, ImagePayload, TextPayload};
-
-        let payload = match self.kind.as_str() {
-            "text" => ClipboardPayload::Text(TextPayload {
-                text: self.value.clone(),
-                html: None,
-                rtf: None,
-            }),
-            "html" | "rtf" => ClipboardPayload::Text(TextPayload {
-                text: self.search.clone().unwrap_or_default(),
-                html: (self.kind == "html").then(|| self.value.clone()),
-                rtf: (self.kind == "rtf").then(|| self.value.clone()),
-            }),
-            "image" => {
-                let name = self.value.rsplit(['/', '\\']).next().unwrap_or_default();
-                let mut parts = Path::new(name).components();
-                if !matches!(parts.next(), Some(std::path::Component::Normal(_)))
-                    || parts.next().is_some()
-                {
-                    return Ok(None);
-                }
-                let path = root.join("images").join(name);
-                if !path.is_file() {
-                    return Ok(None);
-                }
-                ClipboardPayload::Image(ImagePayload {
-                    bytes: fs::read(&path)
-                        .with_context(|| format!("failed to read EcoPaste image {path:?}"))?,
-                    width: self.width.unwrap_or(1).max(1) as u32,
-                    height: self.height.unwrap_or(1).max(1) as u32,
-                })
-            }
-            "files" => {
-                let Ok(paths) = serde_json::from_str::<Vec<String>>(&self.value) else {
-                    return Ok(None);
-                };
-                if paths.is_empty() {
-                    return Ok(None);
-                }
-                ClipboardPayload::Files(paths)
-            }
-            _ => return Ok(None),
-        };
-
-        Ok(Some(payload))
-    }
-}
-
-/// EcoPaste 0.x 始终合并旧历史：保留当前设置与重复记录，不产生本机采集的同步序号或提示音。
-async fn import_ecopaste_history(
-    core: &CoreInner,
-    root: &Path,
-) -> Result<ImportHistoryBackupResult> {
-    let mut db_path = None;
-    for entry in fs::read_dir(root).context("failed to list EcoPaste backup")? {
-        let entry = entry.context("failed to read EcoPaste backup directory entry")?;
-        let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == "db") && path.is_file() {
-            db_path = Some(path);
-            break;
-        }
-    }
-    let Some(db_path) = db_path else {
-        return app_error("备份文件里没有 EcoPaste 的历史数据库");
-    };
-    let backup = open_backup_db(&db_path).await?;
-    let rows = async {
-        let exists: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'history'",
-        )
-        .fetch_one(&backup)
-        .await
-        .context("failed to inspect EcoPaste history database")?;
-        if exists == 0 {
-            return app_error("备份文件里没有 EcoPaste 的历史数据库");
-        }
-        Ok(sqlx::query_as::<_, EcoPasteRow>(
-            "SELECT type, value, search, favorite, createTime, note, width, height \
-             FROM history ORDER BY createTime ASC, id ASC",
-        )
-        .fetch_all(&backup)
-        .await
-        .context("failed to read EcoPaste history")?)
-    }
-    .await;
-    backup.close().await;
-    let rows = rows?;
-
-    let (imported_items, skipped_items) = {
-        let _publication = core.cleanup.image_publication().await;
-        let images = core.images.clone();
-        let settings = core.settings.snapshot();
-        let root = root.to_owned();
-        // 读旧图片、写原图、算指纹都是同步 I/O：整批放进阻塞线程池，入库时才逐条拿采集锁，
-        // 导入几千条期间本机采集不被挡住。
-        let (items, mut skipped_items) = blocking(move || {
-            let mut items = Vec::with_capacity(rows.len());
-            let mut skipped = 0;
-            for row in rows {
-                let Some(payload) = row.payload(&root)? else {
-                    skipped += 1;
-                    continue;
-                };
-                let Some(mut item) = clipboard::build_item_with_settings(
-                    &images,
-                    &payload,
-                    &settings.clipboard.capture,
-                    &settings.clipboard.sensitive,
-                    settings.clipboard.content.copy_plain,
-                    settings.clipboard.compiled_rules(),
-                )?
-                else {
-                    skipped += 1;
-                    continue;
-                };
-                item.note = row
-                    .note
-                    .map(|note| note.trim().to_owned())
-                    .filter(|note| !note.is_empty());
-                item.is_favorite = row.favorite == Some(1);
-                let timestamp = row
-                    .create_time
-                    .as_deref()
-                    .and_then(|value| {
-                        NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S").ok()
-                    })
-                    .and_then(|value| Local.from_local_datetime(&value).single())
-                    .map(|value| value.with_timezone(&Utc))
-                    .unwrap_or_else(Utc::now);
-                item.created_at = timestamp;
-                item.updated_at = timestamp;
-                items.push(item);
-            }
-            Ok((items, skipped))
-        })
-        .await?;
-
-        let pool = core.db.pool().await;
-        let mut imported_items = 0;
-        for item in items {
-            let _upsert = core.upsert_lock.lock().await;
-            let exists: Option<i64> =
-                sqlx::query_scalar("SELECT 1 FROM clipboard_items WHERE content_hash = ? LIMIT 1")
-                    .bind(&item.content_hash)
-                    .fetch_optional(&pool)
-                    .await
-                    .context("failed to check duplicate EcoPaste item")?;
-            if exists.is_some() {
-                skipped_items += 1;
-                continue;
-            }
-            crate::db::items::insert_item(&pool, &item).await?;
-            imported_items += 1;
-        }
-        (imported_items, skipped_items)
-    };
-    refresh_apps_registry(core).await;
-    core.events.emit(CoreEvent::ClipboardReloaded);
-    core.ocr.nudge();
-
-    Ok(ImportHistoryBackupResult {
-        strategy: BackupImportStrategy::Merge,
-        imported_items,
-        skipped_items,
-        imported_resources: 0,
-        imported_settings: false,
-        requires_restart: false,
-    })
-}
-
 fn validate_extracted_payload(root: &Path) -> Result<()> {
     if !root.join(MANIFEST_FILENAME).exists() {
         return app_error("备份文件缺少 manifest.json");
@@ -1412,13 +1171,11 @@ fn inspect_backup_reader<R: Read>(reader: &mut R) -> Result<BackupContainerMode>
     let read = reader
         .read(&mut magic)
         .context("failed to read backup magic")?;
-    if read >= MAGIC.len() && (&magic == MAGIC || &magic == ECOPASTE_MAGIC) {
+    if read >= MAGIC.len() && &magic == MAGIC {
         let header = read_container_header_after_magic(reader)?;
         return Ok(header.mode);
     }
-    if read >= ZIP_MAGIC.len()
-        && (&magic[..ZIP_MAGIC.len()] == ZIP_MAGIC || &magic[..GZIP_MAGIC.len()] == GZIP_MAGIC)
-    {
+    if read >= ZIP_MAGIC.len() && &magic[..ZIP_MAGIC.len()] == ZIP_MAGIC {
         return Ok(BackupContainerMode::Plain);
     }
 

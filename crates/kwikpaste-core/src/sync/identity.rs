@@ -6,12 +6,12 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use super::protocol::{from_hex, to_hex, NOISE_PARAMS};
+use super::protocol::{NOISE_PARAMS, from_hex, to_hex};
 
 const IDENTITY_FILENAME: &str = "identity.json";
 const IDENTITY_VERSION: u16 = 1;
@@ -189,7 +189,7 @@ fn machine_fingerprint() -> Option<String> {
         tv_nsec: i64,
     }
 
-    extern "C" {
+    unsafe extern "C" {
         fn gethostuuid(id: *mut u8, wait: *const Timespec) -> i32;
     }
 

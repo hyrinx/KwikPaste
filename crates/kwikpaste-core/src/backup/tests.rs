@@ -1,4 +1,4 @@
-//! 备份的格式测试（从 1.4.0 原样移植）与端到端导出导入测试（真实的 core 与临时目录）。
+//! 备份的格式测试与端到端导出导入测试（真实的 core 与临时目录）。
 
 use std::io::Cursor;
 
@@ -11,182 +11,9 @@ use crate::clipboard::{MemoryClipboard, MemoryState};
 use crate::db::models::{ClipboardItemQuery, ClipboardKind};
 use crate::ops::ClipboardGroupInput;
 use crate::settings::Theme;
-use crate::testing::{block_on, sample_png, Fixture};
+use crate::testing::{Fixture, block_on, sample_png};
 
 const PASSWORD: &str = "correct horse battery";
-
-#[test]
-fn ecopaste_old_backup_always_merges_history() {
-    let archive_fixture = Fixture::new();
-    let root = archive_fixture.root();
-    let db_path = root.join("EcoPaste.db");
-    let created = "2020-01-02 12:34:56";
-    archive_fixture.runtime.handle().block_on(async {
-        let pool = SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(SqliteConnectOptions::new().filename(&db_path).create_if_missing(true))
-            .await.unwrap();
-        sqlx::query(
-            "CREATE TABLE history (id TEXT PRIMARY KEY, type TEXT, \"group\" TEXT, value TEXT, \
-             search TEXT, count INTEGER, width INTEGER, height INTEGER, favorite INTEGER, \
-             createTime TEXT, note TEXT, subtype TEXT)",
-        ).execute(&pool).await.unwrap();
-        for (id, kind, value, search, favorite, note) in [
-            ("1", "text", "old favorite", "old favorite", 1, "  old note  "),
-            ("2", "html", "<b>old html</b>", "old html", 0, ""),
-            ("3", "image", r"C:\Users\old\EcoPaste\images\old.png", "", 0, ""),
-            ("4", "files", r#"["C:\\old\\document.txt"]"#, "", 0, ""),
-            ("5", "unknown", "ignored", "", 0, ""),
-        ] {
-            sqlx::query(
-                "INSERT INTO history (id, type, value, search, favorite, createTime, note, width, height) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 4, 6)",
-            ).bind(id).bind(kind).bind(value).bind(search).bind(favorite).bind(created).bind(note)
-                .execute(&pool).await.unwrap();
-        }
-        pool.close().await;
-    });
-    fs::create_dir(root.join("images")).unwrap();
-    let png = sample_png(4, 6);
-    fs::write(root.join("images/old.png"), &png).unwrap();
-    fs::write(root.join(".store-backup.json"), b"not KwikPaste settings").unwrap();
-    let gzip_path = root.join("old.tar.gz");
-    let encoder = flate2::write::GzEncoder::new(
-        File::create(&gzip_path).unwrap(),
-        flate2::Compression::default(),
-    );
-    let mut archive = tar::Builder::new(encoder);
-    archive
-        .append_path_with_name(&db_path, "EcoPaste.db")
-        .unwrap();
-    archive
-        .append_dir_all("images", root.join("images"))
-        .unwrap();
-    archive
-        .append_path_with_name(root.join(".store-backup.json"), ".store-backup.json")
-        .unwrap();
-    archive.into_inner().unwrap().finish().unwrap();
-    let backup = root.join("2020_01_02_12_34_56.EcoPaste-backup");
-    fs::rename(gzip_path, &backup).unwrap();
-    assert_eq!(
-        inspect_backup_file(&backup).unwrap(),
-        BackupContainerMode::Plain
-    );
-
-    for strategy in [BackupImportStrategy::Merge, BackupImportStrategy::Overwrite] {
-        let fixture = Fixture::new();
-        let core = fixture.start();
-        let local_id = store(&core, text("local history"));
-        let local_before = block_on(core.find_item(&local_id)).unwrap().unwrap();
-        let settings_before = serde_json::to_value(core.settings()).unwrap();
-        let sync_before = sync_state(&core);
-        let sounds_before = fixture.platform.sounds();
-        let result = block_on(core.import_history_backup(input(&backup, None), strategy)).unwrap();
-        assert_eq!((result.imported_items, result.skipped_items), (4, 1));
-        assert_eq!(result.strategy, BackupImportStrategy::Merge);
-        assert!(!result.imported_settings && !result.requires_restart);
-        assert_eq!(
-            serde_json::to_value(core.settings()).unwrap(),
-            settings_before
-        );
-        assert_eq!(
-            serde_json::to_value(block_on(core.find_item(&local_id)).unwrap().unwrap()).unwrap(),
-            serde_json::to_value(&local_before).unwrap()
-        );
-        assert_eq!(sync_state(&core), sync_before);
-        assert_eq!(fixture.platform.sounds(), sounds_before);
-
-        let list = block_on(core.list_items(ClipboardItemQuery::default())).unwrap();
-        assert_eq!(list.total, 5);
-        let items: Vec<_> = list
-            .list
-            .iter()
-            .map(|view| block_on(core.find_item(&view.item.id)).unwrap().unwrap())
-            .collect();
-        let favorite = items
-            .iter()
-            .find(|item| item.content == "old favorite")
-            .unwrap();
-        assert!(favorite.is_favorite);
-        assert_eq!(favorite.note.as_deref(), Some("old note"));
-        let timestamp = Local
-            .from_local_datetime(
-                &NaiveDateTime::parse_from_str(created, "%Y-%m-%d %H:%M:%S").unwrap(),
-            )
-            .single()
-            .unwrap()
-            .with_timezone(&Utc);
-        assert_eq!(favorite.created_at, timestamp);
-        assert_eq!(favorite.updated_at, timestamp);
-        assert!(!favorite.is_pinned && favorite.source_app_id.is_none());
-        let html = items
-            .iter()
-            .find(|item| item.search_text.as_deref() == Some("old html"))
-            .unwrap();
-        assert_eq!(html.content, "<b>old html</b>");
-        assert_eq!(html.kind, crate::db::models::ClipboardKind::Html);
-        let image = items
-            .iter()
-            .find(|item| item.kind == ClipboardKind::Image)
-            .unwrap();
-        assert_eq!(
-            fs::read(core.image_origin_path(&image.content).unwrap()).unwrap(),
-            png
-        );
-        assert_eq!((image.width, image.height), (Some(4), Some(6)));
-        let files = items
-            .iter()
-            .find(|item| item.kind == ClipboardKind::Files)
-            .unwrap();
-        assert_eq!(files.content, r"C:\old\document.txt");
-
-        // 重复内容不能覆盖用户后来修改的元数据。
-        block_on(core.toggle_favorite(&favorite.id)).unwrap();
-        let result = block_on(core.import_history_backup(input(&backup, None), strategy)).unwrap();
-        assert_eq!((result.imported_items, result.skipped_items), (0, 5));
-        assert!(
-            !block_on(core.find_item(&favorite.id))
-                .unwrap()
-                .unwrap()
-                .is_favorite
-        );
-        assert_eq!(
-            block_on(core.list_items(ClipboardItemQuery::default()))
-                .unwrap()
-                .total,
-            5
-        );
-        block_on(core.shutdown()).unwrap();
-    }
-}
-
-#[test]
-fn ecopaste_encrypted_magic_imports_with_password() {
-    let source = source();
-    let backup = export(&source, BackupExportMode::Encrypted, Some(PASSWORD));
-    let mut bytes = fs::read(&backup).unwrap();
-    bytes[..MAGIC.len()].copy_from_slice(ECOPASTE_MAGIC);
-    let backup = backup.with_extension("ecopastebak");
-    fs::write(&backup, bytes).unwrap();
-    assert_eq!(
-        inspect_backup_file(&backup).unwrap(),
-        BackupContainerMode::Encrypted
-    );
-    let fixture = Fixture::new();
-    let core = fixture.start();
-    let result = block_on(
-        core.import_history_backup(input(&backup, Some(PASSWORD)), BackupImportStrategy::Merge),
-    )
-    .unwrap();
-    assert_eq!((result.imported_items, result.skipped_items), (3, 0));
-    assert_eq!(contents(&core), contents(&source.core));
-    assert!(core
-        .image_origin_path(&source.image_file)
-        .unwrap()
-        .is_file());
-    block_on(core.shutdown()).unwrap();
-    block_on(source.core.shutdown()).unwrap();
-}
 
 #[test]
 fn backup_extension_validation_accepts_expected_suffix() {
@@ -740,19 +567,22 @@ fn plain_export_merges_into_another_instance() {
         contents(&core),
         ["only here", "only in the backup", "shared text"]
     );
-    assert!(core
-        .image_origin_path(&source.image_file)
-        .unwrap()
-        .is_file());
+    assert!(
+        core.image_origin_path(&source.image_file)
+            .unwrap()
+            .is_file()
+    );
     assert_eq!(block_on(core.list_groups()).unwrap().len(), 1);
     assert_eq!(core.settings().appearance.theme, Theme::Dark);
     // 合并进来的记录不是这台电脑复制的，没有同步序号，不会补齐给已配对设备。
     assert_eq!(sync_state(&core), (2, 2));
 
     let events = fixture.take_events();
-    assert!(events
-        .iter()
-        .any(|event| matches!(event, CoreEvent::ClipboardReloaded)));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, CoreEvent::ClipboardReloaded))
+    );
     assert!(events.iter().any(|event| matches!(
         event,
         CoreEvent::SettingsUpdated { delta, .. } if delta.touches("appearance.theme")
@@ -763,7 +593,7 @@ fn plain_export_merges_into_another_instance() {
 
 #[test]
 fn full_export_excludes_cleanup_and_skips_missing_images() {
-    use std::future::{poll_fn, Future};
+    use std::future::{Future, poll_fn};
     use std::task::Poll;
 
     let source = source();
@@ -848,10 +678,11 @@ fn encrypted_export_overwrites_another_instance() {
 
     assert_eq!(result.strategy, BackupImportStrategy::Overwrite);
     assert_eq!(contents(&core), ["only in the backup", "shared text"]);
-    assert!(core
-        .image_origin_path(&source.image_file)
-        .unwrap()
-        .is_file());
+    assert!(
+        core.image_origin_path(&source.image_file)
+            .unwrap()
+            .is_file()
+    );
     assert!(!core.image_origin_path(&local_image_file).unwrap().exists());
     assert_eq!(core.settings().appearance.theme, Theme::Dark);
     assert!(!core.0.watcher_pause.is_paused());
@@ -865,9 +696,11 @@ fn encrypted_export_overwrites_another_instance() {
     assert!(db_files.is_empty(), "leftover files: {db_files:?}");
 
     let events = fixture.take_events();
-    assert!(events
-        .iter()
-        .any(|event| matches!(event, CoreEvent::ClipboardReloaded)));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, CoreEvent::ClipboardReloaded))
+    );
     assert!(events.iter().any(|event| matches!(
         event,
         CoreEvent::SettingsUpdated { delta, .. } if delta.touches("shortcuts")
@@ -905,10 +738,12 @@ fn merge_can_leave_settings_alone() {
     assert_eq!(result.imported_items, 3);
     assert!(!result.imported_settings);
     assert_eq!(core.settings().appearance.theme, Theme::default());
-    assert!(!fixture
-        .take_events()
-        .iter()
-        .any(|event| matches!(event, CoreEvent::SettingsUpdated { .. })));
+    assert!(
+        !fixture
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, CoreEvent::SettingsUpdated { .. }))
+    );
     block_on(core.shutdown()).unwrap();
     block_on(source.core.shutdown()).unwrap();
 }
@@ -1013,10 +848,11 @@ fn favorites_backup_carries_only_favorites() {
     assert_eq!(imported.imported_items, 2);
     assert!(!imported.imported_settings);
     assert_eq!(contents(&core), ["local only", "shared text"]);
-    assert!(core
-        .image_origin_path(&source.image_file)
-        .unwrap()
-        .is_file());
+    assert!(
+        core.image_origin_path(&source.image_file)
+            .unwrap()
+            .is_file()
+    );
     assert_eq!(block_on(core.list_groups()).unwrap().len(), 1);
     assert_eq!(core.settings().appearance.theme, Theme::default());
     block_on(core.shutdown()).unwrap();
@@ -1182,7 +1018,7 @@ fn passwords_never_show_up_in_debug_output() {
 
 // ---- 覆盖导入的兼容与失败回滚 ----
 
-/// 按 1.x 的布局手工打一个明文备份：`prepare` 可以在打包前改动备份库。
+/// 手工打一个明文备份：`prepare` 可以在打包前改动备份库。
 fn craft_backup<F>(dir: &Path, prepare: F) -> PathBuf
 where
     F: FnOnce(&SqlitePool) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + '_>>,
@@ -1376,10 +1212,12 @@ fn overwrite_with_unreadable_settings_changes_nothing() {
     let core = fixture.start();
     store(&core, text("untouched"));
 
-    assert!(block_on(
-        core.import_history_backup(input(&broken, None), BackupImportStrategy::Overwrite,)
-    )
-    .is_err());
+    assert!(
+        block_on(
+            core.import_history_backup(input(&broken, None), BackupImportStrategy::Overwrite,)
+        )
+        .is_err()
+    );
     assert_eq!(contents(&core), ["untouched"]);
     block_on(core.shutdown()).unwrap();
 }
@@ -1406,10 +1244,12 @@ fn overwrite_settings_write_failure_restores_database_and_resources() {
         .join("settings.json.tmp");
     fs::create_dir(&tmp).unwrap();
 
-    assert!(block_on(
-        core.import_history_backup(input(&backup, None), BackupImportStrategy::Overwrite,)
-    )
-    .is_err());
+    assert!(
+        block_on(
+            core.import_history_backup(input(&backup, None), BackupImportStrategy::Overwrite,)
+        )
+        .is_err()
+    );
     assert_eq!(contents(&core), ["local history"]);
     assert_eq!(fs::read(&image_path).unwrap(), before);
     assert!(!core.image_origin_path(&source.image_file).unwrap().exists());
@@ -1465,20 +1305,24 @@ fn assert_v1_history(fixture: &Fixture, core: &Core) {
         .find(|view| view.item.id == "v1-text")
         .unwrap();
     assert_eq!(with_app.item.source_app_name.as_deref(), Some("Editor"));
-    assert!(with_app
-        .source_app_icon_path
-        .as_deref()
-        .is_some_and(|path| Path::new(path).is_file()));
+    assert!(
+        with_app
+            .source_app_icon_path
+            .as_deref()
+            .is_some_and(|path| Path::new(path).is_file())
+    );
     assert_eq!(block_on(core.list_groups()).unwrap()[0].name, "Work");
-    assert!(fixture
-        .paths
-        .resources_dir()
-        .unwrap()
-        .join("file-icons")
-        .read_dir()
-        .unwrap()
-        .next()
-        .is_some());
+    assert!(
+        fixture
+            .paths
+            .resources_dir()
+            .unwrap()
+            .join("file-icons")
+            .read_dir()
+            .unwrap()
+            .next()
+            .is_some()
+    );
     assert_eq!(core.settings().appearance.theme, Theme::Dark);
 }
 
@@ -1528,33 +1372,6 @@ fn v1_encrypted_backup_overwrites() {
         5
     );
     block_on(core.shutdown()).unwrap();
-}
-
-/// 给 1.x 读的样本：在 `KWIKPASTE_V2_BACKUP_DIR` 写出 2.0 导出的明文与加密备份（密码见 `PASSWORD`），
-/// 再用 1.4.0 的导入代码去读，确认 2.0 的备份 1.x 能导入。2.0 新增迁移或设置字段后要重跑。
-#[test]
-#[ignore = "manual 1.x compatibility check"]
-fn export_samples_for_v1() {
-    let Some(dir) = std::env::var_os("KWIKPASTE_V2_BACKUP_DIR") else {
-        return;
-    };
-    let dir = PathBuf::from(dir);
-    let source = source();
-    for (name, mode, password) in [
-        ("v2-plain", BackupExportMode::Plain, None),
-        ("v2-encrypted", BackupExportMode::Encrypted, Some(PASSWORD)),
-    ] {
-        block_on(source.core.export_history_backup(
-            dir.join(name),
-            ExportHistoryBackupOptions {
-                mode,
-                password: password.map(str::to_owned),
-                scope: BackupScope::default(),
-            },
-        ))
-        .unwrap();
-    }
-    block_on(source.core.shutdown()).unwrap();
 }
 
 /// 完整备份原样带上识别文字；部分备份删掉它，正文和索引里都找不到。
