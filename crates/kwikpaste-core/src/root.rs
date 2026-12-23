@@ -509,6 +509,36 @@ impl Core {
         .await
     }
 
+    /// 最新一条记录的列表视图（「全部」视图默认排序），历史为空时返回 `None`。
+    /// 平台探针的既有粘贴入口用它，免去宿主自行拼查询条件。
+    pub async fn newest_item(&self) -> Result<Option<ClipboardItemView>> {
+        let page = self
+            .list_items(ClipboardItemQuery {
+                limit: 1,
+                ..ClipboardItemQuery::default()
+            })
+            .await?;
+
+        Ok(page.list.into_iter().next())
+    }
+
+    /// 历史记录总数，不做展示层加工（平台探针的计数入口）。
+    pub async fn item_count(&self) -> Result<i64> {
+        let core = self.clone();
+        self.hop(async move {
+            let pool = core.0.db.pool().await;
+            let query = ClipboardItemQuery {
+                limit: 1,
+                ..ClipboardItemQuery::default()
+            };
+
+            db::items::query_items_page(&pool, &query)
+                .await
+                .map(|(_, total)| total)
+        })
+        .await
+    }
+
     /// 单条记录的列表视图，收到 [`CoreEvent::ClipboardUpserted`] 后按 id 刷新一张卡片用；
     /// 与列表同样裁剪和加工。记录不存在时返回 `None`。
     pub async fn list_item(&self, id: &str) -> Result<Option<ClipboardItemView>> {

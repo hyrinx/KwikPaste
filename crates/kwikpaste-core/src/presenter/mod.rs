@@ -23,6 +23,13 @@ pub use view::{
     ClipboardAction, ClipboardItemPage, ClipboardItemView, FileEntry, FilesPreviewKind,
 };
 
+// 宿主（界面层）只经展示层与 `Core` 消费数据；查询条件与数据库行在这里以别名透出，
+// 避免它们各自再去引用 `crate::db::models` 的内部结构。
+pub use crate::db::models::{
+    ClipboardGroup, ClipboardGroupFilter, ClipboardItem, ClipboardItemQuery, ClipboardItemSort,
+    ClipboardKind, ClipboardSubKind, Platform,
+};
+
 pub(crate) use files::{resolve_file_icon_path, single_image_file};
 pub(crate) use list::{ListContext, present_list_item};
 pub(crate) use preview::{
