@@ -6,7 +6,7 @@
 use async_channel::Receiver;
 use gpui::{App, AppContext as _, Entity, EventEmitter, Global};
 use kwikpaste_core::CoreEvent;
-use kwikpaste_core::settings::{Language, Theme};
+use kwikpaste_core::settings::Theme;
 
 use super::panel::{Panel, PanelCommand};
 use super::{autostart, hotkey, material, mouse, screenshot, tray, trigger_pause};
@@ -162,10 +162,7 @@ pub fn apply_language(cx: &mut App) {
     let Some(core) = core_host::core(cx) else {
         return;
     };
-    let language = match core.language() {
-        Language::ZhCN => crate::i18n::Language::ZhCn,
-        Language::EnUS => crate::i18n::Language::EnUs,
-    };
+    let language = core.language();
     if crate::i18n::language() != language {
         crate::i18n::set_language(language, cx);
     }

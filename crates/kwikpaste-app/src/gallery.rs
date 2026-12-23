@@ -32,7 +32,7 @@ use crate::{
 
 /// 截图验收里提示停留的时长，足够从容截图。
 const DEMO_TOAST_DURATION: Duration = Duration::from_secs(60);
-/// 文本大小档位：1.x 测过的 100 / 125 / 150 / 225%。
+/// 文本大小档位：100 / 125 / 150 / 225%。
 const TEXT_SCALES: [f32; 4] = [1., 1.25, 1.5, 2.25];
 
 #[cfg(target_os = "windows")]
@@ -894,8 +894,8 @@ fn choice(id: String, label: impl Into<SharedString>, selected: bool) -> Button 
 
 fn language_label_key(language: Language) -> &'static str {
     match language {
-        Language::ZhCn => "preferences:schema.settings.appearance.language.options.zh-CN",
-        Language::EnUs => "preferences:schema.settings.appearance.language.options.en-US",
+        Language::ZhCN => "preferences:schema.settings.appearance.language.options.zh-CN",
+        Language::EnUS => "preferences:schema.settings.appearance.language.options.en-US",
     }
 }
 

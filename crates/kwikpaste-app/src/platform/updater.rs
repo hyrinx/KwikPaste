@@ -56,8 +56,8 @@ fn usable_release_notes(body: Option<&str>, language: i18n::Language) -> Option<
     let selected = body
         .split_once(RELEASE_NOTES_SEPARATOR)
         .map_or(body, |(english, chinese)| match language {
-            i18n::Language::EnUs => english,
-            i18n::Language::ZhCn => chinese,
+            i18n::Language::EnUS => english,
+            i18n::Language::ZhCN => chinese,
         })
         .trim();
     if selected.is_empty() {
@@ -1327,36 +1327,36 @@ mod tests {
     fn release_notes_choose_the_requested_language() {
         let notes = Some("- English\n\n<hr>\n\n- 中文");
         assert_eq!(
-            usable_release_notes(notes, i18n::Language::EnUs).as_deref(),
+            usable_release_notes(notes, i18n::Language::EnUS).as_deref(),
             Some("• English")
         );
         assert_eq!(
-            usable_release_notes(notes, i18n::Language::ZhCn).as_deref(),
+            usable_release_notes(notes, i18n::Language::ZhCN).as_deref(),
             Some("• 中文")
         );
     }
 
     #[test]
     fn release_notes_handle_empty_and_missing_sections() {
-        assert_eq!(usable_release_notes(None, i18n::Language::EnUs), None);
+        assert_eq!(usable_release_notes(None, i18n::Language::EnUS), None);
         assert_eq!(
-            usable_release_notes(Some("  \n\r\n"), i18n::Language::EnUs),
+            usable_release_notes(Some("  \n\r\n"), i18n::Language::EnUS),
             None
         );
         assert_eq!(
-            usable_release_notes(Some("<hr>"), i18n::Language::EnUs),
+            usable_release_notes(Some("<hr>"), i18n::Language::EnUS),
             None
         );
         assert_eq!(
-            usable_release_notes(Some("<hr>"), i18n::Language::ZhCn),
+            usable_release_notes(Some("<hr>"), i18n::Language::ZhCN),
             None
         );
         assert_eq!(
-            usable_release_notes(Some("- no separator"), i18n::Language::EnUs).as_deref(),
+            usable_release_notes(Some("- no separator"), i18n::Language::EnUS).as_deref(),
             Some("• no separator")
         );
         assert_eq!(
-            usable_release_notes(Some("Sample notes"), i18n::Language::EnUs),
+            usable_release_notes(Some("Sample notes"), i18n::Language::EnUS),
             None
         );
     }

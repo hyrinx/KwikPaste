@@ -690,7 +690,7 @@ pub fn start(cx: &mut App) {
         if !cx.has_global::<EmojiTexts>() {
             texts::set_texts(
                 cx,
-                EmojiTexts::for_language(crate::texts::EmojiLanguage::ZhCn),
+                EmojiTexts::for_language(kwikpaste_core::settings::Language::ZhCN),
             );
         }
         let timing = Rc::new(RefCell::new(FrameTiming {
