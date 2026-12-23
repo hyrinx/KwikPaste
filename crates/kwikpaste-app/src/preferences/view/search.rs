@@ -836,6 +836,15 @@ impl Preferences {
     }
 }
 
+pub(crate) fn search_matches(query: &str, title: &str, keywords: &[&str]) -> bool {
+    let query = query.trim().to_ascii_lowercase();
+    query.is_empty()
+        || title.to_ascii_lowercase().contains(&query)
+        || keywords
+            .iter()
+            .any(|keyword| keyword.to_ascii_lowercase().contains(&query))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

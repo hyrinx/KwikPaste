@@ -728,3 +728,364 @@ impl Preferences {
             .into_any_element()
     }
 }
+
+impl Preferences {
+    /// 未安装的扩展不在设置页和搜索结果中占位。
+    pub(super) fn setting_available(&self, setting: &Setting, cx: &App) -> bool {
+        if setting.id == "ocr.status"
+            && (!extensions::ocr_installed(cx) || !self.image_text_row_visible())
+        {
+            return false;
+        }
+        if setting.id.starts_with("shortcuts.screenshot") && !extensions::screenshot_enabled(cx) {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn render_setting(
+        &self,
+        setting: &Setting,
+        first: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        if setting.id == "ocr.status" {
+            return self.render_image_text_status(first, cx);
+        }
+        let title = text::setting_title(setting);
+        if matches!(setting.control, Control::CategoryTags) {
+            return div()
+                .w_full()
+                .py(space(2.))
+                .child(self.render_category_tags(window, cx))
+                .into_any_element();
+        }
+        if matches!(setting.control, Control::GroupBarLayout) {
+            return div()
+                .w_full()
+                .py(space(2.))
+                .when_some(self.group_bar_layout.clone(), |content, layout| {
+                    content.child(layout)
+                })
+                .into_any_element();
+        }
+        if setting.id == "localData.dataDirectory" {
+            let tokens = theme::semantic(cx);
+            let location = self.storage_location.as_ref();
+            let description = match location {
+                _ if self.storage_migrating => {
+                    i18n::t("preferences:storageLocation.migrating").to_string()
+                }
+                Some(location) if location.is_custom => format!(
+                    "{} · {}",
+                    i18n::t("preferences:storageLocation.custom"),
+                    location.current_path
+                ),
+                Some(location) => location.current_path.clone(),
+                None => text::setting_description(setting).to_string(),
+            };
+            let warning = location
+                .and_then(|location| location.unavailable_custom_path.as_deref())
+                .map(|path| {
+                    div()
+                        .kp_text(TextSize::Xs)
+                        .text_color(tokens.status.warning.solid)
+                        .child(i18n::t_args(
+                            "preferences:storageLocation.unavailable",
+                            &[("path", path)],
+                        ))
+                });
+            return row_frame(first, tokens)
+                .flex_wrap()
+                .gap_y(space(2.))
+                .child(
+                    row_label(title, description.into(), tokens)
+                        .flex_basis(rems(15.))
+                        .when_some(warning, |label, warning| label.child(warning)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_end()
+                        .child(self.render_storage_actions(cx)),
+                )
+                .into_any_element();
+        }
+        let mut description = text::setting_description(setting);
+        if setting.id == "history.cleanupStatus" {
+            description = self.cleanup_description(description, cx);
+        }
+        if matches!(
+            setting.control,
+            Control::Permission(PermissionKind::RunAsAdministrator)
+        ) {
+            let status = if crate::platform::autostart::running_as_admin() {
+                "statusElevated"
+            } else {
+                "statusNormal"
+            };
+            description = format!(
+                "{description} {}",
+                i18n::t(&format!(
+                    "preferences:schema.settings.permissions.runAsAdministrator.{status}"
+                ))
+            )
+            .into();
+        }
+        if setting.id == "about.checkUpdates" {
+            let version = format!("v{}", env!("CARGO_PKG_VERSION"));
+            let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
+            description = if portable {
+                format!("{version} · {}", i18n::t("preferences:about.portable")).into()
+            } else {
+                version.into()
+            };
+        }
+        let path = setting.path;
+        let settings_json = values::to_json(&self.settings);
+        let value = path.and_then(|path| values::get(&settings_json, path).cloned());
+        let choice = path.and_then(|path| values::get_choice(&settings_json, path));
+        let disabled = setting.is_disabled(&self.settings)
+            || (self.changes.busy()
+                && path.is_some_and(|p| p.path().starts_with("clipboard.history.")));
+        let control = match setting.control {
+            Control::Switch => {
+                let configured = value
+                    .as_ref()
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let checked = if setting.id == "control.autoStart" {
+                    crate::platform::autostart::autostart_registered().unwrap_or(configured)
+                } else {
+                    configured
+                };
+                let id = setting.id;
+                let entity = cx.entity().downgrade();
+                Switch::new(id)
+                    .accessibility_label(title.clone())
+                    .checked(checked)
+                    .on_change(move |checked, _, cx| {
+                        if let Some(path) = path {
+                            let _ = entity.update(cx, |this, cx| {
+                                this.update(path.path(), json!(checked), cx);
+                            });
+                        }
+                    })
+                    .into_any_element()
+            }
+            Control::Segmented(options) => choices::segmented(
+                setting.id,
+                title.clone(),
+                text::options(setting),
+                choice.as_deref(),
+                disabled,
+                self.choice_handler(path, matches!(options, schema::Options::Numbers(_)), cx),
+                cx,
+            ),
+            Control::Tiles(kind)
+                if !matches!(
+                    kind,
+                    schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke
+                ) =>
+            {
+                choices::segmented(
+                    setting.id,
+                    title.clone(),
+                    text::options(setting),
+                    choice.as_deref(),
+                    disabled,
+                    self.choice_handler(path, false, cx),
+                    cx,
+                )
+            }
+            Control::Tiles(kind) => choices::tiles(
+                kind,
+                setting.id,
+                title.clone(),
+                choice.as_deref(),
+                self.choice_handler(path, false, cx),
+                cx,
+            ),
+            Control::Select(_) | Control::GroupSelect => {
+                if let Some(state) = self.selects.get(setting.id) {
+                    Select::new(state)
+                        .when(matches!(setting.control, Control::GroupSelect), |select| {
+                            select.placeholder(startup_group_label("missingGroup"))
+                        })
+                        .width(shortcut_select_width(setting.id))
+                        .disabled(disabled)
+                        .accessibility_label(title.clone())
+                        .into_any_element()
+                } else {
+                    div().into_any_element()
+                }
+            }
+            Control::Slider { .. } => {
+                if let Some(state) = self.sliders.get(setting.id) {
+                    div()
+                        .flex()
+                        .max_w_full()
+                        .items_center()
+                        .gap(space(3.))
+                        .child(
+                            Slider::new(state)
+                                .width(CONTROL_WIDTH)
+                                .disabled(disabled)
+                                .accessibility_label(title.clone()),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(rems(3.))
+                                .text_right()
+                                .child(format!("{}%", state.value(cx))),
+                        )
+                        .into_any_element()
+                } else {
+                    div().into_any_element()
+                }
+            }
+            Control::Number { suffix, .. } => {
+                if let Some(state) = self.number_inputs.get(setting.id) {
+                    NumberInput::new(state)
+                        .width(CONTROL_WIDTH)
+                        .when_some(suffix, |input, suffix| {
+                            input.suffix(text::number_suffix(suffix))
+                        })
+                        .disabled(disabled)
+                        .accessibility_label(title.clone())
+                        .into_any_element()
+                } else {
+                    div().into_any_element()
+                }
+            }
+            Control::ShortcutRecorder => {
+                let current = value
+                    .as_ref()
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default();
+                let recording = self.recording == Some(setting.id);
+                let id = setting.id;
+                shortcut_recorder_button(id, current, &self.settings, recording, cx)
+                    .accessibility_label(title.clone())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.begin_recording(id, window, cx);
+                    }))
+                    .into_any_element()
+            }
+            Control::Permission(PermissionKind::RunAsAdministrator) => {
+                let entity = cx.entity().downgrade();
+                Switch::new("run-as-admin")
+                    .accessibility_label(title.clone())
+                    .checked(self.settings.general.run_as_admin)
+                    .on_change(move |checked, window, cx| {
+                        let _ = entity.update(cx, |this, cx| {
+                            if checked {
+                                this.confirm_run_as_admin(window, cx);
+                            } else {
+                                this.update("general.runAsAdmin", json!(false), cx);
+                            }
+                        });
+                    })
+                    .into_any_element()
+            }
+            #[cfg(target_os = "macos")]
+            Control::Permission(
+                kind @ (PermissionKind::Accessibility | PermissionKind::FullDiskAccess),
+            ) => Button::new(
+                format!("permission-{}", setting.id),
+                i18n::t("common:actions.open"),
+            )
+            .accessibility_label(title.clone())
+            .on_click(move |_, _, _| {
+                let opened = if kind == PermissionKind::FullDiskAccess {
+                    kwikpaste_os::mac::permissions::open_full_disk_access_settings()
+                } else {
+                    kwikpaste_os::mac::permissions::open_accessibility_settings()
+                };
+                if let Err(error) = opened {
+                    log::warn!("macOS privacy settings could not be opened: {error}");
+                }
+            })
+            .into_any_element(),
+            Control::StorageOverview => self.render_storage_overview(window, cx),
+            Control::CaptureKinds => self.render_capture_kinds(value, cx),
+            Control::CaptureOrder => self.render_capture_order(cx),
+            Control::Retention => self.render_retention(cx),
+            Control::RetentionRules => self.render_retention_rules(cx),
+            Control::CustomRules => self.render_custom_rules(cx),
+            Control::AutoGroupRules => self.render_auto_group_rules(cx),
+            Control::CategoryTags => self.render_category_tags(window, cx),
+            Control::PanelShortcuts => self.render_panel_shortcuts(cx),
+            Control::AppExclusion => self.render_app_exclusion(setting.id, value, window, cx),
+            Control::Action { danger } => self.render_action(setting.id, danger, cx),
+            _ => self.render_action(setting.id, false, cx),
+        };
+        let control = if setting.id == "shortcuts.doubleTap" {
+            match self.selects.get("shortcuts.doubleTapSide") {
+                Some(state) => double_tap_controls(double_tap_side_dropdown(state), control),
+                None => control,
+            }
+        } else {
+            control
+        };
+        if self.settings_detail == Some(setting.id) {
+            return control;
+        }
+        let tokens = theme::semantic(cx);
+        let full_width = match setting.control {
+            Control::Tiles(
+                schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke,
+            ) => true,
+            // 应用选择内嵌整块应用选择器，与其它自定义规则行一样占满整行。
+            Control::AppExclusion => true,
+            Control::Tiles(_)
+            | Control::Segmented(_)
+            | Control::Slider { .. }
+            | Control::Retention => self.compact_page(window),
+            _ => setting.control.full_width(),
+        };
+        // 字号放大时窄列容不下固定宽度输入框，标签至少保留 10 rem，再让输入框换行。
+        let can_wrap = !full_width
+            && matches!(
+                setting.control,
+                Control::Number { .. }
+                    | Control::Select(_)
+                    | Control::GroupSelect
+                    | Control::ShortcutRecorder
+            );
+        let label = row_label(title, description, tokens)
+            .when(full_width, |label| label.w_full())
+            .when(can_wrap, |label| label.flex_basis(rems(10.)))
+            .into_any_element();
+        let row = row_frame(first, tokens)
+            .when(can_wrap, |row| row.flex_wrap().gap_y(space(2.)))
+            .when(full_width, |row| {
+                row.flex_col().items_start().gap(space(3.))
+            })
+            .when(
+                setting.parent.is_some() && setting.id != "appearance.headerRow",
+                |row| {
+                    row.when(!Self::narrow_window(window), |row| row.ml(space(5.)))
+                        .min_h(space(12.))
+                        .py(space(2.))
+                },
+            )
+            .child(label)
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_end()
+                    .max_w_full()
+                    .when(full_width, |wrapper| wrapper.w_full().justify_start())
+                    .child(control),
+            )
+            .into_any_element();
+        row_with_shortcut_feedback(row, setting, &self.settings, self.recording, cx)
+    }
+}

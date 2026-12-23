@@ -2,6 +2,12 @@
 use super::*;
 use gpui::{Axis, Corners, fill};
 
+/// 侧栏展开、收起时的宽度（rem）。
+const SIDEBAR_WIDTH: f32 = 11.875;
+const SIDEBAR_COLLAPSED_WIDTH: f32 = 4.;
+/// 侧栏二级项比一级项多缩进的量（间距单位）。
+const NESTED_NAV_INDENT: f32 = 3.5;
+
 /// 把选项标识混入结构签名（FNV-1a）：同一序列得到同一签名，增删或换项时改变。
 fn hash_label(mut hash: u64, label: &str) -> u64 {
     for byte in label.bytes() {
@@ -587,5 +593,104 @@ impl Preferences {
             .child(brand)
             .child(nav)
             .child(about)
+    }
+}
+
+impl Preferences {
+    /// 跳转先退出搜索，展开目标所在的更多选项，等目标完成布局后滚动到真实设置行。
+    pub(super) fn navigate_to(
+        &mut self,
+        tab: TabId,
+        setting_id: Option<&'static str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let opening = self.tab != tab;
+        if self.tab == TabId::Data {
+            self.changes.data_offset = self.scroll.offset();
+        }
+        if opening && tab == TabId::Shortcuts {
+            self.refresh_all_apps(cx);
+        }
+        if opening && self.tab == TabId::Sync {
+            self.lan_ui.clear();
+            self.abandon_remote_code(cx);
+        }
+        self.commit_focused_input(window, cx);
+        self.tab = tab;
+        self.narrow_sidebar_open = false;
+        self.reveal_sidebar_tab = true;
+        self.extension_page = None;
+        self.shortcut_detail = None;
+        self.shortcut_conflict = None;
+        self.stop_recording(cx);
+        self.clear_settings_search(window, cx);
+        self.settings_detail = None;
+        self.highlighted = None;
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        if let Some(id) = setting_id {
+            let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
+            if let Some((index, section, setting)) = schema::tabs(portable)
+                .iter()
+                .find(|page| page.id == tab)
+                .and_then(|page| {
+                    page.sections
+                        .iter()
+                        .enumerate()
+                        .find_map(|(index, section)| {
+                            section
+                                .settings
+                                .iter()
+                                .find(|setting| setting.id == id)
+                                .map(|setting| (index, section, setting))
+                        })
+                })
+            {
+                match tab {
+                    TabId::General => self.general_section = index,
+                    TabId::Appearance => self.appearance_section = index,
+                    TabId::Window => self.window_section = index,
+                    TabId::Symbols => self.symbols_section = index,
+                    TabId::Paste => self.paste_section = index,
+                    TabId::Organize => self.organize_section = index,
+                    TabId::Capture => self.capture_section = index,
+                    TabId::Shortcuts => self.shortcut_section = index,
+                    TabId::Data => self.data_section = index,
+                    TabId::Extensions => self.extensions_section = index,
+                    TabId::About => self.about_section = index,
+                    _ => {}
+                }
+                if setting.advanced {
+                    self.advanced_expanded.insert(section.id);
+                }
+                if !matches!(
+                    setting.control,
+                    Control::LanSync
+                        | Control::PanelShortcuts
+                        | Control::AutoGroupRules
+                        | Control::CustomRules
+                        | Control::CaptureOrder
+                        | Control::RetentionRules
+                ) && id != "ocr.status"
+                {
+                    self.reveal_target(id, window, cx);
+                }
+            }
+            if id == "ocr.status" {
+                self.extension_page = Some("ocr".to_owned());
+                self.detail_scroll.set_offset(gpui::point(px(0.), px(0.)));
+            }
+        }
+        if tab == TabId::Data {
+            self.refresh_storage_overview(cx);
+        }
+        if tab == TabId::Extensions {
+            self.extension_nav_open = true;
+        }
+        if tab == TabId::Extensions && opening {
+            self.refresh_extensions(window, cx);
+            self.refresh_image_text(cx);
+        }
+        cx.notify();
     }
 }

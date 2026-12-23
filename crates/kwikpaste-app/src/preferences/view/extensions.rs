@@ -3,7 +3,7 @@
 
 use gpui::{
     App, Context, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
     radians, rems,
 };
 use kwikpaste_ui::{
@@ -14,7 +14,7 @@ use kwikpaste_ui::{
 use kwikpaste_updater::extensions::{ExtensionStatus, OperationState};
 
 use super::ocr_engine::{TIERS, busy};
-use super::{PrefIcon, Preferences, row_frame, section_block, setting_row, text};
+use super::{PrefIcon, Preferences, TabId, row_frame, section_block, setting_row, text};
 use crate::{i18n, platform::updater};
 
 #[derive(Clone, Copy)]
@@ -521,6 +521,25 @@ fn metadata(status: &ExtensionStatus) -> Option<SharedString> {
         })
 }
 
+impl Preferences {
+    /// 打开侧栏二级菜单里一个扩展自己的页面。
+    pub(super) fn open_extension_page(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tab != TabId::Extensions || !self.search_query.is_empty() {
+            self.navigate_to(TabId::Extensions, None, window, cx);
+        }
+        self.detail_scroll.set_offset(gpui::point(px(0.), px(0.)));
+        self.extension_page = Some(id);
+        self.extension_nav_open = true;
+        self.reveal_sidebar_tab = true;
+        self.narrow_sidebar_open = false;
+        cx.notify();
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

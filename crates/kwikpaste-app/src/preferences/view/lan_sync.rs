@@ -7,10 +7,11 @@ use gpui::{
 };
 use kwikpaste_core::sync::{DEFAULT_PORT, LanDeviceView, LanNearbyView, LanSyncState, PairTarget};
 use kwikpaste_ui::{
-    Button, ConfirmSpec, IconName, Input, KpStyled as _, NumberInput, TextInput, confirm,
+    Button, ConfirmSpec, IconName, Input, KpStyled as _, NumberInput, Switch, TextInput, confirm,
     theme::{self, SemanticTokens, TextSize, space},
     toast::{self, Toast},
 };
+use serde_json::json;
 use std::{cell::Cell, rc::Rc};
 
 use super::{
@@ -890,6 +891,26 @@ fn lan_addresses(state: &LanSyncState, tokens: &SemanticTokens) -> AnyElement {
         .into_any_element()
 }
 
+impl Preferences {
+    pub(super) fn render_lan_switch(
+        &self,
+        path: &'static str,
+        checked: bool,
+        label: gpui::SharedString,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let entity = cx.entity().downgrade();
+        Switch::new(path)
+            .accessibility_label(label)
+            .checked(checked)
+            .on_change(move |checked, _, cx| {
+                if let Some(entity) = entity.upgrade() {
+                    entity.update(cx, |this, cx| this.update(path, json!(checked), cx));
+                }
+            })
+            .into_any_element()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
