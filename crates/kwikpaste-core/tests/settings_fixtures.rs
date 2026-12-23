@@ -253,10 +253,15 @@ fn customized_settings_round_trip_exactly() {
     expected["clipboard"]["customRules"] = Value::Array(Vec::new());
     expected["clipboard"]["autoGroupRules"] = Value::Array(Vec::new());
     expected["clipboard"]["capture"]["mergeLinesAppIds"] = Value::Array(Vec::new());
+    expected["clipboard"]["categoryTags"] = serde_json::json!({"plain": [], "colors": {}});
     expected["clipboard"]["preview"]["gap"] = Value::from(28);
-    expected["clipboard"]["window"]["groupBar"] =
-        serde_json::json!(["favorite", "text", "image", "files", "link"]);
+    expected["clipboard"]["window"]["groupBar"] = serde_json::json!([
+        "favorite", "text", "image", "files", "link", "video", "document", "cloud"
+    ]);
     expected["clipboard"]["window"]["groupBarKnowsLink"] = Value::Bool(true);
+    expected["clipboard"]["window"]["groupBarKnowsVideo"] = Value::Bool(true);
+    expected["clipboard"]["window"]["groupBarKnowsDocument"] = Value::Bool(true);
+    expected["clipboard"]["window"]["groupBarKnowsCloud"] = Value::Bool(true);
     expected["clipboard"]["window"]["smoothScroll"] = Value::from("standard");
     expected["symbols"]["emoji"]["cellStroke"] = Value::from("strong");
     expected["appearance"]["preferencesSidebarCollapsed"] = Value::from(false);
@@ -275,6 +280,11 @@ fn customized_settings_round_trip_exactly() {
     let shortcuts = kwikpaste_core::settings::Shortcuts::default();
     expected["shortcuts"]["screenshotOcr"] = Value::from(shortcuts.screenshot_ocr);
     expected["shortcuts"]["screenshotTranslate"] = Value::from(shortcuts.screenshot_translate);
+    // 快速粘贴开关已并入修饰键（disabled 即关闭），旧 enabled 忽略且不再写出。
+    expected["shortcuts"]["quickPaste"]
+        .as_object_mut()
+        .unwrap()
+        .remove("enabled");
     // 旧文件中的更新选项已移除，读取时忽略，保存时不再写出。
     let update = expected["update"].as_object_mut().unwrap();
     for key in [
