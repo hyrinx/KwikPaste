@@ -495,14 +495,12 @@ fn meta(
                 .overflow_hidden()
                 .child(hinted_icon(env, item, hint, app_icon_state))
                 .child(type_tag(env, item.type_key()))
-                .children(
-                    image_size_label(item).map(|label| {
-                        div()
-                            .flex_none()
-                            .child(SharedString::from(label))
-                            .into_any_element()
-                    }),
-                )
+                .children(image_size_label(item).map(|label| {
+                    div()
+                        .flex_none()
+                        .child(SharedString::from(label))
+                        .into_any_element()
+                }))
                 .children(origin.map(|origin| {
                     div()
                         .min_w_0()
@@ -1514,7 +1512,12 @@ mod tests {
                 "fileEntries":[{"path":"C:\\a.png","name":"a.png","exists":true}]}"#,
         )
         .expect("parses");
-        let row = item.file_entries.as_mut().expect("has a row").first_mut().unwrap();
+        let row = item
+            .file_entries
+            .as_mut()
+            .expect("has a row")
+            .first_mut()
+            .unwrap();
         row.width = width;
         row.height = height;
         item

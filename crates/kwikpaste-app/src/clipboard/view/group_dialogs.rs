@@ -16,8 +16,7 @@ use gpui::{
     prelude::FluentBuilder as _, svg,
 };
 use kwikpaste_ui::{
-    Button, Checkbox, ConfirmSpec, DialogSpec, Icon, IconName, Input, KpStyled as _,
-    TextInput,
+    Button, Checkbox, ConfirmSpec, DialogSpec, Icon, IconName, Input, KpStyled as _, TextInput,
     TextInputEvent, TooltipExt as _, confirm, form_dialog, group_icon_path,
     theme::{self, TextSize, control_height, radius, space},
     toast::{self, Toast},
@@ -804,7 +803,10 @@ impl GroupManager {
             )
             .child(
                 div()
-                    .id(SharedString::from(format!("manage-group-delete-{}", group.id)))
+                    .id(SharedString::from(format!(
+                        "manage-group-delete-{}",
+                        group.id
+                    )))
                     .role(gpui::Role::Button)
                     .aria_label(t("clipboard:groups.delete"))
                     .flex()
@@ -818,17 +820,17 @@ impl GroupManager {
                     .hover(|style| style.bg(tokens.status.danger.subtle))
                     .child(Icon::new(IconName::Trash2).size(TextSize::Sm.font_size()))
                     .on_click({
-                    let delete = delete.clone();
-                    let manager = entity.clone();
-                    move |_, window, cx| {
-                        manager
-                            .update(cx, |manager, cx| {
-                                manager.request_delete(delete.clone(), window, cx)
-                            })
-                            .ok();
-                    }
-                })
-                .kp_tooltip(t("clipboard:groups.delete")),
+                        let delete = delete.clone();
+                        let manager = entity.clone();
+                        move |_, window, cx| {
+                            manager
+                                .update(cx, |manager, cx| {
+                                    manager.request_delete(delete.clone(), window, cx)
+                                })
+                                .ok();
+                        }
+                    })
+                    .kp_tooltip(t("clipboard:groups.delete")),
             )
             .into_any_element()
     }

@@ -98,10 +98,7 @@ impl ListModel {
         self.items.len()
     }
 
-    #[allow(
-        dead_code,
-        reason = "加载态与预览接进来之前只有单测在用"
-    )]
+    #[allow(dead_code, reason = "加载态与预览接进来之前只有单测在用")]
     pub fn view(&self) -> Range<usize> {
         self.view.clone()
     }
