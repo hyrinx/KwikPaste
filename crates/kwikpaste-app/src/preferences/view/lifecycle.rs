@@ -32,7 +32,6 @@ pub(super) fn initial_tab() -> TabId {
     if crate::selftest::active() {
         match std::env::var("KP_PREFERENCES_TAB").ok().as_deref() {
             Some("shortcuts") => TabId::Shortcuts,
-            Some("appearance") => TabId::Appearance,
             Some("capture") => TabId::Capture,
             Some("organize") => TabId::Organize,
             Some("window") => TabId::Window,

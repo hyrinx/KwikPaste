@@ -1056,7 +1056,7 @@ mod tests {
     fn search_covers_descriptions_and_categories_and_prioritizes_titles() {
         let settings = Settings::default();
         let image = find(&settings, "20–100", "appearance.imageMaxHeight");
-        let category = text::tab_title(TabId::Appearance);
+        let category = text::tab_title(TabId::Window);
         let hits = search_results(
             schema::tabs(false),
             &settings,
@@ -1064,7 +1064,7 @@ mod tests {
             |_| true,
             &Available::default(),
         );
-        assert!(hits.iter().any(|hit| hit.tab == TabId::Appearance));
+        assert!(hits.iter().any(|hit| hit.tab == TabId::Window));
         let section = i18n::t("preferences:schema.sections.cards.title");
         let hits = search_results(
             schema::tabs(false),
@@ -1075,7 +1075,7 @@ mod tests {
         );
         assert_eq!(
             hits.iter()
-                .filter(|hit| hit.tab == TabId::Appearance && hit.title == section)
+                .filter(|hit| hit.tab == TabId::Window && hit.title == section)
                 .count(),
             1
         );

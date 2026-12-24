@@ -983,9 +983,6 @@
       "panelShortcuts": {
         "title": "Panel Shortcuts"
       },
-      "permissions": {
-        "title": "System Permissions"
-      },
       "preview": {
         "title": "Preview"
       },
@@ -1008,7 +1005,7 @@
         "title": "Source Filter"
       },
       "startup": {
-        "title": "Startup & Icons"
+        "title": "Startup"
       },
       "updates": {
         "title": "Updates"
@@ -1796,9 +1793,6 @@
       "about": {
         "title": "About & Help"
       },
-      "appearance": {
-        "title": "Look & Layout"
-      },
       "capture": {
         "title": "Capture & Privacy"
       },
@@ -1812,7 +1806,7 @@
         "title": "Extensions"
       },
       "general": {
-        "title": "General"
+        "title": "General & Appearance"
       },
       "organize": {
         "title": "Organize"
@@ -1827,7 +1821,7 @@
         "title": "Sync"
       },
       "window": {
-        "title": "Window & Preview"
+        "title": "Window & Cards"
       }
     }
   },

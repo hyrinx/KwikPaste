@@ -9,7 +9,6 @@ use super::icons::PrefIcon;
 use kwikpaste_core::settings::paths::SettingKey;
 
 mod about;
-mod appearance;
 mod capture;
 mod data;
 mod extensions;
@@ -22,20 +21,19 @@ mod window;
 
 pub(super) use self::shortcuts::shortcut_settings;
 use self::{
-    about::about_sections, appearance::appearance_sections, capture::capture_sections,
-    data::data_sections, extensions::extensions_sections, general::general_sections,
-    organize::organize_sections, paste::paste_sections, shortcuts::shortcut_sections,
-    symbols::symbols_sections, window::window_sections,
+    about::about_sections, capture::capture_sections, data::data_sections,
+    extensions::extensions_sections, general::general_sections, organize::organize_sections,
+    paste::paste_sections, shortcuts::shortcut_sections, symbols::symbols_sections,
+    window::window_sections,
 };
 
-use kwikpaste_core::settings::{ListStyle, MouseKey, Settings};
+use kwikpaste_core::settings::{MouseKey, Settings};
 
 /// 侧栏分类。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TabId {
     General,
     Shortcuts,
-    Appearance,
     Window,
     Symbols,
     Paste,
@@ -52,7 +50,6 @@ impl TabId {
         match self {
             Self::General => "general",
             Self::Shortcuts => "shortcuts",
-            Self::Appearance => "appearance",
             Self::Window => "window",
             Self::Symbols => "symbols",
             Self::Paste => "paste",
@@ -340,12 +337,6 @@ fn build_tabs(portable: bool) -> Vec<Tab> {
             group: Group::App,
             icon: PrefIcon::Keyboard,
             sections: shortcut_sections(),
-        },
-        Tab {
-            id: TabId::Appearance,
-            group: Group::App,
-            icon: PrefIcon::Palette,
-            sections: appearance_sections(),
         },
         Tab {
             id: TabId::Window,

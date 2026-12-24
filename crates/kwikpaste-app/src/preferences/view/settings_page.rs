@@ -50,7 +50,6 @@ impl Preferences {
     fn current_section(&self) -> usize {
         match self.tab {
             TabId::General => self.general_section,
-            TabId::Appearance => self.appearance_section,
             TabId::Window => self.window_section,
             TabId::Symbols => self.symbols_section,
             TabId::Paste => self.paste_section,
@@ -162,7 +161,6 @@ impl Preferences {
             } else if matches!(
                 self.tab,
                 TabId::General
-                    | TabId::Appearance
                     | TabId::Window
                     | TabId::Symbols
                     | TabId::Paste
@@ -210,7 +208,6 @@ impl Preferences {
             } else if matches!(
                 self.tab,
                 TabId::General
-                    | TabId::Appearance
                     | TabId::Window
                     | TabId::Symbols
                     | TabId::Paste
@@ -405,9 +402,6 @@ impl Preferences {
                     match this.tab {
                         TabId::General => {
                             this.general_section = index;
-                        }
-                        TabId::Appearance => {
-                            this.appearance_section = index;
                         }
                         TabId::Window => {
                             this.window_section = index;

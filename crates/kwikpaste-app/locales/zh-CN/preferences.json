@@ -965,9 +965,6 @@
       "panelShortcuts": {
         "title": "面板快捷键"
       },
-      "permissions": {
-        "title": "系统权限"
-      },
       "preview": {
         "title": "预览"
       },
@@ -990,7 +987,7 @@
         "title": "来源过滤"
       },
       "startup": {
-        "title": "启动与图标"
+        "title": "启动"
       },
       "updates": {
         "title": "更新"
@@ -1777,9 +1774,6 @@
       "about": {
         "title": "关于与帮助"
       },
-      "appearance": {
-        "title": "外观与布局"
-      },
       "capture": {
         "title": "收录与隐私"
       },
@@ -1793,7 +1787,7 @@
         "title": "扩展"
       },
       "general": {
-        "title": "通用"
+        "title": "通用与外观"
       },
       "organize": {
         "title": "分组与整理"
@@ -1808,7 +1802,7 @@
         "title": "同步"
       },
       "window": {
-        "title": "窗口与预览"
+        "title": "窗口与卡片"
       }
     }
   },

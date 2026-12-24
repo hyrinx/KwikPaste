@@ -131,7 +131,6 @@ struct Preferences {
     /// 每个分组的更多选项展开状态，仅在此窗口存活期间保留。
     advanced_expanded: std::collections::HashSet<&'static str>,
     general_section: usize,
-    appearance_section: usize,
     window_section: usize,
     symbols_section: usize,
     paste_section: usize,

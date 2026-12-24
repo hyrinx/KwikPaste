@@ -648,7 +648,6 @@ impl Preferences {
             {
                 match tab {
                     TabId::General => self.general_section = index,
-                    TabId::Appearance => self.appearance_section = index,
                     TabId::Window => self.window_section = index,
                     TabId::Symbols => self.symbols_section = index,
                     TabId::Paste => self.paste_section = index,

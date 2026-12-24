@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use kwikpaste_core::settings::ListDensity;
+use kwikpaste_core::settings::{ListDensity, ListStyle};
 
 use super::shortcuts::{DOUBLE_TAP_KEYS, DOUBLE_TAP_KEYWORDS};
 use super::*;
@@ -15,7 +15,7 @@ fn pointer(path: &str) -> String {
 fn tab_subgroups_keep_related_rows_together() {
     let cases: [(&[Section], &str, &[&str]); 2] = [
         (
-            &appearance_sections(),
+            &window_sections(),
             "cards",
             &[
                 "appearance.textMaxLines",
@@ -88,7 +88,6 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
         [
             TabId::General,
             TabId::Shortcuts,
-            TabId::Appearance,
             TabId::Window,
             TabId::Symbols,
             TabId::Paste,
@@ -100,9 +99,9 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
             TabId::About,
         ]
     );
-    assert!(tabs[..3].iter().all(|tab| tab.group == Group::App));
-    assert!(tabs[3..8].iter().all(|tab| tab.group == Group::Clipboard));
-    assert!(tabs[8..].iter().all(|tab| tab.group == Group::Data));
+    assert!(tabs[..2].iter().all(|tab| tab.group == Group::App));
+    assert!(tabs[2..7].iter().all(|tab| tab.group == Group::Clipboard));
+    assert!(tabs[7..].iter().all(|tab| tab.group == Group::Data));
     let find = |id| {
         tabs.iter()
             .find_map(|tab| {
@@ -118,17 +117,17 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
     };
     assert_eq!(
         find("appearance.language"),
-        (TabId::Appearance, "appearance", false)
+        (TabId::General, "appearance", false)
     );
-    assert_eq!(find("actions.visible"), (TabId::Appearance, "cards", false));
+    assert_eq!(find("actions.visible"), (TabId::Window, "cards", false));
     assert_eq!(
         find("appearance.panelLayout"),
-        (TabId::Appearance, "layout", false)
+        (TabId::Window, "layout", false)
     );
     assert_eq!(find("emoji.cellStroke"), (TabId::Symbols, "symbols", false));
     assert_eq!(
         find("appearance.headerRow"),
-        (TabId::Appearance, "cards", false)
+        (TabId::Window, "cards", false)
     );
     assert_eq!(
         find("search.defaultFocus"),
@@ -138,10 +137,10 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
         find("appearance.showOriginalPreview"),
         (TabId::Window, "preview", false)
     );
-    assert_eq!(find("motion.effects"), (TabId::Appearance, "motion", false));
+    assert_eq!(find("motion.effects"), (TabId::General, "motion", false));
     assert_eq!(
         find("window.smoothScroll"),
-        (TabId::Appearance, "motion", false)
+        (TabId::General, "motion", false)
     );
     assert_eq!(find("capture.order"), (TabId::Capture, "capture", false));
     assert_eq!(
@@ -194,9 +193,9 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
         find("diagnostics.reportProblem"),
         (TabId::About, "diagnostics", false)
     );
-    // Data 页签固定在索引 8，扩展页签在索引 10（中间有同步页签）。
-    assert_eq!(tabs[8].sections[0].settings[0].id, "overview.dashboard");
-    assert_eq!(tabs[10].sections[0].settings[0].id, "extensions.manager");
+    // Data 页签固定在索引 7，扩展页签在索引 9（中间有同步页签）。
+    assert_eq!(tabs[7].sections[0].settings[0].id, "overview.dashboard");
+    assert_eq!(tabs[9].sections[0].settings[0].id, "extensions.manager");
     // Onboarding consumes this entire list, including advanced shortcuts.
     assert!(
         shortcut_settings()
@@ -206,11 +205,22 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
 }
 
 #[test]
-fn appearance_and_shortcuts_sections_have_tabs_without_advanced_rows() {
+fn merged_pages_and_shortcuts_sections_have_tabs_without_advanced_rows() {
     for (sections, names) in [
         (
-            appearance_sections(),
-            &["appearance", "motion", "layout", "cards", "categoryTags"][..],
+            general_sections(false),
+            &["startup", "appearance", "motion", "network"][..],
+        ),
+        (
+            window_sections(),
+            &[
+                "window",
+                "search",
+                "preview",
+                "layout",
+                "cards",
+                "categoryTags",
+            ][..],
         ),
         (
             shortcut_sections(),
@@ -250,9 +260,40 @@ fn portable_navigation_keeps_every_page_and_omits_installed_only_permissions() {
 }
 
 #[test]
+fn startup_puts_permissions_below_autostart_and_keeps_tray_icon() {
+    let sections = general_sections(false);
+    assert!(sections.iter().all(|section| section.id != "permissions"));
+    let startup = sections
+        .iter()
+        .find(|section| section.id == "startup")
+        .unwrap();
+    assert_eq!(startup.settings[0].id, "control.autoStart");
+    assert!(
+        startup
+            .settings
+            .iter()
+            .any(|setting| setting.id == "control.trayIcon")
+    );
+    #[cfg(target_os = "windows")]
+    assert_eq!(startup.settings[1].id, "permissions.runAsAdministrator");
+    #[cfg(target_os = "macos")]
+    assert_eq!(startup.settings[1].id, "permissions.accessibility");
+    let portable_startup = general_sections(true)
+        .into_iter()
+        .find(|section| section.id == "startup")
+        .unwrap();
+    assert!(
+        portable_startup
+            .settings
+            .iter()
+            .all(|setting| setting.id != "permissions.runAsAdministrator")
+    );
+}
+
+#[test]
 fn custom_density_keeps_header_and_spacing_dependencies_across_sections() {
     let mut settings = Settings::default();
-    let sections = appearance_sections();
+    let sections = window_sections();
     let collapsed = |id: &str, current: &Settings| {
         sections
             .iter()
