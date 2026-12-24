@@ -15,6 +15,7 @@ use super::image::{self, Compress};
 use crate::db::items::{set_item_favorite, set_item_pinned, update_item_note};
 use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
 use crate::db::remote::{self as state, RemoteStateRow};
+use crate::events::{CoreEvent, ItemMetaChange};
 use crate::root::CoreInner;
 use crate::settings::RemoteImageQuality;
 use crate::sync::engine::{self, EchoFilter, ReceiveOptions};
@@ -414,7 +415,9 @@ pub(super) async fn receive_item(
 }
 
 /// 应用收到的元数据：比本机记下的新才生效；对应记录还没收到时只记下来，记录到了再补上。
-/// `deleted = true` 比这条记录最后一次的 HLC 新时删掉本机记录。返回本机记录是否变了。
+/// `deleted = true` 比这条记录最后一次的 HLC 新时删掉本机记录并发 [`CoreEvent::ClipboardCleaned`]。
+/// 返回本机记录是否变了；收藏 / 置顶 / 备注字段变化逐条发 [`CoreEvent::ItemMetaChanged`]，
+/// 调用方不需要再整体重载。
 pub(super) async fn apply_meta(
     core: &Arc<CoreInner>,
     keys: &GroupKeys,
@@ -455,15 +458,45 @@ pub(super) async fn apply_meta(
                 removed = true;
             }
         }
+        if removed {
+            core.events.emit(CoreEvent::ClipboardCleaned {
+                removed: rows.len() as u64,
+            });
+        }
         return Ok(removed);
     }
     let ids: Vec<String> = rows.into_iter().map(|(id, _)| id).collect();
 
     let mut changed = false;
     for id in &ids {
-        changed |= apply_field(&pool, id, &entry.field, &entry.value).await?;
+        if apply_field(&pool, id, &entry.field, &entry.value).await? {
+            changed = true;
+            if let Some(change) = meta_change(&entry.field, &entry.value) {
+                core.events.emit(CoreEvent::ItemMetaChanged {
+                    id: id.clone(),
+                    change,
+                });
+            }
+        }
     }
     Ok(changed)
+}
+
+/// 元数据字段对应的细粒度变化；识别不了的字段返回 `None`（与 [`apply_field`] 一致）。
+fn meta_change(field: &str, value: &Value) -> Option<ItemMetaChange> {
+    match (field, value) {
+        (FAVORITE, Value::Bool(favorite)) => Some(ItemMetaChange::Favorite(*favorite)),
+        (PINNED, Value::Bool(pinned)) => Some(ItemMetaChange::Pinned(*pinned)),
+        (NOTE, Value::String(note)) => Some(ItemMetaChange::Note {
+            note: Some(note.clone()),
+            auto_favorited: false,
+        }),
+        (NOTE, Value::Null) => Some(ItemMetaChange::Note {
+            note: None,
+            auto_favorited: false,
+        }),
+        _ => None,
+    }
 }
 
 /// 把一个元数据字段写进本机记录。取值读不懂的跳过。

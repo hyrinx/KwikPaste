@@ -30,6 +30,24 @@ impl EventSink for NoopSink {
     fn emit(&self, _event: CoreEvent) {}
 }
 
+/// 单条记录元数据或可编辑正文的变化类型，随 [`CoreEvent::ItemMetaChanged`] 发出。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ItemMetaChange {
+    /// 收藏状态变成 `bool`。
+    Favorite(bool),
+    /// 置顶状态变成 `bool`；置顶影响的排序由列表按当前视图重取。
+    Pinned(bool),
+    /// 备注写入或清空；`auto_favorited` 为真表示同时按“备注自动收藏”设为了收藏。
+    Note {
+        note: Option<String>,
+        auto_favorited: bool,
+    },
+    /// 移入 / 移出自定义分组；`None` 表示回到未分组。
+    Group(Option<String>),
+    /// 正文被编辑或恢复原文，列表该记录的内容字段需要重取。
+    Content,
+}
+
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub enum CoreEvent {
@@ -52,6 +70,15 @@ pub enum CoreEvent {
         /// 复用已有记录时为 `None`。
         group_id: Option<String>,
     },
+    /// 一条记录的元数据或可编辑正文变了（收藏、置顶、备注、分组、正文编辑 / 恢复）。
+    /// 列表按 `id` 就地补丁或移出，不重拉整页；新入库与复用仍只由 [`CoreEvent::ClipboardUpserted`] 通知。
+    ItemMetaChanged {
+        id: String,
+        change: ItemMetaChange,
+    },
+    /// 置顶或收藏分区的手动顺序变了（拖动排序）。
+    /// 列表只需重取当前范围，不清理选中、不当作整体重载。
+    ReorderChanged,
     /// 自动或手动清理删掉了记录，列表需要整体刷新。
     ClipboardCleaned {
         removed: u64,

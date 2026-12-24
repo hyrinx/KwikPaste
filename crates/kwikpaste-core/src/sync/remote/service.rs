@@ -1268,7 +1268,9 @@ async fn receive_entry(
         entries::META if meta_active(&remote, policy) => {
             let (json, _) = unpack(&plain)?;
             let entry: MetaEntry = serde_json::from_slice(json).context("invalid meta entry")?;
-            entries::apply_meta(core, &run.keys, &header.hlc, entry).await
+            // 字段变化逐条发 ItemMetaChanged、删除发 ClipboardCleaned，都不触发整体重载。
+            entries::apply_meta(core, &run.keys, &header.hlc, entry).await?;
+            Ok(false)
         }
         remote_settings::KIND if settings_active(&remote, policy) => {
             let (json, _) = unpack(&plain)?;

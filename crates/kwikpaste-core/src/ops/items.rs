@@ -26,7 +26,7 @@ use crate::db::models::{
 };
 use crate::db::overview::{ClearScope, clear_scope};
 use crate::error::{AppError, Result};
-use crate::events::CoreEvent;
+use crate::events::{CoreEvent, ItemMetaChange};
 use crate::i18n::commands::{Key, label};
 use crate::platform::PlatformServices;
 use crate::root::{Core, CoreInner};
@@ -847,7 +847,7 @@ impl Core {
         .await
     }
 
-    /// 翻转收藏，返回新状态。不发事件，界面自己更新。
+    /// 翻转收藏，返回新状态，并发 [`CoreEvent::ItemMetaChanged`]。
     pub async fn toggle_favorite(&self, id: &str) -> Result<bool> {
         let core = self.clone();
         let id = id.to_owned();
@@ -855,12 +855,17 @@ impl Core {
             let pool = core.0.db.pool().await;
             let favorite = toggle_item_favorite(&pool, &id).await?;
             remote::meta_changed(&core.0, &pool, &id, MetaChange::Favorite(favorite)).await;
+            core.0.events.emit(CoreEvent::ItemMetaChanged {
+                id: id.clone(),
+                change: ItemMetaChange::Favorite(favorite),
+            });
             Ok(favorite)
         })
         .await
     }
 
-    /// 翻转置顶，返回新状态。不刷新 `updated_at`，不污染最近使用排序。
+    /// 翻转置顶，返回新状态；不刷新 `updated_at`，不污染最近使用排序。
+    /// 并发 [`CoreEvent::ItemMetaChanged`]，排序变化由列表按当前视图重取。
     pub async fn toggle_pinned(&self, id: &str) -> Result<bool> {
         let core = self.clone();
         let id = id.to_owned();
@@ -868,12 +873,16 @@ impl Core {
             let pool = core.0.db.pool().await;
             let pinned = toggle_item_pinned(&pool, &id).await?;
             remote::meta_changed(&core.0, &pool, &id, MetaChange::Pinned(pinned)).await;
+            core.0.events.emit(CoreEvent::ItemMetaChanged {
+                id: id.clone(),
+                change: ItemMetaChange::Pinned(pinned),
+            });
             Ok(pinned)
         })
         .await
     }
 
-    /// 把记录放到置顶或收藏分区中锚点记录的前面 / 后面，并通知所有列表刷新。
+    /// 把记录放到置顶或收藏分区中锚点记录的前面 / 后面，发 [`CoreEvent::ReorderChanged`]。
     pub async fn reorder_item(
         &self,
         section: ReorderSection,
@@ -884,38 +893,48 @@ impl Core {
         let id = id.to_owned();
         self.hop(async move {
             reorder_item(&core.0.db.pool().await, section, &id, anchor).await?;
-            core.0.events.emit(CoreEvent::ClipboardReloaded);
+            core.0.events.emit(CoreEvent::ReorderChanged);
             Ok(())
         })
         .await
     }
 
-    /// 写入备注：去前后空白，空串清空。写入非空备注且开了「备注自动收藏」时顺带收藏。
+    /// 写入备注：去前后空白，空串清空；写入非空备注且开了「备注自动收藏」时顺带收藏。
+    /// 发 [`CoreEvent::ItemMetaChanged`]。
     pub async fn update_note(&self, id: &str, note: Option<String>) -> Result<UpdateNoteResult> {
         let core = self.clone();
         let id = id.to_owned();
         self.hop(async move {
             let pool = core.0.db.pool().await;
             let normalized = normalize_note(note.as_deref());
+            let note_text = normalized.map(str::to_owned);
             update_item_note(&pool, &id, normalized).await?;
-            let change = MetaChange::Note(normalized.map(str::to_owned));
+            let change = MetaChange::Note(note_text.clone());
             remote::meta_changed(&core.0, &pool, &id, change).await;
 
             let mut auto_favorited = false;
-            if normalized.is_some() && core.0.settings.snapshot().clipboard.content.auto_favorite {
+            if note_text.is_some() && core.0.settings.snapshot().clipboard.content.auto_favorite {
                 mark_item_favorite(&pool, &id).await?;
                 remote::meta_changed(&core.0, &pool, &id, MetaChange::Favorite(true)).await;
                 auto_favorited = true;
             }
+            core.0.events.emit(CoreEvent::ItemMetaChanged {
+                id: id.clone(),
+                change: ItemMetaChange::Note {
+                    note: note_text.clone(),
+                    auto_favorited,
+                },
+            });
             Ok(UpdateNoteResult {
-                note: normalized.map(str::to_owned),
+                note: note_text,
                 auto_favorited,
             })
         })
         .await
     }
 
-    /// 编辑文本记录：保留首次原文，按采集规则重建内容字段，不发布同步或复用事件。
+    /// 编辑文本记录：保留首次原文，按采集规则重建内容字段，不发同步或复用事件，
+    /// 成功后发 [`CoreEvent::ItemMetaChanged`] 的正文变化。
     pub async fn update_text_content(&self, id: &str, content: String) -> Result<()> {
         let core = self.clone();
         let id = id.to_owned();
@@ -940,20 +959,32 @@ impl Core {
             }
 
             clipboard::rewrite_text_content(&mut item, &content);
-            update_item_text_content(&pool, &item).await
+            update_item_text_content(&pool, &item).await?;
+            core.0.events.emit(CoreEvent::ItemMetaChanged {
+                id: id.clone(),
+                change: ItemMetaChange::Content,
+            });
+            Ok(())
         })
         .await
     }
 
-    /// 恢复首次编辑前的原文并清除快照；保留元数据，不发事件，界面自行刷新记录。
+    /// 恢复首次编辑前的原文并清除快照；保留元数据，发 [`CoreEvent::ItemMetaChanged`] 的正文变化。
     pub async fn restore_original_content(&self, id: &str) -> Result<()> {
         let core = self.clone();
         let id = id.to_owned();
-        self.hop(async move { restore_item_original_content(&core.0.db.pool().await, &id).await })
-            .await
+        self.hop(async move {
+            restore_item_original_content(&core.0.db.pool().await, &id).await?;
+            core.0.events.emit(CoreEvent::ItemMetaChanged {
+                id: id.clone(),
+                change: ItemMetaChange::Content,
+            });
+            Ok(())
+        })
+        .await
     }
 
-    /// 把记录移到自定义分组；分组不存在时报错。
+    /// 把记录移到自定义分组；分组不存在时报错。发 [`CoreEvent::ItemMetaChanged`]。
     pub async fn set_item_group(&self, id: &str, group_id: &str) -> Result<()> {
         let core = self.clone();
         let id = id.to_owned();
@@ -968,17 +999,29 @@ impl Core {
                 return Err(AppError::Clipboard("分组不存在".to_owned()));
             }
 
-            update_item_group(&pool, &id, Some(&group_id)).await
+            update_item_group(&pool, &id, Some(&group_id)).await?;
+            core.0.events.emit(CoreEvent::ItemMetaChanged {
+                id: id.clone(),
+                change: ItemMetaChange::Group(Some(group_id)),
+            });
+            Ok(())
         })
         .await
     }
 
-    /// 把记录移出自定义分组（回到未分组）。不发事件。
+    /// 把记录移出自定义分组（回到未分组）。发 [`CoreEvent::ItemMetaChanged`]。
     pub async fn clear_item_group(&self, id: &str) -> Result<()> {
         let core = self.clone();
         let id = id.to_owned();
-        self.hop(async move { update_item_group(&core.0.db.pool().await, &id, None).await })
-            .await
+        self.hop(async move {
+            update_item_group(&core.0.db.pool().await, &id, None).await?;
+            core.0.events.emit(CoreEvent::ItemMetaChanged {
+                id: id.clone(),
+                change: ItemMetaChange::Group(None),
+            });
+            Ok(())
+        })
+        .await
     }
 
     /// 删除一条记录；图片记录连带删除原图与缩略图（删文件失败只记日志）。不发事件。

@@ -5,14 +5,14 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::{ClipboardGroupInput, ClipboardGroupLayoutInput};
+use super::{ClipboardGroupInput, ClipboardGroupLayoutInput, ReorderAnchor, ReorderSection};
 use crate::clipboard::watcher::RepeatFilter;
 use crate::clipboard::{
     ClipboardBackend, ClipboardFragment, ClipboardReader, MemoryClipboard, MemoryState,
 };
 use crate::db::models::{ClipboardItemQuery, ClipboardKind};
 use crate::db::overview::{ClearScope, ContentCategory};
-use crate::events::CoreEvent;
+use crate::events::{CoreEvent, ItemMetaChange};
 use crate::presenter::ClipboardAction;
 use crate::root::Core;
 use crate::settings::CopySoundTone;
@@ -906,6 +906,74 @@ fn quick_paste_writes_the_nth_record_once_at_a_time() {
 }
 
 #[test]
+fn meta_and_reorder_emit_fine_grained_events() {
+    let fixture = Fixture::new();
+    let core = fixture.start();
+    let first = copy_in(&core, text("first item")).unwrap();
+    let second = copy_in(&core, text("second item")).unwrap();
+    let group = block_on(core.create_group(ClipboardGroupInput {
+        name: "工作".to_owned(),
+        icon: String::new(),
+        is_hidden: false,
+    }))
+    .unwrap();
+    fixture.take_events();
+
+    assert!(block_on(core.toggle_favorite(&first)).unwrap());
+    assert!(block_on(core.toggle_pinned(&first)).unwrap());
+    assert!(block_on(core.toggle_pinned(&second)).unwrap());
+    block_on(core.update_note(&first, Some("  记一下 ".into()))).unwrap();
+    block_on(core.set_item_group(&first, &group.id)).unwrap();
+    block_on(core.reorder_item(
+        ReorderSection::Pinned,
+        &second,
+        ReorderAnchor::Before(first.clone()),
+    ))
+    .unwrap();
+
+    let events = fixture.take_events();
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::ItemMetaChanged { id, change: ItemMetaChange::Favorite(true) } if id == &first
+    )));
+    assert!(
+        events
+            .iter()
+            .filter(|event| matches!(
+                event,
+                CoreEvent::ItemMetaChanged {
+                    change: ItemMetaChange::Pinned(true),
+                    ..
+                }
+            ))
+            .count()
+            == 2
+    );
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::ItemMetaChanged {
+            id,
+            change: ItemMetaChange::Note { note: Some(note), auto_favorited: false }
+        } if id == &first && note == "记一下"
+    )));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::ItemMetaChanged { id, change: ItemMetaChange::Group(Some(group_id)) }
+            if id == &first && group_id == &group.id
+    )));
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, CoreEvent::ReorderChanged))
+    );
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        CoreEvent::ClipboardReloaded | CoreEvent::ClipboardUpserted { .. }
+    )));
+    block_on(core.shutdown()).unwrap();
+}
+
+#[test]
 fn quick_paste_respects_hidden_favorites_in_all() {
     let fixture = Fixture::new();
     let core = fixture.start();
@@ -1446,7 +1514,13 @@ fn text_edits_restore_first_original_and_clear_snapshot() {
         );
         assert_eq!(edit_metadata(&core, &id), metadata);
         assert_eq!(sync_numbers(&core, &id), sync);
-        assert!(fixture.take_events().is_empty());
+        let events = fixture.take_events();
+        assert_eq!(events.len(), 3, "两次编辑与一次恢复各发一条正文变化事件");
+        assert!(events.iter().all(|event| matches!(
+            event,
+            CoreEvent::ItemMetaChanged { id: event_id, change: ItemMetaChange::Content }
+                if event_id == &id
+        )));
         for (keyword, total) in [
             ("originalneedle", 1),
             ("firsteditneedle", 0),
