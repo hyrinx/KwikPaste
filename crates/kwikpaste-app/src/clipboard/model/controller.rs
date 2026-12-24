@@ -9,6 +9,8 @@
 
 use std::sync::Arc;
 
+use kwikpaste_core::events::ItemMetaChange;
+
 use super::{
     filter::ListFilter,
     item::{ItemKind, ListItem},
@@ -43,6 +45,13 @@ pub enum ListUpdate {
         deduplicated: bool,
         group_id: Option<Arc<str>>,
     },
+    /// 一条记录的元数据或可编辑正文变了（core `ItemMetaChanged`）：视图按 `id` 就地补丁或移出。
+    MetaChanged {
+        id: Arc<str>,
+        change: ItemMetaChange,
+    },
+    /// 置顶 / 收藏分区的手动顺序变了（core `ReorderChanged`）：重取当前范围，保留选中。
+    Reordered,
     /// 清理删掉了 `removed` 条。
     Cleaned { removed: u64 },
     /// 历史数据整体换了一份：导入备份、切换存储位置（core `ClipboardReloaded`）。
@@ -226,6 +235,15 @@ impl ListController {
     pub fn on_update(&mut self, update: &ListUpdate, visible: bool, at_top: bool) -> UpdateAction {
         let reset_selection = match update {
             ListUpdate::Cleaned { .. } | ListUpdate::Reloaded => true,
+            // 元数据变化由视图按 id 就地处理；排序变化只需重取当前范围，不清选中。
+            ListUpdate::MetaChanged { .. } => return UpdateAction::Ignore,
+            ListUpdate::Reordered => {
+                return if visible {
+                    UpdateAction::RefreshInPlace
+                } else {
+                    UpdateAction::Ignore
+                };
+            }
             ListUpdate::Upserted {
                 kind,
                 deduplicated,

@@ -240,11 +240,13 @@ impl ClipboardList {
                         "commands:messages.itemRemovedFromGroup"
                     };
                     Self::toast_success(key, window, cx);
-                    let viewing = list.filter().group_id.clone();
-                    if viewing.is_some() && viewing != group_id {
-                        list.remove_item(&id, cx);
-                    } else {
-                        list.patch_item(&id, |item| item.group_id = group_id, cx);
+                    if !list.follows_core_events() {
+                        let viewing = list.filter().group_id.clone();
+                        if viewing.is_some() && viewing != group_id {
+                            list.remove_item(&id, cx);
+                        } else {
+                            list.patch_item(&id, |item| item.group_id = group_id, cx);
+                        }
                     }
                     cx.emit(super::ListIntent::Changed);
                 }

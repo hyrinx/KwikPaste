@@ -4,8 +4,9 @@
 //!   `ClipboardItemView` 转成列表的 `ListItem`；
 //! - [`FixtureSource`]：合成夹具（JSON 或生成器），不碰任何真实数据库，供自测和跑分使用。
 //!
-//! core 的记录操作不发事件（附录 D §3.3）：调用方按返回值就地改列表。分组的增删改由 core 发
-//! `GroupsUpdated`，夹具没有事件，分组栏在操作成功后自己重读。
+//! core 的元数据 / 正文编辑 / 排序操作发细粒度事件（`ItemMetaChanged`、`ReorderChanged`），真实宿主
+//! 由列表订阅后按 id 更新；夹具与自测 core 没有事件，调用方仍按返回值就地改列表，分组栏在操作
+//! 成功后自己重读（core 的分组增删改发 `GroupsUpdated`）。
 
 pub mod core_source;
 mod fixture;

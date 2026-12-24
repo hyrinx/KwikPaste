@@ -1,7 +1,8 @@
 //! 列表上的记录操作：筛选、复制、收藏、置顶、备注、删除、打开、粘贴。
 //!
-//! core 的记录操作不发事件：成功后就地改列表（收藏视图里取消收藏、删除时移除，其余合并标记），
-//! 置顶影响排序，改完重拉当前范围。成功、失败都用顶部提示告知。
+//! 真实 core 的元数据与排序操作会发细粒度事件，由列表事件回调就地补丁或移出；夹具与自测 core
+//! 没有事件，成功回调仍自己改列表（收藏视图里取消收藏、删除时移除，其余合并标记），置顶改完重拉
+//! 当前范围。成功、失败都用顶部提示告知。
 
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -638,12 +639,14 @@ impl ClipboardList {
                         "commands:messages.favoriteRemoved"
                     };
                     Self::toast_success(key, window, cx);
-                    if (list.filter().favorites() && !favorite)
-                        || (list.hides_favorites() && favorite)
-                    {
-                        list.remove_item(&id, cx);
-                    } else {
-                        list.patch_item(&id, |item| item.is_favorite = favorite, cx);
+                    if !list.follows_core_events() {
+                        if (list.filter().favorites() && !favorite)
+                            || (list.hides_favorites() && favorite)
+                        {
+                            list.remove_item(&id, cx);
+                        } else {
+                            list.patch_item(&id, |item| item.is_favorite = favorite, cx);
+                        }
                     }
                     cx.emit(ListIntent::Changed);
                 }
@@ -678,8 +681,8 @@ impl ClipboardList {
                         "commands:messages.itemUnpinned"
                     };
                     Self::toast_success(key, window, cx);
-                    if let Some(request) = list.model.reload_current_range() {
-                        list.fetch(request, cx);
+                    if !list.follows_core_events() {
+                        list.refresh_current_range(cx);
                     }
                     cx.emit(ListIntent::Changed);
                 }
@@ -768,19 +771,21 @@ impl ClipboardList {
                         "commands:messages.noteSaved"
                     };
                     Self::toast_success(key, window, cx);
-                    if saved.auto_favorited && list.hides_favorites() {
-                        list.remove_item(&id, cx);
-                        cx.emit(ListIntent::Changed);
-                        return;
+                    if !list.follows_core_events() {
+                        if saved.auto_favorited && list.hides_favorites() {
+                            list.remove_item(&id, cx);
+                            cx.emit(ListIntent::Changed);
+                            return;
+                        }
+                        list.patch_item(
+                            &id,
+                            |item| {
+                                item.note = saved.note;
+                                item.is_favorite |= saved.auto_favorited;
+                            },
+                            cx,
+                        );
                     }
-                    list.patch_item(
-                        &id,
-                        |item| {
-                            item.note = saved.note;
-                            item.is_favorite |= saved.auto_favorited;
-                        },
-                        cx,
-                    );
                     cx.emit(ListIntent::Changed);
                 }
                 Err(err) => Self::toast_error("commands:labels.saveNote", &err, window, cx),
@@ -829,7 +834,9 @@ impl ClipboardList {
         cx: &mut Context<Self>,
     ) {
         let id = saved.id.clone();
-        self.patch_item(&id, |item| *item = saved, cx);
+        if !self.follows_core_events() {
+            self.patch_item(&id, |item| *item = saved, cx);
+        }
         cx.emit(ListIntent::Changed);
     }
 
@@ -841,7 +848,9 @@ impl ClipboardList {
             let result = future.await;
             list.update_in(cx, |list, window, cx| match result {
                 Ok(restored) => {
-                    list.patch_item(&id, |item| *item = restored, cx);
+                    if !list.follows_core_events() {
+                        list.patch_item(&id, |item| *item = restored, cx);
+                    }
                     cx.emit(ListIntent::Changed);
                 }
                 Err(err) => Self::toast_error("clipboard:menu.restoreOriginal", &err, window, cx),

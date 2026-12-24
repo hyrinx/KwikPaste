@@ -41,6 +41,7 @@ use gpui::{
 use kwikpaste_core::{
     CoreEvent,
     clipboard::{FileCategory, SnippetKind, email_icon_url, favicon_key},
+    events::ItemMetaChange,
     ops::{ReorderAnchor, ReorderSection},
     settings::{MouseAction, MouseKey, PanelAction, Settings, SmoothScroll, effective_panel_keys},
 };
@@ -381,6 +382,9 @@ pub struct ClipboardList {
     previewing: previewing::Previewing,
     /// 卡片上按下左键后拖动多远算拖出（平台层的拖出接口）。
     drag: DragTracker,
+    /// 是否订阅了 core 事件（真实宿主 core）：元数据与排序变化由事件回传，操作回调不再本地补丁；
+    /// 夹具与自测 core 没有事件，回调仍自己改列表。
+    follows_core: bool,
     reorder: Option<ReorderDrag>,
     reorder_geometry: Rc<RefCell<ReorderGeometry>>,
     reorder_scroll_task: Option<Task<()>>,
@@ -455,6 +459,7 @@ impl ClipboardList {
             delete_policy: DeletePolicy::from_settings(&settings.clipboard.content),
             settings,
             groups: Vec::new(),
+            follows_core: false,
             selection: Selection::default(),
             hovered: None,
             hovered_snippet: None,
@@ -489,6 +494,7 @@ impl ClipboardList {
 
     /// 跟随 core 的记录事件刷新（新记录、清理、导入备份或切换存储位置）和设置变化。
     pub fn follow_core_events(&mut self, events: &Entity<CoreEvents>, cx: &mut Context<Self>) {
+        self.follows_core = true;
         let subscription = cx.subscribe(events, |list, _, event: &CoreEvent, cx| {
             let update = match event {
                 CoreEvent::SettingsUpdated { settings, .. } => {
@@ -506,6 +512,11 @@ impl ClipboardList {
                     deduplicated: *deduplicated,
                     group_id: group_id.as_deref().map(Arc::from),
                 },
+                CoreEvent::ItemMetaChanged { id, change } => ListUpdate::MetaChanged {
+                    id: Arc::from(id.as_str()),
+                    change: change.clone(),
+                },
+                CoreEvent::ReorderChanged => ListUpdate::Reordered,
                 CoreEvent::ClipboardCleaned { removed } => {
                     ListUpdate::Cleaned { removed: *removed }
                 }
@@ -545,13 +556,22 @@ impl ClipboardList {
         self.model.total()
     }
 
+    /// 是否跟着宿主 core 的事件刷新；夹具与自测 core 为 `false`，操作回调需要自己改列表。
+    pub(super) fn follows_core_events(&self) -> bool {
+        self.follows_core
+    }
+
     /// 面板显示中（收到 `Shown` 之后、`Hidden` 之前）。
     pub fn visible(&self) -> bool {
         self.visible
     }
 
-    /// 处理 core 的列表变化（新记录、清理、整体重载）。
+    /// 处理 core 的列表变化（新记录、元数据、清理、整体重载）。
     pub fn on_update(&mut self, update: ListUpdate, cx: &mut Context<Self>) {
+        if let ListUpdate::MetaChanged { id, change } = update {
+            self.apply_meta_changed(&id, &change, cx);
+            return;
+        }
         let action = self
             .controller
             .on_update(&update, self.visible, self.at_top());
@@ -586,6 +606,67 @@ impl ClipboardList {
             UpdateAction::Defer { .. } | UpdateAction::Ignore => {}
         }
         cx.notify();
+    }
+
+    /// core 发来一条记录的元数据变化：已加载的行就地补丁或移出当前视图；
+    /// 置顶与正文变化需要重取当前范围。未加载的行等下次读取拿最新值。
+    fn apply_meta_changed(
+        &mut self,
+        id: &Arc<str>,
+        change: &ItemMetaChange,
+        cx: &mut Context<Self>,
+    ) {
+        if self.model.find(id.as_ref()).is_none() {
+            return;
+        }
+        match change {
+            ItemMetaChange::Favorite(favorite) => {
+                if (self.filter().favorites() && !*favorite)
+                    || (self.hides_favorites() && *favorite)
+                {
+                    self.remove_item(id, cx);
+                } else {
+                    self.patch_item(id, |item| item.is_favorite = *favorite, cx);
+                }
+            }
+            ItemMetaChange::Pinned(_) => self.refresh_current_range(cx),
+            ItemMetaChange::Note {
+                note,
+                auto_favorited,
+            } => {
+                if *auto_favorited && self.hides_favorites() {
+                    self.remove_item(id, cx);
+                    return;
+                }
+                let note: Option<Arc<str>> = note.as_deref().map(Arc::from);
+                let auto_favorited = *auto_favorited;
+                self.patch_item(
+                    id,
+                    |item| {
+                        item.note = note;
+                        item.is_favorite |= auto_favorited;
+                    },
+                    cx,
+                );
+            }
+            ItemMetaChange::Group(group_id) => {
+                let viewing = self.filter().group_id.clone();
+                if viewing.is_some() && viewing.as_deref() != group_id.as_deref() {
+                    self.remove_item(id, cx);
+                } else {
+                    let group_id = group_id.as_deref().map(Arc::from);
+                    self.patch_item(id, |item| item.group_id = group_id, cx);
+                }
+            }
+            ItemMetaChange::Content => self.refresh_current_range(cx),
+        }
+    }
+
+    /// 重取当前可见范围；响应到达前保留旧行，视口锚点按顶行保留。
+    pub(super) fn refresh_current_range(&mut self, cx: &mut Context<Self>) {
+        if let Some(request) = self.model.reload_current_range() {
+            self.fetch(request, cx);
+        }
     }
 
     /// 面板事件。显示时和退出编辑态时把焦点放回列表：钩子转来的按键（Windows）和 key 窗口收到的
@@ -1476,8 +1557,8 @@ impl ClipboardList {
                     }
                 } else {
                     list.controller.select(&selected_id);
-                    if let Some(request) = list.model.reload_current_range() {
-                        list.fetch(request, cx);
+                    if !list.follows_core_events() {
+                        list.refresh_current_range(cx);
                     }
                     cx.emit(ListIntent::Changed);
                 }

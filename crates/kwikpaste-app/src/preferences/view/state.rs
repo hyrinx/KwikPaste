@@ -351,6 +351,7 @@ impl Preferences {
                         && matches!(
                             event,
                             CoreEvent::ClipboardUpserted { .. }
+                                | CoreEvent::ItemMetaChanged { .. }
                                 | CoreEvent::ClipboardCleaned { .. }
                                 | CoreEvent::ClipboardReloaded
                                 | CoreEvent::GroupsUpdated
@@ -422,11 +423,6 @@ impl Preferences {
             tab,
             advanced_expanded: Default::default(),
             general_section: if tab == TabId::General {
-                initial_section()
-            } else {
-                0
-            },
-            appearance_section: if tab == TabId::Appearance {
                 initial_section()
             } else {
                 0
