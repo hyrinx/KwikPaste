@@ -236,13 +236,14 @@ pub async fn find_item_id_at(
 /// 取最近收录或重新使用的一条完整记录，供剪贴板被清空后恢复内容使用。
 /// 按 `updated_at` 倒序并退到 `rowid`；已删除的记录不会再被恢复。
 pub async fn find_latest_item(pool: &SqlitePool) -> Result<Option<ClipboardItem>> {
-    let item = sqlx::query_as::<_, ClipboardItem>(concat!(
-        SELECT_ITEM,
-        " ORDER BY updated_at DESC, rowid DESC LIMIT 1"
-    ))
-    .fetch_optional(pool)
-    .await
-    .context("failed to find latest clipboard item")?;
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_ITEM);
+    qb.push(" ORDER BY updated_at DESC, rowid DESC LIMIT 1");
+
+    let item = qb
+        .build_query_as::<ClipboardItem>()
+        .fetch_optional(pool)
+        .await
+        .context("failed to find latest clipboard item")?;
     Ok(item)
 }
 
