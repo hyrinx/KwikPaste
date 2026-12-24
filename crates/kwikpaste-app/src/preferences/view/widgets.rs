@@ -185,35 +185,62 @@ pub(in crate::preferences) fn row_label(
         })
 }
 
-/// 设置行里的一行文字：单行截断，末端渐隐到 `fade_into`。
+/// 设置行里的一行文字：单行截断，仅在超出实际可用宽度时末端渐隐到 `fade_into`。
 fn row_text(
     text: gpui::SharedString,
     size: TextSize,
     color: Hsla,
     fade_into: Hsla,
-) -> gpui::Div {
+) -> gpui::AnyElement {
     let fade_width = space(8.);
-    div()
-        .relative()
-        .w_full()
-        .whitespace_nowrap()
-        .overflow_hidden()
-        .kp_text(size)
-        .text_color(color)
-        .child(text)
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .right_0()
-                .w(fade_width)
-                .bg(gpui::linear_gradient(
-                    90.,
-                    gpui::linear_color_stop(fade_into.opacity(0.), 0.),
-                    gpui::linear_color_stop(fade_into, 1.),
-                )),
-        )
+    let line_height = size.line_height();
+
+    gpui::container_query(move |bounds, window, _cx| {
+        let run = gpui::TextRun {
+            len: text.len(),
+            font: window.text_style().font(),
+            ..gpui::TextRun::default()
+        };
+        let text_width = window
+            .text_system()
+            .layout_line(
+                &text,
+                size.font_size().to_pixels(window.rem_size()),
+                &[run],
+                None,
+            )
+            .width
+            .as_f32();
+
+        div()
+            .relative()
+            .w_full()
+            .h_full()
+            .whitespace_nowrap()
+            .overflow_hidden()
+            .kp_text(size)
+            .text_color(color)
+            .child(text.clone())
+            .when(text_width > bounds.width.as_f32(), |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_0()
+                        .w(fade_width)
+                        .bg(gpui::linear_gradient(
+                            90.,
+                            gpui::linear_color_stop(fade_into.opacity(0.), 0.),
+                            gpui::linear_color_stop(fade_into, 1.),
+                        )),
+                )
+            })
+            .into_any_element()
+    })
+    .w_full()
+    .h(line_height)
+    .into_any_element()
 }
 
 /// 在完整设置行下面展示同一条错误提示；引导窗的可滚动设置列表也复用它。
