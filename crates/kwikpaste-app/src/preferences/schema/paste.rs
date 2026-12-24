@@ -56,6 +56,19 @@ pub(super) fn paste_sections() -> Vec<Section> {
                     .child_of("binding.paste", |settings| {
                         settings.clipboard.content.mouse_bindings.paste == MouseKey::Disabled
                     }),
+                Setting::new("paste.restoreLastOnEmpty", Control::Switch)
+                    .path(SettingKey::RestoreLastOnEmpty)
+                    .keywords(&[
+                        "empty",
+                        "clear",
+                        "restore",
+                        "paste",
+                        "清空",
+                        "空白",
+                        "恢复",
+                        "上一条",
+                        "粘贴",
+                    ]),
                 Setting::new("paste.hideWindow", Control::Switch)
                     .path(SettingKey::PasteThenHideWindow)
                     .keywords(&["paste", "hide", "window"]),

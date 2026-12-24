@@ -621,6 +621,8 @@ pub struct Content {
     pub copy_then_hide_window: bool,
     /// 从历史粘贴后隐藏剪贴板窗口。
     pub paste_then_hide_window: bool,
+    /// 系统剪贴板被清空时自动写回最近一条历史，避免空复制导致粘贴丢失内容。
+    pub restore_last_on_empty: bool,
     /// 粘贴时去除格式。
     pub paste_plain: bool,
     /// 粘贴文件记录时，默认写入路径文本而不是文件本身。
@@ -661,6 +663,7 @@ impl Default for Content {
             copy_plain: false,
             copy_then_hide_window: false,
             paste_then_hide_window: true,
+            restore_last_on_empty: false,
             paste_plain: false,
             paste_files_as_path: false,
             paste_image_as_file: true,

@@ -121,6 +121,8 @@ pub const COPY_THEN_HIDE_WINDOW: &str = "clipboard.content.copyThenHideWindow";
 pub const CONTENT_PASTE_PLAIN: &str = "clipboard.content.pastePlain";
 /// 粘贴后隐藏窗口（`Content::paste_then_hide_window`）。
 pub const PASTE_THEN_HIDE_WINDOW: &str = "clipboard.content.pasteThenHideWindow";
+/// 剪贴板清空后恢复上一条历史（`Content::restore_last_on_empty`）。
+pub const RESTORE_LAST_ON_EMPTY: &str = "clipboard.content.restoreLastOnEmpty";
 /// 粘贴文件为路径（`Content::paste_files_as_path`）。
 pub const PASTE_FILES_AS_PATH: &str = "clipboard.content.pasteFilesAsPath";
 /// 悬停时显示原内容预览（`Content::show_original_preview`）。
@@ -275,6 +277,7 @@ pub enum SettingKey {
     QuickSnippets,
     QuickSnippetColors,
     RedactSecrets,
+    RestoreLastOnEmpty,
     Retention,
     ScreenshotOcr,
     ScreenshotTranslate,
@@ -368,6 +371,7 @@ impl SettingKey {
         Self::QuickSnippets,
         Self::QuickSnippetColors,
         Self::RedactSecrets,
+        Self::RestoreLastOnEmpty,
         Self::Retention,
         Self::ScreenshotOcr,
         Self::ScreenshotTranslate,
@@ -463,6 +467,7 @@ impl SettingKey {
             Self::QuickSnippets => QUICK_SNIPPETS,
             Self::QuickSnippetColors => QUICK_SNIPPET_COLORS,
             Self::RedactSecrets => REDACT_SECRETS,
+            Self::RestoreLastOnEmpty => RESTORE_LAST_ON_EMPTY,
             Self::Retention => RETENTION,
             Self::ScreenshotOcr => SCREENSHOT_OCR,
             Self::ScreenshotTranslate => SCREENSHOT_TRANSLATE,
@@ -515,7 +520,8 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, SettingsDelta};
 
-    const ALL: [&str; 15] = [
+    const ALL: [&str; 16] = [
+        RESTORE_LAST_ON_EMPTY,
         CUSTOM_RULES,
         LAYOUT,
         TEXT_MAX_LINES,

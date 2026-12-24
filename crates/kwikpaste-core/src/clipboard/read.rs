@@ -86,6 +86,27 @@ impl<B: ClipboardBackend> ClipboardReader<B> {
         files_error.map_or(Ok(None), Err)
     }
 
+    /// 系统剪贴板是否确实没有可用内容，不受采集开关影响。
+    /// 用于区分「剪贴板被清空」与「关掉了某类内容的采集」。
+    pub fn is_cleared(&self) -> Result<bool> {
+        if self.backend.has(ClipboardFormat::Image) || self.backend.has(ClipboardFormat::Png) {
+            return Ok(false);
+        }
+        if self.read_files()?.is_some() {
+            return Ok(false);
+        }
+
+        let Some(text) = self.read_text_payload()? else {
+            return Ok(true);
+        };
+        Ok(text.text.trim().is_empty()
+            && text
+                .html
+                .as_deref()
+                .is_none_or(|html| html.trim().is_empty())
+            && text.rtf.as_deref().is_none_or(|rtf| rtf.trim().is_empty()))
+    }
+
     /// 读取当前剪贴板而不受采集设置影响，供一次性的全局纯文本粘贴使用。
     /// 文件优先于文本；图片即使和文本一起存在也会被忽略。
     pub fn read_current(&self) -> Result<Option<ClipboardPayload>> {
@@ -656,6 +677,34 @@ mod tests {
                 height: 5,
             }))
         );
+    }
+
+    #[test]
+    fn is_cleared_distinguishes_blank_text_from_real_content() {
+        let cleared = |state| {
+            ClipboardReader::with_backend(MemoryClipboard::with_state(state))
+                .is_cleared()
+                .unwrap()
+        };
+
+        assert!(cleared(MemoryState::default()));
+        assert!(cleared(MemoryState {
+            text: Some("  \n\t".to_owned()),
+            html: Some(" <p> </p> ".to_owned()),
+            ..MemoryState::default()
+        }));
+        assert!(!cleared(MemoryState {
+            text: Some("hello".to_owned()),
+            ..MemoryState::default()
+        }));
+        assert!(!cleared(MemoryState {
+            png: Some(sample_png(2, 2)),
+            ..MemoryState::default()
+        }));
+        assert!(!cleared(MemoryState {
+            files: Some(vec!["C:/a.txt".to_owned()]),
+            ..MemoryState::default()
+        }));
     }
 
     #[test]

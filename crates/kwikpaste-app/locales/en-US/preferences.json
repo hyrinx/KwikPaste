@@ -1454,6 +1454,10 @@
           "description": "Strip HTML and RTF formatting.",
           "title": "Paste as Plain Text by Default"
         },
+        "restoreLastOnEmpty": {
+          "description": "Some fields clear the system clipboard when copying an empty selection. When enabled, the most recent history item is restored so pasting still works.",
+          "title": "Restore Last Item When Clipboard Is Cleared"
+        },
         "sound": {
           "title": "Paste Sound",
           "tone": {

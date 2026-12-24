@@ -162,6 +162,22 @@ pub(crate) fn capture_change<B: ClipboardBackend>(
     Option<ClipboardApp>,
     OwnedRwLockReadGuard<()>,
 )> {
+    let mut empty = false;
+    capture_change_inner(core, reader, retry_delays, repeats, &mut empty)
+}
+
+/// 与 [`capture_change`] 相同，额外通过 `empty_clipboard` 回报「系统剪贴板没有可用内容」。
+fn capture_change_inner<B: ClipboardBackend>(
+    core: &CoreInner,
+    reader: &ClipboardReader<B>,
+    retry_delays: &[Duration],
+    repeats: &mut RepeatFilter,
+    empty_clipboard: &mut bool,
+) -> Option<(
+    ClipboardItem,
+    Option<ClipboardApp>,
+    OwnedRwLockReadGuard<()>,
+)> {
     if core.watcher_pause.is_paused() {
         return None;
     }
@@ -186,7 +202,10 @@ pub(crate) fn capture_change<B: ClipboardBackend>(
         reader.read_with_capture(&settings.clipboard.capture)
     }) {
         Ok(Some(payload)) => payload,
-        Ok(None) => return None,
+        Ok(None) => {
+            *empty_clipboard = reader.is_cleared().unwrap_or(false);
+            return None;
+        }
         Err(err) => {
             log::warn!("clipboard watcher: read failed: {err}");
             return None;
@@ -261,6 +280,31 @@ fn persist_captured(
     });
 }
 
+/// 剪贴板被清空时把最近一条历史按原格式写回系统剪贴板；写回前登记回环抑制，
+/// 使紧接着的监听通知不会当成一次新复制。返回是否成功写回。
+fn restore_last_item(core: &CoreInner, backend: &dyn ClipboardBackend) -> bool {
+    let item = match core.rt.block_on(async {
+        let pool = core.db.pool().await;
+        crate::db::items::find_latest_item(&pool).await
+    }) {
+        Ok(Some(item)) => item,
+        Ok(None) => return false,
+        Err(err) => {
+            log::warn!("clipboard watcher: restore last item query failed: {err}");
+            return false;
+        }
+    };
+
+    if let Err(err) =
+        super::write::write_to_clipboard(backend, &core.images, &core.guard, &item, false)
+    {
+        log::warn!("clipboard watcher: restore last item write failed: {err}");
+        return false;
+    }
+
+    true
+}
+
 /// 在独立线程上启动 OS 级监听，返回停止句柄：句柄被丢弃时监听线程退出。
 /// 平台句柄创建失败时返回错误，不会留下半启动的线程。
 pub(crate) fn spawn(core: &Arc<CoreInner>) -> Result<WatcherShutdown> {
@@ -292,6 +336,7 @@ pub(crate) fn spawn(core: &Arc<CoreInner>) -> Result<WatcherShutdown> {
                 reader,
                 core: weak,
                 repeats: RepeatFilter::new(REPEAT_WINDOW),
+                restore_pending: false,
                 #[cfg(target_os = "windows")]
                 handled_seq: None,
             });
@@ -318,6 +363,8 @@ struct ClipboardChangeHandler {
     reader: ClipboardReader<SystemClipboard>,
     core: Weak<CoreInner>,
     repeats: RepeatFilter,
+    /// 上一次通知刚写回过恢复内容：下一次通知不再触发恢复，避免自我循环。
+    restore_pending: bool,
     /// 已经读过的剪贴板序号：等待期间排队的通知指向同一次变化，不再重复读取。
     #[cfg(target_os = "windows")]
     handled_seq: Option<std::num::NonZeroU32>,
@@ -337,12 +384,32 @@ impl ClipboardHandler for ClipboardChangeHandler {
             return;
         };
 
-        if let Some((item, source_app, publication)) = capture_change(
+        let was_restore_writeback = self.restore_pending;
+        self.restore_pending = false;
+
+        let mut empty = false;
+        let captured = capture_change_inner(
             &core,
             &self.reader,
             &CLIPBOARD_READ_RETRY_DELAYS,
             &mut self.repeats,
-        ) {
+            &mut empty,
+        );
+
+        if empty
+            && !was_restore_writeback
+            && core
+                .settings
+                .snapshot()
+                .clipboard
+                .content
+                .restore_last_on_empty
+            && restore_last_item(&core, self.reader.backend())
+        {
+            self.restore_pending = true;
+        }
+
+        if let Some((item, source_app, publication)) = captured {
             persist_captured(core, item, source_app, publication);
         }
     }

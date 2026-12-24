@@ -1436,6 +1436,10 @@
           "description": "去掉 HTML、RTF 等格式。",
           "title": "默认纯文本粘贴"
         },
+        "restoreLastOnEmpty": {
+          "description": "有些输入框复制空白内容会清空系统剪贴板；开启后自动放回最近一条历史，继续粘贴不会丢失内容。",
+          "title": "剪贴板清空后恢复上一条"
+        },
         "sound": {
           "title": "粘贴成功提示音",
           "tone": {
