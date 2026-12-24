@@ -1,8 +1,8 @@
-//! 应用 icon 落盘：按 PNG 字节 blake3 命名，平铺在单层目录下。
+//! 应用 icon 落盘：按原始 PNG 字节 blake3 命名，平铺在单层目录下。
 //!
-//! 目录：`<app_local_data>/resources/app-icons/<hash>.png`。
+//! 目录：`<app_local_data>/resources/app-icons/<hash>.ico`（原始 PNG 派生多尺寸 ICO 帧）。
 //! 同 icon（同字节）天然去重：不同应用若指向相同 icon 二进制只占一份。
-//! `clipboard_apps.icon_file` 存「`<hash>.png`」纯文件名，不入库目录前缀。
+//! `clipboard_apps.icon_file` 存「`<hash>.ico`」纯文件名，不入库目录前缀。
 //!
 //! 不像剪贴板图片那样按 hash 前缀分片：icon 数量受「用户从多少个不同应用复制过」约束，
 //! 撑死几十到低几百个，单层目录足够，分片只是徒增复杂度。
@@ -48,12 +48,37 @@ impl AppIconStore {
         Ok(())
     }
 
-    /// 落盘 PNG 字节，返回入库用文件名 `<hash>.png`。已存在则跳过写入（幂等）。
-    pub fn store(&self, png_bytes: &[u8]) -> Result<String> {
+    /// 落盘从原始 PNG 派生的多尺寸 ICO，返回 `<hash>.ico`。已存在则跳过写入（幂等）。
+    /// 派生失败（非方形、损坏或超过 256px）返回错误，由调用方按无图标处理。
+    pub fn store_app_icon(&self, png_bytes: &[u8]) -> Result<String> {
+        let ico = crate::clipboard::icon::app_icon_ico(png_bytes)
+            .ok_or_else(|| anyhow::anyhow!("failed to build app icon ico"))?;
         let digest = blake3_hex(png_bytes);
-        let file_name = format!("{digest}.png");
-        write_if_absent(&self.root().join(&file_name), png_bytes)?;
+        let file_name = format!("{digest}.ico");
+        write_if_absent(&self.root().join(&file_name), &ico)?;
         Ok(file_name)
+    }
+
+    /// 删除目录里遗留的旧版 `.png` 图标文件；目录不存在时静默返回。
+    pub fn remove_legacy_png(&self) {
+        let root = self.root();
+        let entries = match std::fs::read_dir(&root) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+            Err(err) => {
+                log::warn!("failed to scan app-icons dir {root:?}: {err}");
+                return;
+            }
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_png = path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
+            if is_png && let Err(err) = std::fs::remove_file(&path) {
+                log::warn!("failed to remove legacy app icon {path:?}: {err}");
+            }
+        }
     }
 
     pub fn icon_path(&self, file_name: &str) -> PathBuf {
@@ -96,21 +121,49 @@ mod tests {
         (dir, store)
     }
 
+    fn sample_png() -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(64, 64, image::Rgba([20, 120, 220, 255]));
+        let mut png = Vec::new();
+        image
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        png
+    }
+
     #[test]
     fn stores_flat_under_root_and_is_idempotent() {
         let (_d, store) = temp_store();
-        let bytes = b"fake-png-bytes-for-test".to_vec();
+        let bytes = sample_png();
 
-        let a = store.store(&bytes).unwrap();
-        let b = store.store(&bytes).unwrap();
+        let a = store.store_app_icon(&bytes).unwrap();
+        let b = store.store_app_icon(&bytes).unwrap();
         assert_eq!(a, b, "same bytes -> same file name");
-        assert!(a.ends_with(".png"));
+        assert!(a.ends_with(".ico"));
 
         let path = store.icon_path(&a);
         assert!(path.exists());
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let stored = std::fs::read(&path).unwrap();
+        assert_eq!(&stored[..4], &[0, 0, 1, 0], "ico header");
         // 平铺：文件直接落在 root 下，无分片子目录。
         assert_eq!(path, store.root().join(&a));
+        assert_eq!(
+            store.store_app_icon(b"not a png").unwrap_err().to_string(),
+            "failed to build app icon ico"
+        );
+    }
+
+    #[test]
+    fn removes_only_legacy_png_files() {
+        let (_d, store) = temp_store();
+        let root = store.root();
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("old.png"), b"png").unwrap();
+        std::fs::write(root.join("keep.ico"), b"ico").unwrap();
+
+        store.remove_legacy_png();
+
+        assert!(!root.join("old.png").exists());
+        assert!(root.join("keep.ico").exists());
     }
 
     struct TempDir(PathBuf);

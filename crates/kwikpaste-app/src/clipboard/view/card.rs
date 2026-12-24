@@ -228,6 +228,7 @@ pub fn card(
                 item,
                 hint,
                 state.app_icon.clone(),
+                effects.app_icon,
                 actions.map(|actions| {
                     div()
                         .flex()
@@ -250,7 +251,13 @@ pub fn card(
                     .flex_none()
                     .h(space((20.) / 4.))
                     .items_center()
-                    .child(hinted_icon(env, item, hint, state.app_icon)),
+                    .child(hinted_icon(
+                        env,
+                        item,
+                        hint,
+                        state.app_icon,
+                        effects.app_icon,
+                    )),
             )
             .child(
                 div()
@@ -462,6 +469,7 @@ fn meta(
     item: &ListItem,
     hint: Option<SharedString>,
     app_icon_state: Option<Visual>,
+    app_icon_opacity: f32,
     actions: Option<AnyElement>,
     checkbox: Option<AnyElement>,
     marks: Div,
@@ -493,7 +501,13 @@ fn meta(
                 .items_center()
                 .gap(space((6.) / 4.))
                 .overflow_hidden()
-                .child(hinted_icon(env, item, hint, app_icon_state))
+                .child(hinted_icon(
+                    env,
+                    item,
+                    hint,
+                    app_icon_state,
+                    app_icon_opacity,
+                ))
                 .child(type_tag(env, item.type_key()))
                 .children(image_size_label(item).map(|label| {
                     div()
@@ -535,8 +549,9 @@ fn hinted_icon(
     item: &ListItem,
     hint: Option<SharedString>,
     app_icon_state: Option<Visual>,
+    app_icon_opacity: f32,
 ) -> AnyElement {
-    let icon = app_icon(env, item, app_icon_state);
+    let icon = app_icon(env, item, app_icon_state, app_icon_opacity);
     let Some(key) = hint else {
         return icon;
     };
@@ -786,9 +801,25 @@ pub fn accessibility_name(item: &ListItem, now: &DateTime<Local>) -> SharedStrin
     }
 }
 
+/// 加载中的中性应用占位图标：解码完成后被真实图标淡入替换。
+fn app_icon_placeholder(env: &CardEnv<'_>, size: gpui::Rems) -> AnyElement {
+    div()
+        .size(size)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            Icon::new(IconName::Blocks)
+                .size(size)
+                .color(env.tokens.text.muted),
+        )
+        .into_any_element()
+}
+
 /// 来源应用图标；同步来的记录用设备平台图标；都没有时是快贴的图标。
 /// 头部行里配 12 px 的小字用 14 px，紧凑密度里和正文并排用 16 px，三种来源同一尺寸。
-fn app_icon(env: &CardEnv<'_>, item: &ListItem, state: Option<Visual>) -> AnyElement {
+fn app_icon(env: &CardEnv<'_>, item: &ListItem, state: Option<Visual>, opacity: f32) -> AnyElement {
     let size = if env.layout.header_row {
         space((14.) / 4.)
     } else {
@@ -796,12 +827,29 @@ fn app_icon(env: &CardEnv<'_>, item: &ListItem, state: Option<Visual>) -> AnyEle
     };
     if item.source_app_id.is_some() && item.source_app_icon_path.is_some() {
         return match state {
-            Some(Visual::Ready(image)) => img(ImageSource::Render(image))
-                .size(size)
-                .rounded(radius::XS)
-                .flex_none()
-                .into_any_element(),
-            Some(Visual::Loading) => div().size(size).flex_none().into_any_element(),
+            Some(Visual::Ready(image)) => {
+                let image = img(ImageSource::Render(image))
+                    .size(size)
+                    .rounded(radius::XS)
+                    .flex_none();
+                if opacity >= 1. {
+                    image.into_any_element()
+                } else {
+                    div()
+                        .relative()
+                        .flex_none()
+                        .child(app_icon_placeholder(env, size))
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .child(image.opacity(opacity)),
+                        )
+                        .into_any_element()
+                }
+            }
+            Some(Visual::Loading) => app_icon_placeholder(env, size),
             Some(Visual::Failed) | None => img(ImageSource::Image(logo()))
                 .size(size)
                 .flex_none()

@@ -1766,6 +1766,9 @@ struct BackupItemRow {
 
 /// 导入后从数据库重建来源应用内存缓存。
 async fn refresh_apps_registry(core: &CoreInner) {
+    if let Err(err) = crate::clipboard::apps_registry::upgrade_legacy_app_icons(core).await {
+        log::warn!("upgrade legacy app icons after backup import failed: {err}");
+    }
     if let Err(err) = core.apps.load_from_db(core).await {
         log::warn!("refresh apps registry after backup import failed: {err}");
     }

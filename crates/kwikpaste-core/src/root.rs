@@ -148,6 +148,9 @@ impl Core {
             inner.ocr.startup().await;
             inner.wetype.apply(&inner).await;
             inner.screenshot.apply(&inner).await;
+            if let Err(err) = clipboard::apps_registry::upgrade_legacy_app_icons(&inner).await {
+                log::warn!("apps registry: legacy icon upgrade failed: {err}");
+            }
             if let Err(err) = inner.apps.load_from_db(&inner).await {
                 log::warn!("apps registry: initial DB load failed: {err}");
             }

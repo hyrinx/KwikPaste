@@ -2,14 +2,18 @@
 //! macOS 走 NSWorkspace.iconForFile；Windows 的 Shell 路径由 `file_icon_provider` 封装，
 //! 配置宿主 helper 后在独立子进程中执行。
 
-use std::path::Path;
+use std::{
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+    path::Path,
+};
 
 #[cfg(target_os = "windows")]
 mod helper;
 #[cfg(target_os = "windows")]
 pub use helper::{run_helper, set_helper_exe};
 
-use image::{ColorType, ImageEncoder, codecs::png::PngEncoder};
+use image::{ColorType, ImageEncoder, ImageFormat, codecs::png::PngEncoder};
 
 /// App 图标 / 文件类型图标统一默认像素尺寸。
 /// 256 覆盖 Retina 下 ~96–128pt 高清显示（列表卡片 + 拖拽预览同源），
@@ -118,6 +122,144 @@ fn encode_icon(icon: file_icon_provider::Icon, path: &Path, size: u32) -> Option
         return None;
     }
     Some(out)
+}
+
+/// 应用图标 ICO 里预生成的小尺寸帧（像素）。覆盖 1x/1.25x/1.5x/2x 下卡片 14/16px 与
+/// 偏好页 20/28px 的显示尺寸；更大的物理尺寸用 256px 帧缩放到目标。
+pub const ICO_FRAME_SIZES: &[u32] = &[16, 20, 24, 32, 40, 48, 64];
+
+/// 单个 ICO 帧的读取上限，防损坏文件。
+const ICO_FRAME_MAX_BYTES: usize = 4 * 1024 * 1024;
+/// ICO 目录项上限。
+const ICO_MAX_FRAMES: usize = 64;
+
+/// 从 256px PNG 派生多尺寸 ICO：小尺寸帧为 PNG 压缩，另附原始 PNG 作为 256px 帧。
+/// 渲染端按物理像素挑帧直接解码，避免每次缩放 256px 大图；派生失败时返回 `None`。
+pub fn app_icon_ico(png: &[u8]) -> Option<Vec<u8>> {
+    let source = crate::imaging::from_bytes(png).ok()?.decode().ok()?;
+    let (width, height) = (source.width(), source.height());
+    if width == 0 || width != height || width > 256 {
+        return None;
+    }
+    let rgba = source.to_rgba8();
+    let mut frames = Vec::with_capacity(ICO_FRAME_SIZES.len() + 1);
+    for &size in ICO_FRAME_SIZES {
+        let resized =
+            image::imageops::resize(&rgba, size, size, image::imageops::FilterType::Triangle);
+        let mut bytes = Vec::new();
+        resized
+            .write_to(&mut std::io::Cursor::new(&mut bytes), ImageFormat::Png)
+            .ok()?;
+        frames.push((size, size, bytes));
+    }
+    frames.push((width, height, png.to_vec()));
+    Some(encode_ico(&frames))
+}
+
+fn encode_ico(frames: &[(u32, u32, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&(frames.len() as u16).to_le_bytes());
+    let mut offset = 6 + 16 * frames.len();
+    for (width, height, payload) in frames {
+        out.push(if *width >= 256 { 0 } else { *width as u8 });
+        out.push(if *height >= 256 { 0 } else { *height as u8 });
+        out.push(0);
+        out.push(0);
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&32u16.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(offset as u32).to_le_bytes());
+        offset += payload.len();
+    }
+    for (_, _, payload) in frames {
+        out.extend_from_slice(payload);
+    }
+    out
+}
+
+/// 同步读取 ICO 中适合 `target` 物理像素的帧，解成顶行优先的 BGRA。
+/// 选不小于目标的最小帧；都比目标小时退回 256px 帧并缩到目标（不超过 256）。
+pub fn ico_frame_bgra(path: &Path, target: u32) -> anyhow::Result<(u32, u32, Vec<u8>)> {
+    use anyhow::{Context as _, ensure};
+
+    let mut file = File::open(path).with_context(|| format!("open ico {}", path.display()))?;
+    let mut header = [0u8; 6];
+    file.read_exact(&mut header).context("read ico header")?;
+    ensure!(
+        u16::from_le_bytes([header[0], header[1]]) == 0
+            && u16::from_le_bytes([header[2], header[3]]) == 1,
+        "not an ico file"
+    );
+    let count = u16::from_le_bytes([header[4], header[5]]) as usize;
+    ensure!(
+        count > 0 && count <= ICO_MAX_FRAMES,
+        "bad ico frame count {count}"
+    );
+
+    let mut directory = vec![0u8; count * 16];
+    file.read_exact(&mut directory)
+        .context("read ico directory")?;
+    let mut entries = Vec::with_capacity(count);
+    for entry in directory.chunks_exact(16) {
+        let width = if entry[0] == 0 {
+            256
+        } else {
+            u32::from(entry[0])
+        };
+        let height = if entry[1] == 0 {
+            256
+        } else {
+            u32::from(entry[1])
+        };
+        ensure!(
+            width > 0 && width == height,
+            "bad ico frame {width}x{height}"
+        );
+        let len = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
+        let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as u64;
+        ensure!(
+            len > 0 && len <= ICO_FRAME_MAX_BYTES,
+            "bad ico frame length {len}"
+        );
+        entries.push((width, offset, len));
+    }
+    let chosen = entries
+        .iter()
+        .filter(|(size, _, _)| *size >= target)
+        .min_by_key(|(size, _, _)| *size)
+        .or_else(|| entries.iter().max_by_key(|(size, _, _)| *size))
+        .ok_or_else(|| anyhow::anyhow!("ico has no frames"))?;
+
+    let mut payload = vec![0u8; chosen.2];
+    file.seek(SeekFrom::Start(chosen.1))?;
+    file.read_exact(&mut payload).context("read ico frame")?;
+
+    let image = crate::imaging::from_bytes(&payload)
+        .context("decode ico frame")?
+        .decode()
+        .context("decode ico frame")?
+        .to_rgba8();
+    ensure!(
+        image.width() == chosen.0 && image.height() == chosen.0,
+        "ico frame size mismatch: {}x{} vs {}",
+        image.width(),
+        image.height(),
+        chosen.0
+    );
+    let image = if chosen.0 > 64 {
+        let side = target.clamp(1, 256);
+        image::imageops::resize(&image, side, side, image::imageops::FilterType::Triangle)
+    } else {
+        image
+    };
+    let (width, height) = image.dimensions();
+    let mut pixels = image.into_raw();
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Ok((width, height, pixels))
 }
 
 /// 直接从 exe 的图标资源取 RGBA（第 0 个图标组，系统按请求尺寸挑帧或缩放），不经 Shell。
@@ -241,6 +383,43 @@ mod exe_icon {
         fn drop(&mut self) {
             (self.1)(self.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod ico_tests {
+    use super::*;
+
+    fn solid_png(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(width, height, image::Rgba([200, 50, 10, 255]));
+        let mut png = Vec::new();
+        image
+            .write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        png
+    }
+
+    #[test]
+    fn app_icon_ico_round_trips_frames_by_target_size() {
+        let png = solid_png(256, 256);
+        let ico = app_icon_ico(&png).expect("build ico");
+        assert_eq!(&ico[..4], &[0, 0, 1, 0]);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("icon.ico");
+        std::fs::write(&path, &ico).unwrap();
+
+        let (width, height, pixels) = ico_frame_bgra(&path, 24).unwrap();
+        assert_eq!((width, height), (24, 24));
+        assert_eq!(&pixels[..4], &[10, 50, 200, 255], "straight BGRA");
+
+        let (width, height, _) = ico_frame_bgra(&path, 80).unwrap();
+        assert_eq!((width, height), (80, 80));
+    }
+
+    #[test]
+    fn app_icon_ico_rejects_invalid_png() {
+        assert!(app_icon_ico(b"not a png").is_none());
     }
 }
 

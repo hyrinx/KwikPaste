@@ -15,6 +15,7 @@ struct RowTransitions {
     favorite: Transition,
     copied: Transition,
     image: Option<Transition>,
+    app_icon: Option<Transition>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -24,6 +25,7 @@ pub(super) struct Effects {
     pub star_scale: f32,
     pub copied: f32,
     pub image: f32,
+    pub app_icon: f32,
     pub moving: bool,
 }
 
@@ -35,6 +37,7 @@ impl Effects {
             star_scale: 1.,
             copied: f32::from(copied),
             image: 1.,
+            app_icon: 1.,
             moving: false,
         }
     }
@@ -87,6 +90,7 @@ impl RowAnimations {
         favorite: bool,
         copied: bool,
         image: Option<&Visual>,
+        app_icon: Option<&Visual>,
         window: &mut Window,
     ) -> Effects {
         let Some(now) = self.now else {
@@ -99,6 +103,7 @@ impl RowAnimations {
                     favorite: Transition::new(favorite),
                     copied: Transition::new(copied),
                     image: None,
+                    app_icon: None,
                 });
                 let actions = state.actions.sample(hovered, now, motion::MICRO);
                 let star = state.favorite.sample(favorite, now, motion::ENTER);
@@ -117,8 +122,26 @@ impl RowAnimations {
                         1.
                     }
                 };
+                let icon_opacity = match app_icon {
+                    Some(Visual::Loading) => {
+                        state.app_icon = Some(Transition::new(false));
+                        1.
+                    }
+                    Some(Visual::Ready(_)) => state
+                        .app_icon
+                        .as_mut()
+                        .map_or(1., |fade| fade.sample(true, now, motion::MICRO).value),
+                    _ => {
+                        state.app_icon = None;
+                        1.
+                    }
+                };
                 if !self.requested
-                    && (actions.phase < 1. || star.phase < 1. || copy.phase < 1. || opacity < 1.)
+                    && (actions.phase < 1.
+                        || star.phase < 1.
+                        || copy.phase < 1.
+                        || opacity < 1.
+                        || icon_opacity < 1.)
                 {
                     self.requested = true;
                     window.request_animation_frame();
@@ -130,6 +153,7 @@ impl RowAnimations {
                     star_scale: if favorite { star_scale(star.phase) } else { 1. },
                     copied: copy.value,
                     image: opacity,
+                    app_icon: icon_opacity,
                 };
                 (effects, state)
             })

@@ -69,6 +69,7 @@ pub(crate) use shortcut_rules::{
     shortcut_conflicts, shortcut_conflicts_with_settings, shortcut_from_keystroke,
     shortcut_recorder_button,
 };
+pub(super) use source_apps::ready_app_icon;
 use source_apps::{SourceAppsDialog, add_app_button};
 pub(super) use source_apps::{app_icon, app_matches_query};
 use widgets::*;

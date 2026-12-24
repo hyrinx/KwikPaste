@@ -1545,8 +1545,14 @@ impl Preferences {
                 app.name.clone()
             };
             let path = (!app.name.is_empty()).then(|| id.clone());
-            let icon =
-                self.cached_app_icon(app.icon_path.as_deref(), rems(1.75), tokens, window, cx);
+            let icon = self.cached_app_icon(
+                app.icon_path.as_deref(),
+                &app.id,
+                rems(1.75),
+                tokens,
+                window,
+                cx,
+            );
             let entity = cx.entity().downgrade();
             div()
                 .flex()

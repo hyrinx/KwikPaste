@@ -73,6 +73,15 @@ fn row(id: &str, kind: ClipboardKind, content: &str, created_at: DateTime<Utc>) 
     item
 }
 
+fn golden_app_icon_png() -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(64, 64, image::Rgba([40, 120, 220, 255]));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    png
+}
+
 /// 建一组覆盖各类卡片的记录：纯文本带快捷信息、HTML、RTF、链接、邮箱、颜色、路径、
 /// 敏感内容（含敏感颜色）、有无缩略图的图片、多文件、单个图片文件、同步来的记录、分组内记录。
 async fn scene() -> Scene {
@@ -84,7 +93,7 @@ async fn scene() -> Scene {
     let app_icons = AppIconStore::for_test(resources.join("app-icons"));
     let file_icons = FileIconStore::for_test(resources.join("file-icons"));
 
-    let icon_file = app_icons.store(b"golden-app-icon").unwrap();
+    let icon_file = app_icons.store_app_icon(&golden_app_icon_png()).unwrap();
     crate::db::apps::upsert_app(
         &pool,
         &ClipboardApp {

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use anyhow::anyhow;
+use anyhow::{Context as _, anyhow};
 use chrono::Utc;
 
 use super::app_store::AppIconStore;
@@ -64,11 +64,67 @@ impl AppsRegistry {
     }
 }
 
+/// 把历史 `.png` 来源应用图标一次性升级为多尺寸 `.ico`，更新数据库引用并清理目录里的旧 `.png`。
+/// 幂等：没有 `.png` 引用时只做一次查询；转换失败的应用清空 `icon_file`，界面显示占位图标。
+pub(crate) async fn upgrade_legacy_app_icons(core: &CoreInner) -> Result<()> {
+    let pool = core.db.pool().await;
+    let legacy = sqlx::query_as::<_, (String, String)>(
+        "SELECT id, icon_file FROM clipboard_apps \
+         WHERE icon_file IS NOT NULL AND icon_file LIKE '%.png'",
+    )
+    .fetch_all(&pool)
+    .await
+    .context("failed to query legacy app icons")?;
+
+    if !legacy.is_empty() {
+        let mut converted: HashMap<String, Option<String>> = HashMap::new();
+        for (_, old_file) in &legacy {
+            if converted.contains_key(old_file) {
+                continue;
+            }
+            let old_path = core.app_icons.icon_path(old_file);
+            let new_file = std::fs::read(&old_path).ok().and_then(|bytes| {
+                match core.app_icons.store_app_icon(&bytes) {
+                    Ok(name) => Some(name),
+                    Err(err) => {
+                        log::warn!("legacy app icon {old_file} upgrade failed: {err}");
+                        None
+                    }
+                }
+            });
+            converted.insert(old_file.clone(), new_file);
+        }
+
+        for (old_file, new_file) in &converted {
+            match new_file {
+                Some(new_file) => {
+                    sqlx::query("UPDATE clipboard_apps SET icon_file = ? WHERE icon_file = ?")
+                        .bind(new_file)
+                        .bind(old_file)
+                        .execute(&pool)
+                        .await
+                        .context("failed to update upgraded app icon reference")?
+                }
+                None => {
+                    sqlx::query("UPDATE clipboard_apps SET icon_file = NULL WHERE icon_file = ?")
+                        .bind(old_file)
+                        .execute(&pool)
+                        .await
+                        .context("failed to clear unreadable legacy app icon")?
+                }
+            };
+        }
+    }
+
+    core.app_icons.remove_legacy_png();
+    Ok(())
+}
+
 /// 把同步抓到的 [`FrontmostApp`] 拼成可入库的 [`ClipboardApp`]。
 /// 图标抽取或落盘失败不阻断（仍保留应用名），仅 warn。
 ///
 /// `registry` 命中缓存时直接复用，不抽图标；缓存未命中才从 `icon_source` 抽一次图标
-/// （256px 抽取 + PNG 编码 + 落盘），并把结果回写缓存，让首次见到的应用后续直接命中。
+/// （抽取 256px PNG、派生多尺寸 ICO 落盘），并把结果回写缓存，让首次见到的应用后续直接命中。
 pub fn materialize_source(
     store: &AppIconStore,
     registry: Option<&AppsRegistry>,
@@ -84,7 +140,7 @@ pub fn materialize_source(
         .icon_source
         .as_deref()
         .and_then(|path| icon_png(path, None))
-        .and_then(|bytes| match store.store(&bytes) {
+        .and_then(|bytes| match store.store_app_icon(&bytes) {
             Ok(name) => Some(name),
             Err(err) => {
                 log::warn!("app icon store failed for {}: {err}", src.id);
@@ -174,7 +230,7 @@ fn materialize_metas(core: &CoreInner, metas: Vec<ScannedApp>) -> Vec<ClipboardA
                 .as_deref()
                 .and_then(|path| icon_png(path, None))
                 .as_deref()
-                .and_then(|bytes| match core.app_icons.store(bytes) {
+                .and_then(|bytes| match core.app_icons.store_app_icon(bytes) {
                     Ok(name) => Some(name),
                     Err(err) => {
                         log::warn!("app icon store failed for {}: {err}", meta.id);
@@ -380,6 +436,7 @@ mod tests {
         let icon_file = app
             .icon_file
             .expect("expected an icon extracted from the exe");
+        assert!(icon_file.ends_with(".ico"), "{icon_file}");
         assert!(store.icon_path(&icon_file).exists());
 
         let without_path = FrontmostApp {

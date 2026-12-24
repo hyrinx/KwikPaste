@@ -822,6 +822,7 @@ impl Onboarding {
     fn cached_app_icon(
         &self,
         path: Option<&str>,
+        key: &str,
         tokens: &kwikpaste_ui::theme::SemanticTokens,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -850,11 +851,8 @@ impl Onboarding {
             )
         });
         match state {
-            ImageState::Ready(image) => img(ImageSource::Render(image))
-                .size(size)
-                .into_any_element(),
-            ImageState::Loading => div().size(size).into_any_element(),
-            ImageState::Failed => view::app_icon(None, tokens),
+            ImageState::Ready(image) => view::ready_app_icon(path, key, image, size),
+            ImageState::Loading | ImageState::Failed => view::app_icon(None, tokens),
         }
     }
 
@@ -870,7 +868,7 @@ impl Onboarding {
             .collect();
         let icon_states: Vec<_> = visible_apps
             .iter()
-            .map(|app| self.cached_app_icon(app.icon_path.as_deref(), tokens, window, cx))
+            .map(|app| self.cached_app_icon(app.icon_path.as_deref(), &app.id, tokens, window, cx))
             .collect();
         let rows =
             visible_apps

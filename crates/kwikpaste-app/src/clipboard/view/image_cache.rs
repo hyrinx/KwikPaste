@@ -109,6 +109,46 @@ impl KpImageCache {
         }
     }
 
+    /// 只查缓存，不登记解码、不刷新最近使用时间。
+    pub fn peek(&self, key: &ImageKey) -> Option<ImageState> {
+        self.entries.get(key).map(|entry| match &entry.slot {
+            Slot::Loading(_) => ImageState::Loading,
+            Slot::Ready(image) => ImageState::Ready(image.clone()),
+            Slot::Failed => ImageState::Failed,
+        })
+    }
+
+    /// 直接写入一枚已解码好的位图（图标同步快路径用），不触发 `notify`。
+    pub fn insert_ready(
+        &mut self,
+        key: ImageKey,
+        image: Arc<RenderImage>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.clock += 1;
+        if self.entries.contains_key(&key) {
+            return;
+        }
+        self.evict_for_one(window, cx);
+        self.entries.insert(
+            key,
+            Entry {
+                slot: Slot::Ready(image),
+                used: self.clock,
+            },
+        );
+    }
+
+    /// 记录一枚无法解码的图标，避免每次渲染都重试同步解码。
+    pub fn insert_failed(&mut self, key: ImageKey) {
+        self.clock += 1;
+        self.entries.entry(key).or_insert_with(|| Entry {
+            slot: Slot::Failed,
+            used: self.clock,
+        });
+    }
+
     /// 取一张图。没有时登记后台解码并返回 `Loading`，解码完成后本实体 `notify`。
     pub fn request(
         &mut self,
@@ -256,6 +296,17 @@ impl KpImageCache {
     }
 }
 
+/// 由顶行优先的 BGRA 像素直接构造 `RenderImage`（图标同步路径用）。
+pub fn render_image_bgra(
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+) -> anyhow::Result<Arc<RenderImage>> {
+    let image = image::RgbaImage::from_raw(width, height, pixels)
+        .ok_or_else(|| anyhow::anyhow!("invalid icon pixel buffer {width}x{height}"))?;
+    Ok(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
+}
+
 /// 解码并缩放到 `width`×`height`（物理像素），转成 GPUI 要的 BGRA。在后台线程上运行。
 /// 解码按 core 的上限（图片可能来自同步或备份导入），超限返回错误。
 pub fn decode(path: &Path, width: u32, height: u32) -> anyhow::Result<RenderImage> {
@@ -304,6 +355,15 @@ fn decode_pixels(
         "empty target size {width}x{height}"
     );
     kwikpaste_core::imaging::check_rgba_size(width, height)?;
+    if path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("ico"))
+    {
+        let (frame_width, frame_height, pixels) =
+            kwikpaste_core::clipboard::icon::ico_frame_bgra(path, width.max(height))?;
+        return image::RgbaImage::from_raw(frame_width, frame_height, pixels)
+            .ok_or_else(|| anyhow::anyhow!("invalid app icon pixel buffer"));
+    }
     let reader = kwikpaste_core::imaging::open(path)?;
 
     #[cfg(target_os = "windows")]

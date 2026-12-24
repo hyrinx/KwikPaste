@@ -425,6 +425,9 @@ async fn rebase_storage_states(core: &CoreInner) -> Result<Settings> {
     core.app_icons.rebase(&core.paths)?;
     core.file_icons.rebase(&core.paths)?;
     core.favicons.rebase(&core.paths)?;
+    if let Err(err) = crate::clipboard::apps_registry::upgrade_legacy_app_icons(core).await {
+        log::warn!("apps registry: legacy icon upgrade after storage rebase failed: {err}");
+    }
     core.apps.load_from_db(core).await?;
 
     Ok(settings)

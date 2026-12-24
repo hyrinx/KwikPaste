@@ -1833,6 +1833,7 @@ impl ClipboardList {
     }
 
     /// 请求一枚按窗口物理尺寸等比缩放的图标；图标缓存独立于隐藏时清空的缩略图缓存。
+    /// 来源应用图标都是多尺寸 ICO，在当前帧同步取帧解码，首帧即可显示。
     fn icon(
         &mut self,
         path: &str,
@@ -1850,13 +1851,31 @@ impl ClipboardList {
             height: physical,
             resize: ResizeMode::Contain,
         };
-        match self
-            .icons
-            .update(cx, |icons, cx| icons.request(key, window, cx))
-        {
-            ImageState::Ready(image) => Visual::Ready(image),
-            ImageState::Loading => Visual::Loading,
-            ImageState::Failed => Visual::Failed,
+        if let Some(state) = self.icons.read(cx).peek(&key) {
+            return match state {
+                ImageState::Ready(image) => Visual::Ready(image),
+                ImageState::Loading => Visual::Loading,
+                ImageState::Failed => Visual::Failed,
+            };
+        }
+        let decoded =
+            kwikpaste_core::clipboard::icon::ico_frame_bgra(std::path::Path::new(path), physical)
+                .map_err(anyhow::Error::from)
+                .and_then(|(width, height, pixels)| {
+                    super::image_cache::render_image_bgra(width, height, pixels)
+                });
+        match decoded {
+            Ok(image) => {
+                self.icons.update(cx, |icons, cx| {
+                    icons.insert_ready(key, image.clone(), window, cx)
+                });
+                Visual::Ready(image)
+            }
+            Err(err) => {
+                log::warn!("app icon {path} could not be decoded: {err:#}");
+                self.icons.update(cx, |icons, _| icons.insert_failed(key));
+                Visual::Failed
+            }
         }
     }
 
@@ -1953,6 +1972,7 @@ impl ClipboardList {
             item.is_favorite,
             copied,
             image.as_ref(),
+            app_icon.as_ref(),
             window,
         );
         let actions = ((hovered || effects.actions > 0.) && !selecting)

@@ -165,7 +165,7 @@ pub struct ClipboardItemRef {
 pub struct ClipboardApp {
     pub id: String,
     pub name: String,
-    /// `app-icons/<hash>.png` 形式的文件名（无分片目录前缀）；无图标则 `None`。
+    /// `app-icons/<hash>.ico` 形式的文件名（无分片目录前缀）；无图标则 `None`。
     pub icon_file: Option<String>,
     pub platform: Platform,
     pub created_at: DateTime<Utc>,

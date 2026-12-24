@@ -18,6 +18,8 @@ pub enum IconName {
     Abc,
     /// `lucide:app-window`：搜索框筛选的来源应用。
     AppWindow,
+    /// `lucide:blocks`：来源应用图标加载中的中性占位。
+    Blocks,
     /// `tabler:apple`：emoji 分类「食物」。
     Apple,
     /// `tabler:ball-football`：emoji 分类「活动」。
@@ -190,6 +192,7 @@ impl IconName {
         Some(match self {
             Self::Abc => "tabler-abc.svg",
             Self::AppWindow => "lucide-app-window.svg",
+            Self::Blocks => "lucide-blocks.svg",
             Self::Apple => "tabler-apple.svg",
             Self::Ball => "tabler-ball-football.svg",
             Self::Bulb => "tabler-bulb.svg",
@@ -372,6 +375,7 @@ mod tests {
         let all = [
             IconName::Check,
             IconName::CircleCheck,
+            IconName::Blocks,
             IconName::ClipboardList,
             IconName::CircleX,
             IconName::Info,
