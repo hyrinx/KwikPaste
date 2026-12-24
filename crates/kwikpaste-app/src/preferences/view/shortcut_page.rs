@@ -691,8 +691,7 @@ impl Preferences {
         let problem_id = id;
         let problem = shortcut_setting_problem(problem_id, &self.settings, self.recording, cx);
         let row = row_frame(first, tokens)
-            .flex_wrap()
-            .child(row_label(title.clone(), SharedString::default(), tokens).min_w(rems(8.)))
+            .child(row_label(title.clone(), SharedString::default(), tokens))
             .child(
                 div()
                     .flex()
@@ -965,13 +964,11 @@ impl Preferences {
             notes.push(self.render_conflict(conflict, cx));
         }
         let row = row_frame(first, tokens)
-            .flex_wrap()
-            .gap_y(space(2.))
             .child(
                 div()
                     .flex()
                     .flex_1()
-                    .min_w(rems(10.))
+                    .min_w_0()
                     .items_center()
                     .gap(space(2.))
                     .child(icon)

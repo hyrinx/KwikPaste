@@ -159,6 +159,13 @@ pub(in crate::preferences) fn row_label(
     description: gpui::SharedString,
     tokens: &SemanticTokens,
 ) -> gpui::Div {
+    // 渐隐目标色与内容区底色一致（浅色用 window，深色用 panel，与 content_background 同源）。
+    let fade_into = if tokens.surface.window.l > tokens.text.primary.l {
+        tokens.surface.window
+    } else {
+        tokens.surface.panel
+    }
+    .alpha(1.);
     div()
         .flex()
         .flex_col()
@@ -166,16 +173,47 @@ pub(in crate::preferences) fn row_label(
         .flex_1()
         .min_w_0()
         .when(!title.is_empty(), |label| {
-            label.child(div().kp_text(TextSize::Sm).child(title))
+            label.child(row_text(title, TextSize::Sm, tokens.text.primary, fade_into))
         })
         .when(!description.is_empty(), |label| {
-            label.child(
-                div()
-                    .kp_text(TextSize::Xs)
-                    .text_color(tokens.text.secondary)
-                    .child(description),
-            )
+            label.child(row_text(
+                description,
+                TextSize::Xs,
+                tokens.text.secondary,
+                fade_into,
+            ))
         })
+}
+
+/// 设置行里的一行文字：单行截断，末端渐隐到 `fade_into`。
+fn row_text(
+    text: gpui::SharedString,
+    size: TextSize,
+    color: Hsla,
+    fade_into: Hsla,
+) -> gpui::Div {
+    let fade_width = space(8.);
+    div()
+        .relative()
+        .w_full()
+        .whitespace_nowrap()
+        .overflow_hidden()
+        .kp_text(size)
+        .text_color(color)
+        .child(text)
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(fade_width)
+                .bg(gpui::linear_gradient(
+                    90.,
+                    gpui::linear_color_stop(fade_into.opacity(0.), 0.),
+                    gpui::linear_color_stop(fade_into, 1.),
+                )),
+        )
 }
 
 /// 在完整设置行下面展示同一条错误提示；引导窗的可滚动设置列表也复用它。
@@ -216,9 +254,7 @@ pub(in crate::preferences) fn setting_row(
     tokens: &SemanticTokens,
 ) -> gpui::AnyElement {
     row_frame(first, tokens)
-        .flex_wrap()
-        .gap_y(space(2.))
-        .child(row_label(title, description, tokens).flex_basis(rems(10.)))
+        .child(row_label(title, description, tokens))
         .children(control.map(|control| {
             div()
                 .flex()

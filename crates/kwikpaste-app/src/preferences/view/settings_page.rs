@@ -642,11 +642,8 @@ impl Preferences {
             .focus_visible(|style| style.bg(tokens.accent.subtle))
             .child(
                 row_frame(first, tokens)
-                    .flex_wrap()
-                    .gap_y(space(2.))
                     .child(
-                        row_label(title, text::setting_description(setting), tokens)
-                            .flex_basis(rems(10.)),
+                        row_label(title, text::setting_description(setting), tokens),
                     )
                     .child(
                         div()
@@ -791,11 +788,8 @@ impl Preferences {
                         ))
                 });
             return row_frame(first, tokens)
-                .flex_wrap()
-                .gap_y(space(2.))
                 .child(
                     row_label(title, description.into(), tokens)
-                        .flex_basis(rems(15.))
                         .when_some(warning, |label, warning| label.child(warning)),
                 )
                 .child(
@@ -1030,33 +1024,21 @@ impl Preferences {
             return control;
         }
         let tokens = theme::semantic(cx);
+
         let full_width = match setting.control {
-            Control::Tiles(
-                schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke,
-            ) => true,
+            Control::Tiles(kind) => match kind {
+                schema::TilesKind::WindowPosition | schema::TilesKind::EmojiCellStroke => true,
+                // 其余网格磁贴在紧凑窗口下占满整行，避免磁贴换行错乱。
+                _ => self.compact_page(window),
+            },
             // 应用选择内嵌整块应用选择器，与其它自定义规则行一样占满整行。
             Control::AppExclusion => true,
-            Control::Tiles(_)
-            | Control::Segmented(_)
-            | Control::Slider { .. }
-            | Control::Retention => self.compact_page(window),
             _ => setting.control.full_width(),
         };
-        // 字号放大时窄列容不下固定宽度输入框，标签至少保留 10 rem，再让输入框换行。
-        let can_wrap = !full_width
-            && matches!(
-                setting.control,
-                Control::Number { .. }
-                    | Control::Select(_)
-                    | Control::GroupSelect
-                    | Control::ShortcutRecorder
-            );
         let label = row_label(title, description, tokens)
             .when(full_width, |label| label.w_full())
-            .when(can_wrap, |label| label.flex_basis(rems(10.)))
             .into_any_element();
         let row = row_frame(first, tokens)
-            .when(can_wrap, |row| row.flex_wrap().gap_y(space(2.)))
             .when(full_width, |row| {
                 row.flex_col().items_start().gap(space(3.))
             })
