@@ -167,6 +167,7 @@ fn image_publication_blocks_storage_mutations_until_capture_is_persisted() {
             &reader,
             &[],
             &mut crate::clipboard::watcher::RepeatFilter::new(Duration::ZERO),
+            &mut false,
         )
         .unwrap();
         let file_name = item.content.clone();

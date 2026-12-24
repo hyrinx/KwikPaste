@@ -152,22 +152,8 @@ impl Drop for PauseGuard {
 /// **先**抓来源应用：Windows 优先用剪贴板所有者，其它情况用前台。自身写回的事件会在 guard 处丢弃，
 /// 但顺序换不得：guard 判定依赖 content_hash，必须先把内容读出来才能判，而读取期间用户可能已经切走前台。
 /// 在监听线程调用；返回的图片发布 guard 必须随记录保留到异步入库完成。
+/// 通过 `empty_clipboard` 回报「系统剪贴板没有可用内容」，供清空恢复开关判断。
 pub(crate) fn capture_change<B: ClipboardBackend>(
-    core: &CoreInner,
-    reader: &ClipboardReader<B>,
-    retry_delays: &[Duration],
-    repeats: &mut RepeatFilter,
-) -> Option<(
-    ClipboardItem,
-    Option<ClipboardApp>,
-    OwnedRwLockReadGuard<()>,
-)> {
-    let mut empty = false;
-    capture_change_inner(core, reader, retry_delays, repeats, &mut empty)
-}
-
-/// 与 [`capture_change`] 相同，额外通过 `empty_clipboard` 回报「系统剪贴板没有可用内容」。
-fn capture_change_inner<B: ClipboardBackend>(
     core: &CoreInner,
     reader: &ClipboardReader<B>,
     retry_delays: &[Duration],
@@ -388,7 +374,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
         self.restore_pending = false;
 
         let mut empty = false;
-        let captured = capture_change_inner(
+        let captured = capture_change(
             &core,
             &self.reader,
             &CLIPBOARD_READ_RETRY_DELAYS,
