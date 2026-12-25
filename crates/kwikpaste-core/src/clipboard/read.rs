@@ -100,10 +100,7 @@ impl<B: ClipboardBackend> ClipboardReader<B> {
             return Ok(true);
         };
         Ok(text.text.trim().is_empty()
-            && text
-                .html
-                .as_deref()
-                .is_none_or(|html| html.trim().is_empty())
+            && text.html.as_deref().is_none_or(html_is_blank)
             && text.rtf.as_deref().is_none_or(|rtf| rtf.trim().is_empty()))
     }
 
@@ -366,6 +363,48 @@ fn text_contains_kind(text: &TextPayload, kind: CaptureKind) -> bool {
         }
         CaptureKind::Files | CaptureKind::Image => false,
     }
+}
+
+/// HTML 只有标签、注释和空白（如 `<p> </p>` 及 Windows CF_HTML 外壳）时算作空。
+/// `<img>` 等自带内容的标签不算空，避免把富文本图片误判为剪贴板已清空。
+fn html_is_blank(html: &str) -> bool {
+    let mut rest = html;
+    while let Some(open) = rest.find('<') {
+        if !html_text_is_blank(&rest[..open]) {
+            return false;
+        }
+        let Some(close) = rest[open..].find('>') else {
+            return false;
+        };
+        let tag = &rest[open + 1..open + close];
+        let name = tag
+            .split(|c: char| c.is_whitespace() || c == '/' || c == '>')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if matches!(
+            name.as_str(),
+            "img" | "svg" | "canvas" | "video" | "audio" | "object" | "embed" | "iframe"
+        ) {
+            return false;
+        }
+        rest = &rest[open + close + 1..];
+    }
+    html_text_is_blank(rest)
+}
+
+fn html_text_is_blank(text: &str) -> bool {
+    if text.chars().all(char::is_whitespace) {
+        return true;
+    }
+    let mut normalized = text.to_owned();
+    for entity in [
+        "&nbsp;", "&#160;", "&#xA0;", "&#xa0;", "&ensp;", "&emsp;", "&thinsp;", "&#8201;",
+        "&#8202;",
+    ] {
+        normalized = normalized.replace(entity, " ");
+    }
+    normalized.chars().all(char::is_whitespace)
 }
 
 #[cfg(test)]
@@ -703,6 +742,21 @@ mod tests {
         }));
         assert!(!cleared(MemoryState {
             files: Some(vec!["C:/a.txt".to_owned()]),
+            ..MemoryState::default()
+        }));
+        assert!(cleared(MemoryState {
+            html: Some(
+                "<html>\r\n<body>\r\n<!--StartFragment--><p>&nbsp;</p><!--EndFragment-->\r\n</body>\r\n</html>"
+                    .to_owned()
+            ),
+            ..MemoryState::default()
+        }));
+        assert!(!cleared(MemoryState {
+            html: Some("<p><img src=\"file:///C:/a.png\"></p>".to_owned()),
+            ..MemoryState::default()
+        }));
+        assert!(!cleared(MemoryState {
+            html: Some("<p>hello</p>".to_owned()),
             ..MemoryState::default()
         }));
     }
