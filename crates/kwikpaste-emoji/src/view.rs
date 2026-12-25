@@ -40,8 +40,8 @@ const TAU_S: f32 = 0.030;
 const WHEEL_LINE: f32 = 100. / 3.;
 /// 一列占用的步长。
 const CELL_STEP: f32 = CELL + CELL_GAP;
-/// 网格左右内边距默认值：与剪贴板卡片风格一致（宿主按列表风格同步，无间风格 12）。
-const DEFAULT_CONTENT_PADDING: f32 = 20.;
+/// 网格左右内边距默认值：与面板内容列一致（12），宿主按剪贴板列表风格同步。
+const DEFAULT_CONTENT_PADDING: f32 = 12.;
 
 /// 平滑滚动的每帧状态：滚轮目标增量的剩余量与上帧时间（与剪贴板列表同款）。
 struct Motion {
@@ -211,7 +211,7 @@ pub struct EmojiView {
     columns: usize,
     /// 指针下的格子（行号、列号）：底栏据此显示「第 N / 总数 项 · 名称」。行集合重建后失效。
     hovered: Option<(usize, usize)>,
-    /// 网格左右内边距（设计 px）：宿主同步剪贴板列表的卡片边距（无间 12 / 卡片 20）。
+    /// 网格左右内边距（设计 px）：与剪贴板列表的内容列对齐（卡片与无间风格都是 12）。
     content_padding_x: f32,
     /// 上次渲染构建的行（渲染行回调按行号取）。
     rows: Vec<Row>,
@@ -566,7 +566,7 @@ impl EmojiView {
         }
     }
 
-    /// 网格左右内边距跟随宿主剪贴板列表（无间 12 / 卡片 20），保持两个页面的视觉边距一致。
+    /// 网格左右内边距与剪贴板列表的内容列对齐（卡片 12 / 无间 12），保持两个页面的视觉边距一致。
     pub fn set_content_padding_x(&mut self, padding: f32, cx: &mut Context<Self>) {
         let padding = padding.max(0.);
         if self.content_padding_x != padding {

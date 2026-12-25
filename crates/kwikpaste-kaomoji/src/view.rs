@@ -30,8 +30,8 @@ use crate::{
 const CHIP_HEIGHT: f32 = 32.;
 /// 每次渲染一个区块里的条目数远小于 1000，用它生成条目元素 id。
 const SECTION_STRIDE: usize = 1000;
-/// 网格左右内边距默认值：与剪贴板卡片风格一致（宿主按列表风格同步，无间 12）。
-const DEFAULT_CONTENT_PADDING: f32 = 20.;
+/// 网格左右内边距默认值：与面板内容列一致（12），宿主按剪贴板列表风格同步。
+const DEFAULT_CONTENT_PADDING: f32 = 12.;
 /// 平滑滚动的基准时间常数（秒）：与剪贴板列表、表情视图同一套动画参数。
 const TAU_S: f32 = 0.030;
 /// 滚轮一行的距离（设计 px）：与 Chromium 在 Windows 上相同（100/3 px）。
@@ -181,6 +181,7 @@ pub struct KaomojiView {
     scroll: ScrollHandle,
     /// 指针下的条目（底栏据此显示分类与名称）。
     hovered: Option<HoverInfo>,
+    /// 网格左右内边距（设计 px）：与剪贴板列表的内容列对齐（卡片与无间风格都是 12）。
     content_padding_x: f32,
     /// 下次渲染后要定位到的分类锚点。
     pending: Option<KaomojiCategoryId>,
@@ -215,7 +216,7 @@ impl KaomojiView {
         }
     }
 
-    /// 网格左右内边距跟随宿主剪贴板列表（无间 12 / 卡片 20）。
+    /// 网格左右内边距与剪贴板列表的内容列对齐（卡片 12 / 无间 12），保持两个页面的视觉边距一致。
     pub fn set_content_padding_x(&mut self, padding: f32, cx: &mut Context<Self>) {
         let padding = padding.max(0.);
         if self.content_padding_x != padding {

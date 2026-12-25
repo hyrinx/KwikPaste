@@ -961,7 +961,8 @@ impl ClipboardPanel {
         self.sync_kaomoji_padding(cx);
     }
 
-    /// 表情网格的左右内边距跟随剪贴板列表风格（无间 12 / 卡片 20），两个页面的视觉边距一致。
+    /// 表情网格的左右内边距与剪贴板卡片对齐：卡片风格取卡片外边距、无间风格取卡片内容
+    /// 内边距（两种风格下都是 12），与页头 / 分组栏 / 底栏是同一内容列，页间边距一致。
     fn sync_emoji_padding(&self, cx: &mut Context<Self>) {
         let Some(emoji) = &self.emoji else {
             return;
@@ -969,12 +970,16 @@ impl ClipboardPanel {
         let padding = {
             let settings = self.list.read(cx).settings();
             let layout = LayoutSpec::from_settings(&settings.clipboard.display);
-            layout.item_padding_x + layout.card_padding_x
+            if layout.seamless {
+                layout.card_padding_x
+            } else {
+                layout.item_padding_x
+            }
         };
         emoji.update(cx, |view, cx| view.set_content_padding_x(padding, cx));
     }
 
-    /// 颜文字条目的左右内边距跟随剪贴板列表风格。
+    /// 颜文字网格的左右内边距与剪贴板卡片对齐（同 [`Self::sync_emoji_padding`]）。
     fn sync_kaomoji_padding(&self, cx: &mut Context<Self>) {
         let Some(kaomoji) = &self.kaomoji else {
             return;
@@ -982,7 +987,11 @@ impl ClipboardPanel {
         let padding = {
             let settings = self.list.read(cx).settings();
             let layout = LayoutSpec::from_settings(&settings.clipboard.display);
-            layout.item_padding_x + layout.card_padding_x
+            if layout.seamless {
+                layout.card_padding_x
+            } else {
+                layout.item_padding_x
+            }
         };
         kaomoji.update(cx, |view, cx| view.set_content_padding_x(padding, cx));
     }
