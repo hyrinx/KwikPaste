@@ -15,10 +15,9 @@ pub use helper::{run_helper, set_helper_exe};
 
 use image::{ColorType, ImageEncoder, ImageFormat, codecs::png::PngEncoder};
 
-/// App 图标 / 文件类型图标统一默认像素尺寸。
-/// 256 覆盖 Retina 下 ~96–128pt 高清显示（列表卡片 + 拖拽预览同源），
-/// 单张 PNG ~20–60KB；按文件类型缓存，整库通常几十张，总占用可忽略。
-const DEFAULT_ICON_PIXEL_SIZE: u32 = 256;
+/// 文件类型图标 PNG 的默认像素尺寸：列表卡片 20px、预览窗 24px，2x 屏下 48px 封顶，64px 留余量。
+/// 来源应用图标另走 `app_icon_ico`，需要完整的 256px 源图派生多尺寸帧，不在此列。
+const DEFAULT_ICON_PIXEL_SIZE: u32 = 64;
 
 /// 目录的 icon 缓存 key。`<>` 是 macOS/Windows 文件名非法字符，不会与真实路径撞 key。
 pub const DIR_CACHE_KEY: &str = "<dir>";

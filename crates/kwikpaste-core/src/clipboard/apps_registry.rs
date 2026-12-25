@@ -20,6 +20,9 @@ use crate::error::{AppError, Result};
 use crate::platform::{FrontmostApp, ScannedApp};
 use crate::root::CoreInner;
 
+/// 来源应用图标需要完整的 256px 源图：多尺寸 ICO 的最大帧与 256px 回退都取自它。
+const APP_ICON_PIXEL_SIZE: u32 = 256;
+
 #[derive(Clone, Default)]
 pub struct AppsRegistry {
     cache: Arc<RwLock<HashMap<String, ClipboardApp>>>,
@@ -139,7 +142,7 @@ pub fn materialize_source(
     let icon_file = src
         .icon_source
         .as_deref()
-        .and_then(|path| icon_png(path, None))
+        .and_then(|path| icon_png(path, Some(APP_ICON_PIXEL_SIZE)))
         .and_then(|bytes| match store.store_app_icon(&bytes) {
             Ok(name) => Some(name),
             Err(err) => {
@@ -228,7 +231,7 @@ fn materialize_metas(core: &CoreInner, metas: Vec<ScannedApp>) -> Vec<ClipboardA
             None => meta
                 .path
                 .as_deref()
-                .and_then(|path| icon_png(path, None))
+                .and_then(|path| icon_png(path, Some(APP_ICON_PIXEL_SIZE)))
                 .as_deref()
                 .and_then(|bytes| match core.app_icons.store_app_icon(bytes) {
                     Ok(name) => Some(name),
