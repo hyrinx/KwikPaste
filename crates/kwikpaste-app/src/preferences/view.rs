@@ -209,8 +209,10 @@ struct Preferences {
     groups: Vec<kwikpaste_core::presenter::ClipboardGroup>,
     /// 自动归组规则行显示应用名用；有规则时打开窗口取一次，编辑规则时更新。
     auto_group_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
-    /// 快捷键停用规则页内嵌的应用选择列表；打开窗口时与编辑时共用。
+    /// 收录换行合并与来源排除内嵌的应用选择列表（实时进程 + 数据库已知应用）。
     all_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
+    /// 实时检测到的运行中应用；渲染停用规则时再并入 settings 中已勾选的项。
+    running_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
     pause_apps_search: TextInput,
     _pause_apps_search_subscription: Subscription,
     /// 分类标签颜色输入框，按标签种类索引。

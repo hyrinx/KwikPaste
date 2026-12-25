@@ -524,6 +524,7 @@ impl Preferences {
             groups: Vec::new(),
             auto_group_apps: Vec::new(),
             all_apps: Vec::new(),
+            running_apps: Vec::new(),
             pause_apps_search,
             _pause_apps_search_subscription: pause_apps_search_subscription,
             tag_colors,
@@ -583,19 +584,33 @@ impl Preferences {
         .detach();
     }
 
-    /// 「在这些应用中停用快捷键」的内嵌应用列表：窗口存活期间取一次，供搜索和勾选。
+    /// 内嵌应用选择列表：全量已知应用供收录与来源排除，实时运行中应用供快捷键停用规则。
     pub(super) fn refresh_all_apps(&self, cx: &mut Context<Self>) {
         let Some(core) = core_host::core(cx).cloned() else {
             return;
         };
-        cx.spawn(async move |this, cx| match core.list_all_apps().await {
-            Ok(apps) => {
-                let _ = this.update(cx, |this, cx| {
-                    this.all_apps = apps;
-                    cx.notify();
-                });
-            }
-            Err(error) => log::warn!("could not load pause apps: {error:#}"),
+        cx.spawn(async move |this, cx| {
+            let (all, running) =
+                futures::future::join(core.list_all_apps(), core.list_running_apps()).await;
+            let all = match all {
+                Ok(apps) => apps,
+                Err(error) => {
+                    log::warn!("could not load known apps: {error:#}");
+                    return;
+                }
+            };
+            let running = match running {
+                Ok(apps) => apps,
+                Err(error) => {
+                    log::warn!("could not load running apps: {error:#}");
+                    return;
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.all_apps = all;
+                this.running_apps = running;
+                cx.notify();
+            });
         })
         .detach();
     }

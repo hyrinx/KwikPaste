@@ -1845,6 +1845,7 @@
     "pauseApps": {
       "loading": "正在读取应用…",
       "noMatch": "没有匹配的应用",
+      "empty": "没有可显示的应用",
       "searchPlaceholder": "搜索应用名或路径"
     },
     "panel": {

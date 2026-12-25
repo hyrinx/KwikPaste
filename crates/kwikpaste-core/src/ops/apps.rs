@@ -84,6 +84,25 @@ impl Core {
         .await
     }
 
+    /// 本次实时枚举到的运行中应用，不合并数据库里留存的来源应用；同一应用的多个安装版本只列最新的
+    /// 那个（勾选与命中都按应用比较，见 [`crate::app_ids`]），按名称排序。
+    pub async fn list_running_apps(&self) -> Result<Vec<ClipboardAppView>> {
+        if self.0.fixture_apps {
+            return Ok(selftest_apps());
+        }
+
+        let core = self.clone();
+        self.hop(async move {
+            let mut apps = merge_app_versions(refresh_running_apps(&core.0).await?);
+            sort_clipboard_apps(&mut apps);
+            Ok(apps
+                .into_iter()
+                .map(|app| build_clipboard_app_view(&core.0.app_icons, app))
+                .collect())
+        })
+        .await
+    }
+
     /// 历史记录里出现过的来源应用（搜索框的应用筛选），最近复制过的在前。同一应用的多个安装版本
     /// 合成一项，名称和图标取最近的版本，`ids` 列出全部版本供查询使用。
     pub async fn list_history_apps(&self) -> Result<Vec<HistoryApp>> {
