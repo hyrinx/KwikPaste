@@ -207,6 +207,15 @@ fn collect(
         "extensions":extensions,"settingsChanged":changed,
         "quickPaste":settings.shortcuts.quick_paste,"doubleTapSide":settings.shortcuts.double_tap.side
     });
+    #[cfg(target_os = "windows")]
+    if settings.shortcuts.win_v {
+        let activity = kwikpaste_os::win::win_v::activity();
+        diagnostics["winVActivity"] = json!({
+            "takenSecondsAgo": activity.taken_seconds_ago,
+            "pausedSecondsAgo": activity.paused_seconds_ago,
+            "injectedSecondsAgo": activity.injected_seconds_ago,
+        });
+    }
     let home = profile_directory();
     let username = std::env::var(if cfg!(target_os = "windows") {
         "USERNAME"
@@ -337,6 +346,7 @@ mod tests {
         assert!(draft.payload.settings.is_object());
         assert_eq!(draft.payload.diagnostics["clipboard"]["itemCount"], 0);
         assert!(draft.payload.diagnostics["settingsChanged"].is_object());
+        assert!(draft.payload.diagnostics.get("winVActivity").is_none());
         assert!(draft.payload.diagnostics["system"]["cpuThreads"].as_u64() > Some(0));
         assert_eq!(
             body(&draft, "test".into(), String::new()).unwrap(),
@@ -347,6 +357,8 @@ mod tests {
             b"broken json",
         )
         .unwrap();
+        let mut settings = settings;
+        settings.shortcuts.win_v = true;
         let draft = collect(
             &core,
             &settings,
@@ -359,6 +371,13 @@ mod tests {
         assert!(draft.payload.settings.is_null());
         assert!(draft.payload.diagnostics["clipboard"]["itemCount"].is_null());
         assert!(draft.payload.diagnostics["hotkeys"].is_null());
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            draft.payload.diagnostics["winVActivity"],
+            json!({"takenSecondsAgo": null, "pausedSecondsAgo": null, "injectedSecondsAgo": null})
+        );
+        #[cfg(target_os = "macos")]
+        assert!(draft.payload.diagnostics.get("winVActivity").is_none());
         futures::executor::block_on(core.shutdown()).unwrap();
     }
 }
