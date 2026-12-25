@@ -21,7 +21,8 @@
       "image": "image",
       "link": "link",
       "text": "text",
-      "video": "video"
+      "video": "video",
+      "email": "Email"
     },
     "category": "No {{category}} items yet",
     "clearFilters": "Clear filters",
@@ -46,13 +47,6 @@
   "filter": {
     "apps": "Source app",
     "clear": "Clear filters",
-    "kinds": {
-      "color": "Color",
-      "email": "Email",
-      "link": "Link",
-      "path": "Path",
-      "rich": "Rich text"
-    },
     "noApps": "No source apps recorded yet",
     "remove": "Remove filter \"{{name}}\"",
     "since": {
@@ -98,7 +92,8 @@
     "showInBar": "Show \"{{name}}\" in the group bar",
     "text": "Text",
     "useCustomIcon": "Use custom SVG",
-    "video": "Video"
+    "video": "Video",
+    "email": "Email"
   },
   "header": {
     "layoutSingle": "Switch to single column",

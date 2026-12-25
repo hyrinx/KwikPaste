@@ -1332,6 +1332,7 @@ impl ClipboardPanel {
             PanelEvent::Hidden => {
                 self.header.update(cx, |header, cx| {
                     header.set_editing(false, cx);
+                    header.set_type_panel_open(false, cx);
                     header.release_icons(window, cx);
                 });
                 // 表情图片在这里整批归还：隐藏时不在 render 中，动图集是安全的。
@@ -1444,6 +1445,7 @@ impl ClipboardPanel {
                     WindowOpenCategorySelection::Document => {
                         filter.category = Some(Category::Document)
                     }
+                    WindowOpenCategorySelection::Email => filter.category = Some(Category::Email),
                 }
                 let group = window_settings.select_group_on_open.as_str();
                 if group == WINDOW_OPEN_SELECTION_ALL {
@@ -1495,6 +1497,16 @@ impl ClipboardPanel {
         // 表情 / 颜文字页面没有可逐层退出的内部状态，Esc 直接回列表（再按才隐藏窗口）。
         if self.page != PanelPage::Clipboard {
             self.set_page(PanelPage::Clipboard, window, cx);
+            return;
+        }
+        // 类型筛选弹窗张着时先收它。
+        if self.header.update(cx, |header, cx| {
+            let open = header.type_panel_open();
+            if open {
+                header.set_type_panel_open(false, cx);
+            }
+            open
+        }) {
             return;
         }
         let current = self.current();
@@ -1731,6 +1743,20 @@ impl Render for ClipboardPanel {
                 panel.edit_group(None, window, cx);
             })))
             .child(self.header.clone());
+
+        // 类型筛选弹窗锚定在窗口底部居中：锚点是一条零高度的通栏横条，横条本身不接收事件。
+        let type_popover = self
+            .header
+            .update(cx, |header, cx| header.render_type_popover(cx));
+        let root = root.child(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(gpui::px(0.))
+                .child(type_popover),
+        );
 
         // 按下列表区或工具栏就把搜索作用交给这一栏：Windows 面板从不激活，GPUI 不发焦点事件，
         // `on_focus_in` 不会触发。

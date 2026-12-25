@@ -6,8 +6,8 @@ use std::{rc::Rc, sync::Arc};
 use gpui::{
     Anchor, AnyElement, App, Context, DismissEvent, Div, ElementId, Entity, Focusable as _,
     ImageSource, InteractiveElement, Interactivity, IntoElement, MouseButton, ParentElement,
-    Pixels, Rems, RenderImage, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement,
-    Styled, Window, div, img, prelude::FluentBuilder as _,
+    Pixels, Rems, RenderImage, RenderOnce, SharedString, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, Window, div, img, prelude::FluentBuilder as _,
 };
 use gpui_base::Selectable;
 use gpui_component::{
@@ -467,3 +467,131 @@ impl IntoElement for MenuTrigger {
 }
 
 impl DropdownMenu for MenuTrigger {}
+
+/// 受控弹层：`open` 由调用方持有，点击外部或 Esc 时通过 `on_close` 通知调用方把自己置回关闭。
+///
+/// 内容由 `build` 返回，按触发元素左下角对齐展开；与 [`MenuTrigger::dropdown`] 不同，
+/// 弹层内容不依赖菜单项模型，适合网格、面板这类自定义内容。
+/// 弹层开合与内容构建的回调签名。
+type PopoverCallback = Rc<dyn Fn(&mut Window, &mut App)>;
+type PopoverContent = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+#[derive(IntoElement)]
+pub struct PopoverPanel {
+    id: ElementId,
+    open: bool,
+    on_close: PopoverCallback,
+    on_open: Option<PopoverCallback>,
+    trigger: Option<PopoverTrigger>,
+    content: Option<PopoverContent>,
+    anchor: Anchor,
+}
+
+/// `Popover::trigger` 要求触发元素实现 `Selectable`；这里给任意元素补一个不改变外观的实现。
+struct PopoverTrigger {
+    element: AnyElement,
+    selected: bool,
+}
+
+impl Selectable for PopoverTrigger {
+    fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        self.selected
+    }
+
+    fn open(self, _: bool) -> Self {
+        self
+    }
+}
+
+impl IntoElement for PopoverTrigger {
+    type Element = AnyElement;
+
+    fn into_element(self) -> Self::Element {
+        self.element
+    }
+}
+
+impl PopoverPanel {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            open: false,
+            on_close: Rc::new(|_, _| {}),
+            on_open: None,
+            trigger: None,
+            content: None,
+            anchor: Anchor::TopLeft,
+        }
+    }
+
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn on_close(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_close = Rc::new(handler);
+        self
+    }
+
+    /// 弹层自己请求打开（点击触发区域）时回调；受控调用方据此把 `open` 置回 true。
+    pub fn on_open(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_open = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn trigger(mut self, trigger: impl IntoElement) -> Self {
+        self.trigger = Some(PopoverTrigger {
+            element: trigger.into_any_element(),
+            selected: false,
+        });
+        self
+    }
+
+    pub fn content(
+        mut self,
+        build: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.content = Some(Rc::new(build));
+        self
+    }
+
+    pub fn anchor(mut self, anchor: Anchor) -> Self {
+        self.anchor = anchor;
+        self
+    }
+}
+
+impl RenderOnce for PopoverPanel {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let on_close = self.on_close;
+        let on_open = self.on_open;
+        let content = self.content;
+        Popover::new(ElementId::NamedChild(Arc::new(self.id), "popover".into()))
+            .appearance(false)
+            .overlay_closable(true)
+            .anchor(self.anchor)
+            .open(self.open)
+            .on_open_change(move |open, window, cx| {
+                if *open {
+                    if let Some(on_open) = &on_open {
+                        on_open(window, cx);
+                    }
+                } else {
+                    on_close(window, cx);
+                }
+            })
+            .when_some(self.trigger, |popover, trigger| popover.trigger(trigger))
+            .content(move |_, window, cx| {
+                content
+                    .as_ref()
+                    .map(|build| build(window, cx))
+                    .unwrap_or_else(|| div().into_any_element())
+            })
+    }
+}

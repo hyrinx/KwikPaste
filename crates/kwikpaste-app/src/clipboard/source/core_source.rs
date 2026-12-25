@@ -64,6 +64,8 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
         search,
     } = &query.filter;
 
+    let selected_types = crate::clipboard::model::filter::type_query(&search.types);
+
     ClipboardItemQuery {
         // 图片、视频、文档按 sub_kind 语义筛选，显式 kind 留空（与 core 的 `group` 取值一致）。
         kind: category.and_then(|category| (!category.file_sub_kind()).then(|| category.kind())),
@@ -81,6 +83,7 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             Some(Category::Video) => ClipboardGroupFilter::Video,
             Some(Category::Document) => ClipboardGroupFilter::Document,
             Some(Category::Cloud) => ClipboardGroupFilter::Cloud,
+            Some(Category::Email) => ClipboardGroupFilter::Email,
             None => ClipboardGroupFilter::All,
         }),
         keyword: (!keyword.is_empty()).then(|| keyword.to_string()),
@@ -89,18 +92,8 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             .iter()
             .flat_map(|app| app.ids.iter().map(|id| id.to_string()))
             .collect(),
-        sub_kinds: search
-            .kinds
-            .iter()
-            .flat_map(|kind| kind.sub_kinds())
-            .copied()
-            .collect(),
-        kinds: search
-            .kinds
-            .iter()
-            .filter(|kind| kind.is_rich())
-            .flat_map(|_| [ItemKind::Html, ItemKind::Rtf])
-            .collect(),
+        sub_kinds: selected_types.sub_kinds,
+        kinds: selected_types.kinds,
         created_since: search.since.map(|since| since.start(chrono::Local::now())),
         sort: query.sort,
         limit: i64::try_from(query.limit).unwrap_or(i64::MAX),

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Days, Local, NaiveTime, Utc};
+use kwikpaste_core::clipboard::TagKind;
 use kwikpaste_core::settings::GroupBarEntry;
 
 use super::item::{ItemKind, ListItem, SubKind};
@@ -37,13 +38,29 @@ pub enum Category {
     Cloud,
     Video,
     Document,
+    Email,
 }
 
 impl Category {
+    /// 从内置分组按钮还原分类；收藏与「全部」不是分类，返回 `None`。
+    pub fn from_entry(entry: GroupBarEntry) -> Option<Self> {
+        match entry {
+            GroupBarEntry::Favorite => None,
+            GroupBarEntry::Text => Some(Self::Text),
+            GroupBarEntry::Image => Some(Self::Image),
+            GroupBarEntry::Files => Some(Self::Files),
+            GroupBarEntry::Link => Some(Self::Link),
+            GroupBarEntry::Cloud => Some(Self::Cloud),
+            GroupBarEntry::Video => Some(Self::Video),
+            GroupBarEntry::Document => Some(Self::Document),
+            GroupBarEntry::Email => Some(Self::Email),
+        }
+    }
+
     /// 分类里记录的类型。
     pub fn kind(self) -> ItemKind {
         match self {
-            Self::Text | Self::Link | Self::Cloud => ItemKind::Text,
+            Self::Text | Self::Link | Self::Cloud | Self::Email => ItemKind::Text,
             Self::Image => ItemKind::Image,
             Self::Files | Self::Video | Self::Document => ItemKind::Files,
         }
@@ -59,8 +76,9 @@ impl Category {
         match self {
             Self::Link => item
                 .sub_kind
-                .is_some_and(|sub| TextKind::Link.sub_kinds().contains(&sub)),
+                .is_some_and(|sub| filter_sub_kinds(FilterType::Link).contains(&sub)),
             Self::Cloud => item.sub_kind == Some(SubKind::Cloud),
+            Self::Email => item.sub_kind == Some(SubKind::Email),
             Self::Image => item.sub_kind == Some(SubKind::Image),
             Self::Video => item.sub_kind == Some(SubKind::Video),
             Self::Document => item.sub_kind == Some(SubKind::Document),
@@ -87,16 +105,7 @@ impl Category {
 
 /// 分组栏按钮对应的分类；收藏不是分类。
 pub fn entry_category(entry: GroupBarEntry) -> Option<Category> {
-    match entry {
-        GroupBarEntry::Favorite => None,
-        GroupBarEntry::Text => Some(Category::Text),
-        GroupBarEntry::Image => Some(Category::Image),
-        GroupBarEntry::Files => Some(Category::Files),
-        GroupBarEntry::Link => Some(Category::Link),
-        GroupBarEntry::Cloud => Some(Category::Cloud),
-        GroupBarEntry::Video => Some(Category::Video),
-        GroupBarEntry::Document => Some(Category::Document),
-    }
+    Category::from_entry(entry)
 }
 
 /// 分组栏上显示的分类，按设置的顺序。
@@ -132,34 +141,61 @@ impl Since {
     }
 }
 
-/// 搜索框筛选里的类型：文本的子类型，富文本包括 RTF 和 HTML。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TextKind {
-    Link,
-    Email,
-    Color,
-    Path,
-    Rich,
+/// 搜索框类型筛选弹窗里的一项：与卡片分类标签 [`TagKind`] 一一对应，弹窗展示的名称、表情、
+/// 颜色都按它查，因此这里不再维护另一套类型枚举。
+pub type FilterType = TagKind;
+
+/// 选这一项时匹配的子类型（与 `sub_kind` 列比较）。`TagKind` 定义在 core，不能在本 crate
+/// 给它写 inherent impl，所以用自由函数承载筛选语义。
+pub fn filter_sub_kinds(kind: FilterType) -> &'static [SubKind] {
+    match kind {
+        TagKind::Link => &[SubKind::Url],
+        TagKind::Cloud => &[SubKind::Cloud],
+        TagKind::Email => &[SubKind::Email],
+        TagKind::Color => &[SubKind::Color],
+        TagKind::Path => &[SubKind::Path],
+        TagKind::Image => &[SubKind::Image],
+        TagKind::Video => &[SubKind::Video],
+        TagKind::Audio => &[SubKind::Audio],
+        TagKind::Document => &[SubKind::Document],
+        TagKind::Archive => &[SubKind::Archive],
+        TagKind::Code => &[SubKind::Code],
+        TagKind::Executable => &[SubKind::Executable],
+        TagKind::Font => &[SubKind::Font],
+        TagKind::Design => &[SubKind::Design],
+        TagKind::Files => &[SubKind::Files],
+        TagKind::Directory => &[SubKind::Directory],
+    }
 }
 
-impl TextKind {
-    pub const ALL: [Self; 5] = [Self::Link, Self::Email, Self::Color, Self::Path, Self::Rich];
+/// 某一类筛选对应的查询条件：语义子类型走 `sub_kind`，纯文本走记录格式 `kind`。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TypeQuery {
+    pub sub_kinds: Vec<SubKind>,
+    pub kinds: Vec<ItemKind>,
+}
 
-    /// 语义子类型；富文本按格式筛选，不占这一维。
-    pub fn sub_kinds(self) -> &'static [SubKind] {
-        match self {
-            Self::Link => &[SubKind::Url, SubKind::Cloud],
-            Self::Email => &[SubKind::Email],
-            Self::Color => &[SubKind::Color],
-            Self::Path => &[SubKind::Path],
-            Self::Rich => &[],
+/// 选这一项时匹配的记录格式（与 `kind` 列比较）：目前各类型都靠 `sub_kind` 区分。
+pub fn filter_formats(_kind: FilterType) -> &'static [ItemKind] {
+    &[]
+}
+
+/// 把若干筛选类型合并成一条查询条件：同维度取并集（core 对 `sub_kinds` 与 `kinds` 也取或）。
+pub fn type_query(types: &[FilterType]) -> TypeQuery {
+    let mut query = TypeQuery::default();
+    for &kind in types {
+        for sub_kind in filter_sub_kinds(kind) {
+            if !query.sub_kinds.contains(sub_kind) {
+                query.sub_kinds.push(*sub_kind);
+            }
+        }
+        for format in filter_formats(kind) {
+            if !query.kinds.contains(format) {
+                query.kinds.push(*format);
+            }
         }
     }
-
-    /// 富文本按格式维度筛选。
-    pub fn is_rich(self) -> bool {
-        self == Self::Rich
-    }
+    query
 }
 
 /// 历史记录里出现过的来源应用（core `HistoryApp`）：同一应用的各安装版本合成一项。
@@ -175,12 +211,13 @@ pub struct SourceApp {
 pub struct SearchFilters {
     pub since: Option<Since>,
     pub apps: Vec<SourceApp>,
-    pub kinds: Vec<TextKind>,
+    /// 弹窗里选中的类型（可多选，勾选顺序即展示顺序）；空表示不限。
+    pub types: Vec<FilterType>,
 }
 
 impl SearchFilters {
     pub fn is_empty(&self) -> bool {
-        self.since.is_none() && self.apps.is_empty() && self.kinds.is_empty()
+        self.since.is_none() && self.apps.is_empty() && self.types.is_empty()
     }
 
     /// 选中或取消一个应用（按 id 集合比较）。
@@ -192,11 +229,19 @@ impl SearchFilters {
         }
     }
 
-    pub fn toggle_kind(&mut self, kind: TextKind) {
-        if let Some(index) = self.kinds.iter().position(|it| *it == kind) {
-            self.kinds.remove(index);
+    /// 选中或取消一个类型；保持弹窗里的固定顺序（`TagKind::ALL`），与点击先后无关。
+    pub fn toggle_type(&mut self, kind: FilterType) {
+        if let Some(index) = self.types.iter().position(|it| *it == kind) {
+            self.types.remove(index);
         } else {
-            self.kinds.push(kind);
+            self.types.push(kind);
+            let order = |value: FilterType| {
+                TagKind::ALL
+                    .iter()
+                    .position(|candidate| *candidate == value)
+                    .unwrap_or(usize::MAX)
+            };
+            self.types.sort_by_key(|kind| order(*kind));
         }
     }
 
@@ -217,12 +262,12 @@ impl SearchFilters {
             return false;
         }
 
-        self.kinds.is_empty()
-            || self.kinds.iter().any(|kind| {
-                kind.is_rich() && item.kind.is_rich()
+        self.types.is_empty()
+            || self.types.iter().any(|kind| {
+                filter_formats(*kind).contains(&item.kind)
                     || item
                         .sub_kind
-                        .is_some_and(|sub| kind.sub_kinds().contains(&sub))
+                        .is_some_and(|sub| filter_sub_kinds(*kind).contains(&sub))
             })
     }
 }
@@ -381,7 +426,7 @@ mod tests {
         let all = bar_categories(&GroupBarEntry::ALL);
         let none = ListFilter::default();
         assert_eq!(none.adjacent_category(true, &all), Some(Category::Text));
-        assert_eq!(none.adjacent_category(false, &all), Some(Category::Cloud));
+        assert_eq!(none.adjacent_category(false, &all), Some(Category::Email));
 
         let image = ListFilter {
             category: Some(Category::Image),
@@ -396,12 +441,12 @@ mod tests {
         };
         assert_eq!(link.adjacent_category(true, &all), Some(Category::Video));
 
-        let cloud = ListFilter {
-            category: Some(Category::Cloud),
+        let email = ListFilter {
+            category: Some(Category::Email),
             ..ListFilter::default()
         };
         assert_eq!(
-            cloud.adjacent_category(true, &all),
+            email.adjacent_category(true, &all),
             Some(Category::Text),
             "wraps"
         );
@@ -418,9 +463,9 @@ mod tests {
         assert_eq!(none.adjacent_category(true, &[]), None);
     }
 
-    /// 网盘在分类顺序末尾：链接往右是视频，视频往右是文档，文档往右是网盘，网盘往右回到文本。
+    /// 邮箱在分类顺序末尾：文档往右是网盘，网盘往右是邮箱，邮箱往右回到文本。
     #[test]
-    fn cloud_category_is_at_the_end_of_the_cycle() {
+    fn email_category_is_at_the_end_of_the_cycle() {
         let all = bar_categories(&GroupBarEntry::ALL);
         let files = ListFilter {
             category: Some(Category::Files),
@@ -457,11 +502,17 @@ mod tests {
             category: Some(Category::Cloud),
             ..ListFilter::default()
         };
-        assert_eq!(cloud.adjacent_category(true, &all), Some(Category::Text));
+        assert_eq!(cloud.adjacent_category(true, &all), Some(Category::Email));
         assert_eq!(
             cloud.adjacent_category(false, &all),
             Some(Category::Document)
         );
+        let email = ListFilter {
+            category: Some(Category::Email),
+            ..ListFilter::default()
+        };
+        assert_eq!(email.adjacent_category(true, &all), Some(Category::Text));
+        assert_eq!(email.adjacent_category(false, &all), Some(Category::Cloud));
     }
 
     #[test]

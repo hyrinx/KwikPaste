@@ -21,7 +21,8 @@
       "image": "图片",
       "link": "链接",
       "text": "文本",
-      "video": "视频"
+      "video": "视频",
+      "email": "邮箱"
     },
     "category": "暂无{{category}}记录",
     "clearFilters": "清除筛选条件",
@@ -46,13 +47,6 @@
   "filter": {
     "apps": "来源应用",
     "clear": "清除筛选",
-    "kinds": {
-      "color": "颜色",
-      "email": "邮箱",
-      "link": "链接",
-      "path": "路径",
-      "rich": "富文本"
-    },
     "noApps": "还没有记录到来源应用",
     "remove": "移除筛选「{{name}}」",
     "since": {
@@ -98,7 +92,8 @@
     "showInBar": "在分组栏显示「{{name}}」",
     "text": "文本",
     "useCustomIcon": "使用自定义 SVG",
-    "video": "视频"
+    "video": "视频",
+    "email": "邮箱"
   },
   "header": {
     "layoutSingle": "切换到单栏",

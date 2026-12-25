@@ -1753,7 +1753,8 @@
             "link": "Links",
             "preserve": "Keep Last Selection",
             "text": "Text",
-            "video": "Video"
+            "video": "Video",
+            "email": "Email"
           },
           "title": "Category on Open"
         },

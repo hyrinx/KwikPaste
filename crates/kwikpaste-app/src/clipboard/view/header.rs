@@ -8,27 +8,29 @@
 //! 搜索框右端的漏斗打开筛选菜单（时间、来源应用、类型），选中的条件以标签排在搜索图标后面，
 //! 点 × 或在空输入框里按 Backspace 移除。点漏斗和标签不进入编辑态（见 [`Header::press_search`]）。
 
-use std::{f32::consts::FRAC_PI_4, sync::Arc, time::Duration};
+use std::{cell::RefCell, f32::consts::FRAC_PI_4, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _,
-    Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    TextRun, WeakEntity, Window, canvas, div, prelude::FluentBuilder as _, px, radians,
+    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Entity, EventEmitter,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, TextRun, WeakEntity, Window,
+    canvas, div, point, prelude::FluentBuilder as _, px, radians,
 };
 use kwikpaste_core::settings::PanelAction;
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, Input, KpStyled as _, MenuEntry, MenuItem,
-    MenuTrigger, Submenu, TextInput, TextInputEvent, icon_button, motion,
+    MenuTrigger, PopoverPanel, Submenu, TextInput, TextInputEvent, icon_button, motion,
     theme::{self, TextSize, space},
 };
 
 use super::{
     SEARCH_CONTEXT,
+    card::tag_emoji,
     image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
 };
 use crate::{
-    clipboard::model::filter::{SearchFilters, Since, SourceApp, TextKind},
+    clipboard::model::filter::{FilterType, SearchFilters, Since, SourceApp},
     i18n::{self, t, t_args},
     platform::{EditTrigger, window_drag::WindowDragArea as _},
 };
@@ -37,6 +39,43 @@ use crate::{
 const VISIBLE_CHIPS: usize = 2;
 /// 标签文字的最大宽度（space 单位）。
 const CHIP_LABEL_MAX: f32 = 18.;
+/// 框选超过这个像素距离才算拖动（否则当作点选）。
+const TYPE_DRAG_THRESHOLD: Pixels = px(4.);
+
+/// 一次框选的基调：由起点处类型的选中状态决定，拖动过程只按基调增或删、不反转。
+enum DragMode {
+    Add,
+    Remove,
+}
+
+/// 类型弹窗里的框选拖动：起点、当前点、是否已超出点选阈值，以及本次框选的基调。
+struct TypeDrag {
+    start: Point<Pixels>,
+    current: Point<Pixels>,
+    moved: bool,
+    mode: DragMode,
+}
+
+impl TypeDrag {
+    /// 当前框选矩形（起点与当前点规整成左上 / 右下）。
+    fn rect(&self) -> Bounds<Pixels> {
+        Bounds::from_corners(
+            point(
+                self.start.x.min(self.current.x),
+                self.start.y.min(self.current.y),
+            ),
+            point(
+                self.start.x.max(self.current.x),
+                self.start.y.max(self.current.y),
+            ),
+        )
+    }
+}
+
+/// 弹窗里每个类型块的最新绘制边界，由 canvas paint 回调写入，框选命中测试用。
+type TileBounds = Rc<RefCell<Vec<(FilterType, Bounds<Pixels>)>>>;
+/// 弹窗内容区自身的边界，框选矩形相对它定位。
+type PanelBounds = Rc<RefCell<Option<Bounds<Pixels>>>>;
 /// 放不下整个标签时，截断后的文字至少要有这么宽，否则合进 `+N`（space 单位）。
 const CHIP_LABEL_MIN: f32 = 6.;
 /// 标签里文字以外的宽度：左内边距 2、间距 0.5、× 4、右内边距 0.5（space 单位，同 [`Header::render_chip`]）。
@@ -80,7 +119,7 @@ pub enum HeaderEvent {
 enum Chip {
     Since(Since),
     App(SourceApp),
-    Kind(TextKind),
+    Type(FilterType),
 }
 
 impl Chip {
@@ -88,7 +127,7 @@ impl Chip {
         match self {
             Self::Since(since) => since_label(*since),
             Self::App(app) => SharedString::from(app.name.to_string()),
-            Self::Kind(kind) => kind_label(*kind),
+            Self::Type(kind) => type_label(*kind),
         }
     }
 
@@ -96,9 +135,109 @@ impl Chip {
         match self {
             Self::Since(_) => filters.since = None,
             Self::App(app) => filters.toggle_app(app.clone()),
-            Self::Kind(kind) => filters.toggle_kind(*kind),
+            Self::Type(kind) => filters.toggle_type(*kind),
         }
     }
+}
+
+/// 注册类型弹窗的框选监听（canvas paint 阶段调用，弹窗每帧重渲染时重新注册）：
+/// 在弹窗内按下开始框选，按住移动时把矩形覆盖到的类型按基调并入或移出选择，松手收尾。
+/// 基调由起点处类型的选中状态决定；监听挂在窗口上，所以指针拖出弹窗、甚至拖到列表上也能继续框选。
+fn register_type_drag_listeners(
+    header: &WeakEntity<Header>,
+    tile_bounds: TileBounds,
+    panel_bounds: PanelBounds,
+    window: &mut Window,
+) {
+    let down_header = header.clone();
+    let down_bounds = panel_bounds.clone();
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+        if phase != DispatchPhase::Capture {
+            return;
+        }
+        let in_panel = down_bounds
+            .borrow()
+            .is_some_and(|bounds| bounds.contains(&event.position));
+        if !in_panel {
+            return;
+        }
+        let Some(header) = down_header.upgrade() else {
+            return;
+        };
+        header.update(cx, |header, cx| {
+            // 基调看起点处的类型：已选中则本次框选=取消，未选中（或起点不在块上）则并入。
+            let mode = header
+                .type_tile_bounds
+                .borrow()
+                .iter()
+                .find(|(_, bounds)| bounds.contains(&event.position))
+                .map_or(DragMode::Add, |(kind, _)| {
+                    if header.filters.types.contains(kind) {
+                        DragMode::Remove
+                    } else {
+                        DragMode::Add
+                    }
+                });
+            header.type_drag = Some(TypeDrag {
+                start: event.position,
+                current: event.position,
+                moved: false,
+                mode,
+            });
+            header.suppress_tile_click = false;
+            cx.notify();
+        });
+    });
+
+    let move_header = header.clone();
+    let move_bounds = tile_bounds.clone();
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase != DispatchPhase::Capture || !event.dragging() {
+            return;
+        }
+        let Some(header) = move_header.upgrade() else {
+            return;
+        };
+        header.update(cx, |header, cx| {
+            let Some(drag) = header.type_drag.as_mut() else {
+                return;
+            };
+            drag.current = event.position;
+            if !drag.moved
+                && ((drag.current.x - drag.start.x).abs() > TYPE_DRAG_THRESHOLD
+                    || (drag.current.y - drag.start.y).abs() > TYPE_DRAG_THRESHOLD)
+            {
+                drag.moved = true;
+            }
+            if drag.moved {
+                let rect = drag.rect();
+                // 只按基调增或删、不反转：松手时统一交给列表查询一次。
+                let remove = matches!(drag.mode, DragMode::Remove);
+                for (kind, bounds) in move_bounds.borrow().iter() {
+                    if !rect.intersects(bounds) {
+                        continue;
+                    }
+                    if remove {
+                        header.filters.types.retain(|seen| seen != kind);
+                    } else if !header.filters.types.contains(kind) {
+                        header.filters.types.push(*kind);
+                    }
+                }
+                cx.notify();
+            }
+        });
+    });
+
+    let up_header = header.clone();
+    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+        if phase != DispatchPhase::Capture {
+            return;
+        }
+        let Some(header) = up_header.upgrade() else {
+            return;
+        };
+        header.update(cx, |header, cx| header.finish_type_drag(cx));
+    });
 }
 
 /// 标签按时间、应用、类型的顺序排列。
@@ -108,7 +247,7 @@ fn chips(filters: &SearchFilters) -> Vec<Chip> {
         .map(Chip::Since)
         .into_iter()
         .chain(filters.apps.iter().cloned().map(Chip::App))
-        .chain(filters.kinds.iter().copied().map(Chip::Kind))
+        .chain(filters.types.iter().copied().map(Chip::Type))
         .collect()
 }
 
@@ -120,14 +259,62 @@ fn since_label(since: Since) -> SharedString {
     })
 }
 
-fn kind_label(kind: TextKind) -> SharedString {
-    t(match kind {
-        TextKind::Link => "clipboard:filter.kinds.link",
-        TextKind::Email => "clipboard:filter.kinds.email",
-        TextKind::Color => "clipboard:filter.kinds.color",
-        TextKind::Path => "clipboard:filter.kinds.path",
-        TextKind::Rich => "clipboard:filter.kinds.rich",
-    })
+/// 类型标签里的文字，与卡片分类标签同源（`clipboard:types.*`）。
+fn type_label(kind: FilterType) -> SharedString {
+    t(&format!("clipboard:types.{}", type_key(kind)))
+}
+
+/// [`FilterType`] 在 `clipboard:types` 文案里的键：链接与网盘各有独立文案。
+fn type_key(kind: FilterType) -> &'static str {
+    match kind {
+        FilterType::Link => "url",
+        FilterType::Cloud => "cloud",
+        FilterType::Email => "email",
+        FilterType::Color => "color",
+        FilterType::Path => "path",
+        FilterType::Image => "image",
+        FilterType::Video => "video",
+        FilterType::Audio => "audio",
+        FilterType::Document => "document",
+        FilterType::Archive => "archive",
+        FilterType::Code => "code",
+        FilterType::Executable => "executable",
+        FilterType::Font => "font",
+        FilterType::Design => "design",
+        FilterType::Files => "files",
+        FilterType::Directory => "directory",
+    }
+}
+
+/// 类型的分类标签颜色（前景、淡色底）：用户自定义色优先，否则取主题默认。
+fn type_palette(
+    cx: &App,
+    kind: FilterType,
+    settings: &kwikpaste_core::settings::CategoryTags,
+) -> (gpui::Hsla, gpui::Hsla) {
+    let components = theme::components(cx);
+    let default = match kind {
+        FilterType::Link => components.kind_tag.link,
+        FilterType::Cloud => components.kind_tag.cloud,
+        FilterType::Email => components.kind_tag.email,
+        FilterType::Color => components.kind_tag.color,
+        FilterType::Path => components.kind_tag.path,
+        FilterType::Image => components.kind_tag.image,
+        FilterType::Video => components.kind_tag.video,
+        FilterType::Audio => components.kind_tag.audio,
+        FilterType::Document => components.kind_tag.document,
+        FilterType::Archive => components.kind_tag.archive,
+        FilterType::Code => components.kind_tag.code,
+        FilterType::Executable => components.kind_tag.executable,
+        FilterType::Font => components.kind_tag.font,
+        FilterType::Design => components.kind_tag.design,
+        FilterType::Files => components.kind_tag.files,
+        FilterType::Directory => components.kind_tag.directory,
+    };
+    if let Some(custom) = settings.color(kind).and_then(theme::css_color) {
+        return (custom.opacity(0.12), custom);
+    }
+    (default.background, default.foreground)
 }
 
 /// 菜单项：点击时按 `change` 改筛选条件。勾选项不带图标，左侧才显示勾选标记。
@@ -203,18 +390,6 @@ fn filter_menu(header: &WeakEntity<Header>, window: &mut Window, cx: &mut App) -
             })
             .collect()
     };
-    let kinds = TextKind::ALL
-        .iter()
-        .map(|&kind| {
-            filter_item(
-                header,
-                kind_label(kind),
-                filters.kinds.contains(&kind),
-                move |filters| filters.toggle_kind(kind),
-            )
-            .into()
-        })
-        .collect();
     let clear = filter_item(header, t("clipboard:filter.clear"), false, |filters| {
         *filters = SearchFilters::default()
     })
@@ -229,6 +404,19 @@ fn filter_menu(header: &WeakEntity<Header>, window: &mut Window, cx: &mut App) -
         }
     };
     let count = |count: usize| (count > 0).then(|| SharedString::from(count.to_string()));
+    let open_panel = {
+        let header = header.clone();
+        MenuItem::new(
+            with_value("clipboard:filter.type", count(filters.types.len())),
+            move |_, cx| {
+                header
+                    .update(cx, |header, cx| header.set_type_panel_open(true, cx))
+                    .ok();
+            },
+        )
+        .icon(IconName::Shapes)
+        .into()
+    };
 
     vec![
         Submenu::new(
@@ -243,12 +431,7 @@ fn filter_menu(header: &WeakEntity<Header>, window: &mut Window, cx: &mut App) -
         )
         .icon(IconName::AppWindow)
         .into(),
-        Submenu::new(
-            with_value("clipboard:filter.type", count(filters.kinds.len())),
-            kinds,
-        )
-        .icon(IconName::Shapes)
-        .into(),
+        open_panel,
         MenuEntry::Separator,
         clear.into(),
     ]
@@ -277,6 +460,16 @@ pub struct Header {
     edit_press: bool,
     /// 搜索框上一帧的宽度，决定能放下几个筛选标签。
     search_width: Pixels,
+    /// 类型筛选弹窗是否打开。
+    type_panel_open: bool,
+    /// 弹窗里的框选拖动；`None` 表示没有在拖。
+    type_drag: Option<TypeDrag>,
+    /// 拖动结束的那次点击要忽略（拖完松手落在某块上会触发 click，不能反过来取消它）。
+    suppress_tile_click: bool,
+    /// 弹窗内各类型块的绘制边界（见 [`TileBounds`]）。
+    type_tile_bounds: TileBounds,
+    /// 弹窗内容区边界（见 [`PanelBounds`]）。
+    type_panel_bounds: PanelBounds,
     language: i18n::Language,
     /// 还没发出的搜索词；防抖到点或 [`Self::take_pending_keyword`] 取走。
     pending_keyword: Option<Arc<str>>,
@@ -313,6 +506,11 @@ impl Header {
             debounce: None,
             edit_press: false,
             search_width: px(0.),
+            type_panel_open: false,
+            type_drag: None,
+            suppress_tile_click: false,
+            type_tile_bounds: Rc::new(RefCell::new(Vec::new())),
+            type_panel_bounds: Rc::new(RefCell::new(None)),
             _subscriptions: subscriptions,
         }
     }
@@ -375,6 +573,7 @@ impl Header {
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pending_keyword = None;
         self.debounce = None;
+        self.type_panel_open = false;
         self.filters = SearchFilters::default();
         self.input.set_value("", window, cx);
         cx.notify();
@@ -386,7 +585,27 @@ impl Header {
             return;
         }
         self.mode = mode;
+        self.type_panel_open = false;
         cx.notify();
+    }
+
+    /// 类型筛选弹窗是否张着。
+    pub fn type_panel_open(&self) -> bool {
+        self.type_panel_open
+    }
+
+    /// 打开或关闭类型筛选弹窗。
+    pub fn set_type_panel_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.type_panel_open != open {
+            self.type_panel_open = open;
+            if !open {
+                self.type_drag = None;
+                self.suppress_tile_click = false;
+                self.type_tile_bounds.borrow_mut().clear();
+                self.type_panel_bounds.borrow_mut().take();
+            }
+            cx.notify();
+        }
     }
 
     /// 搜索框占位文案：表情 / 颜文字页面分别筛对应条目（文案在各自 crate），列表页搜剪贴板。
@@ -470,16 +689,26 @@ impl Header {
         self.debounce_keyword(SharedString::from(value.to_owned()), cx);
     }
 
-    /// 按搜索框上一帧的宽度挑出要直接显示的标签和各自文字的最大宽度：放得下的完整显示，第一个
-    /// 放不下的截断文字凑进剩余空间，其余合成 `+N`。输入框是 gpui-component 的小号搜索框：左右
-    /// 内边距各 8 px、前缀 / 文字 / 后缀之间各 4 px，前缀是搜索图标，后缀是漏斗。
-    fn fit_chips(&self, all: Vec<Chip>, window: &Window) -> Vec<(Chip, Pixels)> {
+    /// 搜索框上一帧的宽度里可给标签用的总宽度：扣掉前缀图标、输入文字和后缀漏斗的最小占位。
+    fn search_room(&self, window: &Window) -> Pixels {
         let rem = window.rem_size();
-        let units = |n: f32| space(n).to_pixels(rem);
-        let mut room = self.search_width
+        self.search_width
             - px(24.)
             - TextSize::Sm.font_size().to_pixels(rem)
-            - units(6. + MIN_TYPING);
+            - space(6. + MIN_TYPING).to_pixels(rem)
+    }
+
+    /// 从 `room` 里按搜索框上一帧的宽度挑出要直接显示的标签和各自文字的最大宽度：放得下的完整
+    /// 显示，第一个放不下的截断文字凑进剩余空间，其余合成 `+N`。返回（可见标签，剩余空间），
+    /// 剩余空间由调用方接着排下一组标签（类型标签见 [`Self::render_type_chips`]）。
+    fn fit_chips(
+        &self,
+        all: Vec<Chip>,
+        mut room: Pixels,
+        window: &Window,
+    ) -> (Vec<(Chip, Pixels)>, Pixels) {
+        let rem = window.rem_size();
+        let units = |n: f32| space(n).to_pixels(rem);
         let count = all.len();
         let mut visible = Vec::new();
 
@@ -503,15 +732,19 @@ impl Header {
             }
             break;
         }
-
-        visible
+        (visible, room)
     }
 
-    /// 搜索框里的筛选标签：放得下的带 ×（见 [`Self::fit_chips`]），其余合成 `+N`，点它打开筛选菜单。
+    /// 搜索图标后面的筛选标签（时间、来源应用、类型），按此顺序排在同一行：放得下的带 ×
+    /// （见 [`Self::fit_chips`]）。时间 / 应用放不下合成 `+N`，点它打开筛选菜单；
+    /// 类型放不下合成自己的 `+N`，点它打开类型弹窗。
     fn render_chips(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let all = chips(&self.filters);
+        let all: Vec<Chip> = chips(&self.filters)
+            .into_iter()
+            .filter(|chip| !matches!(chip, Chip::Type(_)))
+            .collect();
         let count = all.len();
-        let visible = self.fit_chips(all, window);
+        let (visible, room) = self.fit_chips(all, self.search_room(window), window);
         let hidden = count - visible.len();
         let mut elements: Vec<AnyElement> = visible
             .into_iter()
@@ -533,6 +766,7 @@ impl Header {
                     .dropdown(move |window, cx| filter_menu(&header, window, cx)),
             );
         }
+        elements.extend(self.render_type_chips(room, window, cx));
 
         elements
     }
@@ -581,8 +815,9 @@ impl Header {
             .into_any_element()
     }
 
-    /// 搜索框右端的漏斗：有筛选条件时高亮。
-    fn render_filter_button(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// 搜索框右端的筛选区：只有漏斗按钮（时间 / 应用 / 类型的菜单入口都在里面）。
+    /// 已选标签统一排在搜索框左侧，见 [`Self::render_chips`]。
+    fn render_filter_area(&self, _window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let header = cx.entity().downgrade();
         let look = if self.filters.is_empty() {
             Look::Text
@@ -590,8 +825,7 @@ impl Header {
             Look::Selected(1.)
         };
 
-        // 图标按钮的悬停已给了提示框，预取图标挂在外层的鼠标移动上（已缓存的图标再请求不会重复解码）。
-        MenuTrigger::new("clipboard-search-filter")
+        let filter_trigger = MenuTrigger::new("clipboard-search-filter")
             .capture_any_mouse_down(cx.listener(keep_editing_off))
             .on_mouse_move(cx.listener(|header, _: &MouseMoveEvent, window, cx| {
                 header.load_icons(window, cx);
@@ -604,7 +838,296 @@ impl Header {
                 None,
                 look,
             ))
-            .dropdown(move |window, cx| filter_menu(&header, window, cx))
+            .dropdown(move |window, cx| filter_menu(&header, window, cx));
+
+        filter_trigger.into_any_element()
+    }
+
+    /// 类型筛选弹窗：锚定在面板窗口底部居中（挂载点在面板根部的零高度横条上，
+    /// 见 `panel.rs`）。弹窗只由筛选菜单里的「类型」项和搜索框里的 `+N` 打开。
+    pub fn render_type_popover(&self, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.type_panel_open;
+        let header = cx.entity().downgrade();
+        let close_header = header.clone();
+        PopoverPanel::new("clipboard-type-popover")
+            .open(open)
+            .anchor(gpui::Anchor::BottomCenter)
+            .on_close(move |_, cx| {
+                close_header
+                    .update(cx, |header, cx| header.set_type_panel_open(false, cx))
+                    .ok();
+            })
+            .trigger(div().size_full())
+            .content(move |_, cx| {
+                header
+                    .update(cx, |header, cx| {
+                        header.render_type_panel(cx).into_any_element()
+                    })
+                    .unwrap_or_else(|_| div().into_any_element())
+            })
+            .into_any_element()
+    }
+
+    /// 搜索框左侧的类型标签（排在时间 / 应用之后）：放不下的类型合成 `+N`
+    /// （点击打开类型弹窗），每个带 × 可单独取消。`room` 是时间 / 应用标签排完后剩下的空间。
+    fn render_type_chips(
+        &self,
+        room: Pixels,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let selected = &self.filters.types;
+        if selected.is_empty() {
+            return Vec::new();
+        }
+        let rem = window.rem_size();
+        let units = |n: f32| space(n).to_pixels(rem);
+        let mut room = room;
+        let count = selected.len();
+        let mut elements: Vec<AnyElement> = Vec::new();
+        let mut hidden = 0usize;
+        for (index, &kind) in selected.iter().enumerate() {
+            let rest = count - index - 1;
+            let more = if rest > 0 {
+                units(1. + 4.) + chip_text_width(&format!("+{rest}"), window)
+            } else {
+                px(0.)
+            };
+            let chrome = units(1. + CHIP_CHROME);
+            let label = chip_text_width(&type_label(kind), window).min(units(CHIP_LABEL_MAX));
+            if elements.len() < VISIBLE_CHIPS && chrome + label + more <= room {
+                room -= chrome + label;
+                elements.push(self.render_type_chip(index, kind, label, cx));
+                continue;
+            }
+            hidden = rest + 1;
+            break;
+        }
+        if hidden > 0 {
+            let header = cx.entity().downgrade();
+            elements.push(
+                div()
+                    .id("clipboard-search-type-more")
+                    .capture_any_mouse_down(cx.listener(keep_editing_off))
+                    .cursor_pointer()
+                    .on_click(move |_, _, cx| {
+                        header
+                            .update(cx, |header, cx| header.set_type_panel_open(true, cx))
+                            .ok();
+                    })
+                    .child(
+                        chip_body(cx).px(space(2.)).child(
+                            div()
+                                .kp_text(TextSize::Xs)
+                                .child(SharedString::from(format!("+{hidden}"))),
+                        ),
+                    )
+                    .into_any_element(),
+            );
+        }
+        elements
+    }
+
+    /// 一个类型标签：用该类型的分类标签颜色（淡色底 + 彩色文字），带 × 可取消。
+    fn render_type_chip(
+        &self,
+        index: usize,
+        kind: FilterType,
+        label_width: Pixels,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let category_tags = crate::core_host::core(cx)
+            .map(|core| core.settings().clipboard.category_tags)
+            .unwrap_or_default();
+        let (background, foreground) = type_palette(cx, kind, &category_tags);
+        let plain = category_tags.is_plain(kind);
+        let label = type_label(kind);
+        let remove = t_args("clipboard:filter.remove", &[("name", &label)]);
+
+        div()
+            .id(SharedString::from(format!(
+                "clipboard-search-type-chip-{index}"
+            )))
+            .capture_any_mouse_down(cx.listener(keep_editing_off))
+            .flex()
+            .flex_none()
+            .h(space(5.))
+            .items_center()
+            .gap(space(0.5))
+            .pl(space(1.5))
+            .pr(space(0.5))
+            .rounded(theme::radius::SM)
+            .when(plain, |chip| chip.bg(theme::semantic(cx).fill.subtle))
+            .when(!plain, |chip| chip.bg(background))
+            .text_color(foreground)
+            .child(
+                div()
+                    .kp_text(TextSize::Xs)
+                    .max_w(label_width)
+                    .truncate()
+                    .child(label.clone()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "clipboard-search-type-remove-{index}"
+                    )))
+                    .role(gpui::Role::Button)
+                    .aria_label(remove)
+                    .flex()
+                    .flex_none()
+                    .size(space(4.))
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .hover(|style| style.bg(background.opacity(0.25)))
+                    .child(Icon::new(IconName::Close).size(space(3.)))
+                    .on_click(cx.listener(move |header, _, _, cx| {
+                        header.change_filters(|filters| filters.toggle_type(kind), cx);
+                    })),
+            )
+            .into_any_element()
+    }
+
+    /// 类型筛选弹窗的内容：16 个类型排成 4 列网格，每项用分类标签的淡色底与文字色；
+    /// 点一项立即切换并生效（不关弹窗），再次点击取消；按住拖动可以框选，
+    /// 覆盖到的类型按起点处的选中状态并入或移出选择。
+    fn render_type_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = theme::semantic(cx);
+        let category_tags = crate::core_host::core(cx)
+            .map(|core| core.settings().clipboard.category_tags)
+            .unwrap_or_default();
+        let accent = tokens.accent.solid;
+        let tile_bounds = self.type_tile_bounds.clone();
+
+        let tiles = FilterType::ALL.iter().map(|&kind| {
+            let (background, foreground) = type_palette(cx, kind, &category_tags);
+            let plain = category_tags.is_plain(kind);
+            let selected = self.filters.types.contains(&kind);
+            let emoji = tag_emoji(kind).unwrap_or("");
+            let label = type_label(kind);
+            let slot = tile_bounds.clone();
+
+            div()
+                .id(SharedString::from(format!(
+                    "clipboard-type-tile-{}",
+                    kind.as_str()
+                )))
+                .role(gpui::Role::Button)
+                .aria_label(label.clone())
+                .aria_selected(selected)
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(space(1.))
+                .h(space(9.))
+                .px(space(1.))
+                .rounded(theme::radius::MD)
+                .cursor_pointer()
+                .kp_text(TextSize::Xs)
+                .text_color(foreground)
+                .bg(if plain {
+                    tokens.fill.subtle
+                } else {
+                    background
+                })
+                .when(selected, |tile| {
+                    tile.font_weight(gpui::FontWeight::SEMIBOLD)
+                })
+                // 边框常驻（未选中时透明占位），避免选中后布局尺寸变化导致弹窗抖动。
+                .border_1()
+                .border_color(if selected {
+                    foreground
+                } else {
+                    foreground.opacity(0.)
+                })
+                .hover(|style| style.bg(background.opacity(0.2)))
+                .on_click(cx.listener(move |header, _, _, cx| {
+                    // 框选拖动松手的那次 click 已经在拖动里处理过，不能当作取消。
+                    if header.suppress_tile_click {
+                        header.suppress_tile_click = false;
+                        return;
+                    }
+                    header.change_filters(|filters| filters.toggle_type(kind), cx);
+                }))
+                // 无布局影响的画布：paint 时把块的窗口坐标记下来，框选命中测试用。
+                .child(
+                    canvas(
+                        move |_, _, _| {},
+                        move |bounds, _, _, _| {
+                            let mut slot = slot.borrow_mut();
+                            slot.retain(|(seen, _)| *seen != kind);
+                            slot.push((kind, bounds));
+                        },
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+                .child(div().flex_none().child(SharedString::from(emoji)))
+                .child(div().min_w_0().truncate().child(label))
+        });
+
+        let drag = self.type_drag.as_ref().filter(|drag| drag.moved);
+        let band = drag.map(|drag| drag.rect());
+
+        div()
+            .id("clipboard-type-panel")
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(space(2.))
+            .p(space(2.))
+            .rounded(theme::radius::LG)
+            .bg(tokens.surface.overlay)
+            .text_color(tokens.text.primary)
+            .shadow(tokens.shadow.float())
+            .child(div().grid().grid_cols(4).gap(space(1.5)).children(tiles))
+            // 记录内容区边界（框选矩形相对它定位）并注册全局拖动监听、绘制框选矩形。
+            // canvas 在 paint 阶段执行：`Window::on_mouse_event` 只能在 paint 里注册。
+            .child(
+                canvas(
+                    {
+                        let slot = self.type_panel_bounds.clone();
+                        move |bounds, _, _| {
+                            *slot.borrow_mut() = Some(bounds);
+                        }
+                    },
+                    {
+                        let header = cx.entity().downgrade();
+                        let tile_bounds = self.type_tile_bounds.clone();
+                        let panel_bounds = self.type_panel_bounds.clone();
+                        move |_, _, window, _cx| {
+                            register_type_drag_listeners(
+                                &header,
+                                tile_bounds,
+                                panel_bounds,
+                                window,
+                            );
+                            if let Some(rect) = band {
+                                let mut quad = gpui::fill(rect, accent.opacity(0.12))
+                                    .corner_radii(theme::radius::SM.to_pixels(window.rem_size()));
+                                quad.border_widths = gpui::Edges::all(px(1.));
+                                quad.border_color = accent;
+                                window.paint_quad(quad);
+                            }
+                        }
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+    }
+
+    /// 框选拖动收尾：把最终选择交给列表查询一次（拖动过程中只改本地状态，不逐次重查）。
+    fn finish_type_drag(&mut self, cx: &mut Context<Self>) {
+        if let Some(drag) = self.type_drag.take() {
+            self.suppress_tile_click = drag.moved;
+            if drag.moved {
+                cx.emit(HeaderEvent::Filters(self.filters.clone()));
+            }
+            cx.notify();
+        }
     }
 
     fn debounce_keyword(&mut self, value: SharedString, cx: &mut Context<Self>) {
@@ -709,7 +1232,7 @@ impl Render for Header {
             self.input.set_placeholder(placeholder, window, cx);
         }
         let chips = self.render_chips(window, cx);
-        let filter_button = self.render_filter_button(cx);
+        let filter_area = self.render_filter_area(window, cx);
         let search_width = measure_search_width(self.search_width, cx.entity().downgrade());
         let pin = motion::toggle(
             "clipboard-header-pin",
@@ -806,7 +1329,7 @@ impl Render for Header {
                             .accessibility_label(t("clipboard:header.searchPlaceholder"))
                             // 表情 / 颜文字页面的筛选菜单（时间 / 应用 / 类型）不适用，只留输入框。
                             .when(self.mode == SearchMode::Clipboard, |input| {
-                                input.chips(chips).suffix(filter_button)
+                                input.chips(chips).suffix(filter_area)
                             }),
                     )
                     .child(search_width),
