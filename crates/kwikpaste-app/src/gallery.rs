@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Div, Entity, FontWeight,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, point, prelude::FluentBuilder as _, px, rems, size,
+    WindowOptions, div, point, prelude::FluentBuilder as _, px, rems, size,
 };
 use kwikpaste_emoji::{EmojiPaths, EmojiView};
 use kwikpaste_ui::{
@@ -48,13 +48,11 @@ pub fn open_if_requested(cx: &mut App) -> bool {
 
     apply_env_overrides(cx);
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(None, size(px(1200.), px(900.)), cx)),
         titlebar: Some(TitlebarOptions {
             title: Some(t("gallery:title")),
             ..Default::default()
         }),
-        focus: false,
-        ..Default::default()
+        ..crate::platform::centered_window(size(px(1200.), px(900.)), cx)
     };
     let opened = crate::platform::open_window(options, cx, |window, cx| {
         cx.new(|cx| Gallery::new(window, cx))

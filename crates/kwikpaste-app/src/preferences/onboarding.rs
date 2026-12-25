@@ -7,7 +7,7 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Div, Entity, FocusHandle, Global, ImageSource,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, Render,
     ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    WindowBounds, WindowOptions, div, img, prelude::FluentBuilder as _, px, rems, size,
+    WindowOptions, div, img, prelude::FluentBuilder as _, px, rems, size,
 };
 use kwikpaste_core::app_ids;
 use kwikpaste_core::settings::Settings;
@@ -48,17 +48,15 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
     if let Some(handle) = cx.try_global::<OnboardingWindow>().map(|host| host.handle) {
         return handle.update(cx, |_, window, cx| {
             #[cfg(any(target_os = "windows", target_os = "macos"))]
-            view::bring_window_to_front(window, cx);
+            view::recall_window(window, cx);
         });
     }
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(None, WINDOW_SIZE, cx)),
         window_min_size: Some(WINDOW_MIN_SIZE),
         titlebar: Some(kwikpaste_ui::titlebar_options(i18n::t(
             "onboarding:welcome.title",
         ))),
-        focus: false,
-        ..Default::default()
+        ..crate::platform::centered_window(WINDOW_SIZE, cx)
     };
     let (handle, view) = crate::platform::open_window(options, cx, |window, cx| {
         let view = cx.new(|cx| Onboarding::new(window, cx));

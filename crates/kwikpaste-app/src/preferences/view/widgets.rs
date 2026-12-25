@@ -459,7 +459,7 @@ impl Preferences {
                             log::warn!("could not reopen onboarding: {error:#}");
                         }
                     }
-                    "about.checkUpdates" => crate::platform::updater::check_now(window, cx),
+                    "about.checkUpdates" => crate::platform::updater::check_now(cx),
                     "about.website" => cx.open_url(text::WEBSITE_URL),
                     "about.github" => cx.open_url(text::REPOSITORY_URL),
                     "diagnostics.reportProblem" => this.report_problem(window, cx),

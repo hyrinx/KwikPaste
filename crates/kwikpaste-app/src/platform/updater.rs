@@ -271,12 +271,12 @@ pub fn start(cx: &mut App) {
 
 /// 手动检查更新（偏好设置的「检查更新」）：先以「正在检查」打开或唤起更新窗，结果回来后在窗里展示。
 /// 正在下载或安装时只唤起窗口，不打断。
-pub fn check_now(window: &Window, cx: &mut App) {
+pub fn check_now(cx: &mut App) {
     let Some(status) = updater(cx).map(Updater::status) else {
         log::warn!("the updater is unavailable; the manual update check was skipped");
         return;
     };
-    open_update_window(status, window.display(cx).map(|display| display.id()), cx);
+    open_update_window(status, super::cursor_display(), cx);
     if let Some(view) = cx
         .try_global::<UpdateWindowHost>()
         .map(|host| host.view.clone())
@@ -688,7 +688,7 @@ fn any_app_window_visible() -> bool {
         })
 }
 
-/// 手动打开跟随发起窗口。异步结果改变窗高时，沿用更新窗此时所在的屏幕。
+/// 手动打开跟随点击时光标所在的屏幕。异步结果改变窗高时，沿用更新窗此时所在的屏幕。
 fn open_update_window(status: UpdateStatus, requested: Option<DisplayId>, cx: &mut App) {
     if let Some(view) = cx
         .try_global::<UpdateWindowHost>()
@@ -719,7 +719,7 @@ enum UpdatePlacement {
     Center(Option<DisplayId>),
 }
 
-/// 同屏重复点击不挪动用户拖过的窗口。没有发起窗口时，只在首次打开时回退到主屏。
+/// 同屏重复点击不挪动用户拖过的窗口。自动弹出时没有指定屏幕，已经开着就留在原处。
 fn update_placement(
     requested: Option<DisplayId>,
     current: Option<DisplayId>,
@@ -757,6 +757,7 @@ fn show_update_window(
     else {
         return;
     };
+    let display_id = display_id.or_else(super::cursor_display);
     let height = view.read(cx).height;
     let window_size = size(
         px(520.),

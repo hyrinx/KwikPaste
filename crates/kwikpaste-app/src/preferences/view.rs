@@ -2,7 +2,7 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, FocusHandle, Global, Hsla, Image,
     ImageSource, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _,
     Pixels, Rems, Render, Role, ScrollAnchor, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window, WindowBounds,
+    StatefulInteractiveElement as _, Styled as _, Subscription, WeakEntity, Window,
     WindowControlArea, WindowOptions, div, img, prelude::FluentBuilder as _, px, rems, size,
 };
 use kwikpaste_core::{
@@ -57,7 +57,7 @@ use crate::{
 use checklist::normalized_order;
 use export::ExportKind;
 pub(crate) use import::backup_confirmation_required;
-pub(crate) use lifecycle::{bring_window_to_front, logo};
+pub(crate) use lifecycle::{bring_window_to_front, logo, recall_window};
 pub(super) use lifecycle::{open, open_import};
 pub(super) use options::select_options;
 use options::*;

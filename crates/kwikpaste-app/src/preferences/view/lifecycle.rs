@@ -75,18 +75,16 @@ pub(crate) fn open(cx: &mut App) -> anyhow::Result<()> {
                     this.refresh_image_text(cx);
                 }
             });
-            bring_window_to_front(window, cx);
+            recall_window(window, cx);
         });
         return Ok(());
     }
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(None, window_size(cx), cx)),
         window_min_size: Some(WINDOW_MIN_SIZE),
         titlebar: Some(kwikpaste_ui::titlebar_options(i18n::t(
             "preferences:windowTitle",
         ))),
-        focus: false,
-        ..Default::default()
+        ..crate::platform::centered_window(window_size(cx), cx)
     };
     let (handle, view) = crate::platform::open_window(options, cx, |window, cx| {
         let view = cx.new(|cx| Preferences::new(window, cx));
@@ -145,11 +143,21 @@ pub(crate) fn open_import(path: PathBuf, cx: &mut App) -> anyhow::Result<()> {
     })
 }
 
-/// 取前台会同步收到窗口消息；放到任务里，等调用方的 GPUI 借用（窗口 update、托盘 dispatch）结束后再做，
+/// 把窗口留在原处带到前台。
+pub(crate) fn bring_window_to_front(window: &Window, cx: &App) {
+    raise_window(window, false, cx);
+}
+
+/// 再次打开已经开着的窗口：不在光标所在的屏幕就先挪过来，再带到前台。
+pub(crate) fn recall_window(window: &Window, cx: &App) {
+    raise_window(window, true, cx);
+}
+
+/// 挪窗口、取前台会同步收到窗口消息；放到任务里，等调用方的 GPUI 借用（窗口 update、托盘 dispatch）结束后再做，
 /// 否则这些消息回调拿不到 App / 窗口，日志里会是 `RefCell already borrowed` / `window not found`。
 #[cfg(target_os = "windows")]
-pub(crate) fn bring_window_to_front(window: &Window, cx: &App) {
-    use kwikpaste_os::win::foreground::bring_to_front;
+fn raise_window(window: &Window, follow_cursor: bool, cx: &App) {
+    use kwikpaste_os::win::foreground::{bring_to_front, move_to_cursor_monitor};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     let Ok(handle) = HasWindowHandle::window_handle(window) else {
@@ -160,13 +168,16 @@ pub(crate) fn bring_window_to_front(window: &Window, cx: &App) {
     };
     let hwnd = handle.hwnd.get();
     cx.spawn(async move |_| {
+        if follow_cursor && let Err(err) = move_to_cursor_monitor(hwnd) {
+            log::warn!("could not move the window to the current monitor: {err}");
+        }
         let _ = bring_to_front(hwnd);
     })
     .detach();
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn bring_window_to_front(window: &Window, cx: &App) {
+fn raise_window(window: &Window, follow_cursor: bool, cx: &App) {
     use kwikpaste_os::mac::window::OrdinaryWindow;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -189,6 +200,9 @@ pub(crate) fn bring_window_to_front(window: &Window, cx: &App) {
         // 窗口在这之前关掉了就不再显示它。
         if handle.update(cx, |_, _, _| ()).is_err() {
             return;
+        }
+        if follow_cursor && let Err(err) = native.move_to_cursor_screen() {
+            log::warn!("could not move the window to the current screen: {err}");
         }
         if let Err(err) = native.bring_to_front() {
             log::warn!("could not bring the preferences window to front: {err}");
