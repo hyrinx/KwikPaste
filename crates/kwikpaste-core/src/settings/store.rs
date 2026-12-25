@@ -258,6 +258,7 @@ fn load_from_disk(path: &Path) -> Option<(Settings, SettingsLoadReport)> {
                 .window
                 .add_document_to_released_group_bar();
             settings.clipboard.window.add_cloud_to_released_group_bar();
+            settings.clipboard.window.add_email_to_released_group_bar();
             Some((settings, report))
         }
         Err(err) => {
@@ -299,6 +300,7 @@ pub(crate) fn read_replacement(path: &Path) -> Result<Settings> {
     next.clipboard.window.add_video_to_released_group_bar();
     next.clipboard.window.add_document_to_released_group_bar();
     next.clipboard.window.add_cloud_to_released_group_bar();
+    next.clipboard.window.add_email_to_released_group_bar();
 
     validate_settings(&next)?;
     Ok(next)
@@ -621,19 +623,11 @@ mod tests {
             Ok(SettingsStore::new(&fixture.paths, None)?)
         };
 
+        // 逐轮补到旧默认（八项全在）后，邮箱迁移把它收敛为新的精简默认（不含收藏）。
         let store = load(serde_json::json!(["favorite", "text", "image", "files"]))?;
         assert_eq!(
             store.snapshot().clipboard.window.group_bar,
-            [
-                Favorite,
-                Text,
-                Image,
-                Files,
-                Link,
-                crate::settings::GroupBarEntry::Video,
-                crate::settings::GroupBarEntry::Document,
-                crate::settings::GroupBarEntry::Cloud
-            ]
+            [Text, Image, Link, crate::settings::GroupBarEntry::Email]
         );
         store.update(serde_json::json!({"clipboard": {"window": {"groupBar": ["favorite", "text", "image", "files"]}}}))?;
         let reloaded = SettingsStore::new(&fixture.paths, None)?;

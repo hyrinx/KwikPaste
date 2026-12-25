@@ -1252,6 +1252,10 @@ pub struct Window {
     /// 见 [`Window::add_cloud_to_released_group_bar`]。
     #[serde(default)]
     pub group_bar_knows_cloud: bool,
+    /// `group_bar` 由认识「邮箱」且默认精简内置分组的版本保存过；旧文件读入时归一一次，
+    /// 见 [`Window::add_email_to_released_group_bar`]。
+    #[serde(default)]
+    pub group_bar_knows_email: bool,
     /// 隐藏窗口轻量化：剪贴板窗口隐藏后进入 dormant，非剪贴板窗口空闲后释放 WebView。
     pub lightweight_mode: bool,
     /// 非剪贴板窗口隐藏后释放 WebView 的空闲秒数。
@@ -1268,11 +1272,12 @@ impl Default for Window {
             select_range_on_open: WindowOpenRangeSelection::All,
             select_category_on_open: WindowOpenCategorySelection::All,
             select_group_on_open: WINDOW_OPEN_SELECTION_ALL.to_owned(),
-            group_bar: GroupBarEntry::ALL.to_vec(),
+            group_bar: GroupBarEntry::DEFAULTS.to_vec(),
             group_bar_knows_link: true,
             group_bar_knows_video: true,
             group_bar_knows_document: true,
             group_bar_knows_cloud: true,
+            group_bar_knows_email: true,
             lightweight_mode: true,
             idle_destroy_seconds: 60,
         }
@@ -1335,6 +1340,23 @@ impl Window {
         }
         self.group_bar_knows_cloud = true;
     }
+
+    /// 旧版本默认把全部内置分组放在分组栏上；从这个版本起默认只显示收藏、文本、图片、链接、邮箱，
+    /// 其余内置分组默认隐藏（偏好设置里仍全部列出）。读到的仍是旧默认（八项全在）时收敛为精简默认；
+    /// 用户改过的配置原样保留。
+    pub(crate) fn add_email_to_released_group_bar(&mut self) {
+        if self.group_bar_knows_email {
+            return;
+        }
+
+        use GroupBarEntry::{Cloud, Document, Favorite, Files, Image, Link, Text, Video};
+        const LEGACY_DEFAULT: [GroupBarEntry; 8] =
+            [Favorite, Text, Image, Files, Link, Video, Document, Cloud];
+        if self.group_bar == LEGACY_DEFAULT {
+            self.group_bar = GroupBarEntry::DEFAULTS.to_vec();
+        }
+        self.group_bar_knows_email = true;
+    }
 }
 
 /// 鼠标滚轮的平滑滚动：关闭时每格直接跳到位，其余档位越慢过渡越长。
@@ -1370,6 +1392,7 @@ pub enum WindowOpenCategorySelection {
     Video,
     Document,
     Cloud,
+    Email,
 }
 
 /// 分组栏上可以隐藏和排序的内置按钮；「全部」始终显示，不在其中。
@@ -1388,11 +1411,13 @@ pub enum GroupBarEntry {
     Document,
     /// 网盘分享链接（文本里含百度 / 夸克 / 123 云盘 / Google Drive 等分享链接）。
     Cloud,
+    /// 邮箱地址文本。
+    Email,
 }
 
 impl GroupBarEntry {
-    /// 默认顺序。
-    pub const ALL: [Self; 8] = [
+    /// 全部分组按钮（偏好设置里全部列出，可逐项勾选显隐），也是内置分组的默认顺序。
+    pub const ALL: [Self; 9] = [
         Self::Favorite,
         Self::Text,
         Self::Image,
@@ -1401,7 +1426,11 @@ impl GroupBarEntry {
         Self::Video,
         Self::Document,
         Self::Cloud,
+        Self::Email,
     ];
+
+    /// 默认显示在分组栏上的按钮：文本、图片、链接、邮箱；其余内置分组默认隐藏。
+    pub const DEFAULTS: [Self; 4] = [Self::Text, Self::Image, Self::Link, Self::Email];
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]

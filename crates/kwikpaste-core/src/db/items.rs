@@ -961,6 +961,11 @@ fn push_filter_clauses(
                 .push_bind(ClipboardSubKind::Cloud);
             Some(text_kind_clause)
         }
+        Some(ClipboardGroupFilter::Email) => {
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Email);
+            Some(text_kind_clause)
+        }
         Some(ClipboardGroupFilter::Favorite) => None,
         None => match q.kind {
             Some(ClipboardKind::Image) => Some("clipboard_items.kind = 'image'"),

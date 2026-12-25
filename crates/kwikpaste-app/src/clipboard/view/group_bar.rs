@@ -150,6 +150,7 @@ pub(crate) fn entry_glyph(entry: GroupBarEntry) -> (IconName, SharedString) {
         GroupBarEntry::Video => (IconName::GroupVideo, "video"),
         GroupBarEntry::Document => (IconName::GroupDocument, "document"),
         GroupBarEntry::Cloud => (IconName::GroupCloud, "cloud"),
+        GroupBarEntry::Email => (IconName::Mail, "email"),
     };
     (icon, t(&format!("clipboard:groups.{key}")))
 }
@@ -479,6 +480,7 @@ impl GroupBar {
             Category::Video => ("group-video", GroupBarEntry::Video),
             Category::Document => ("group-document", GroupBarEntry::Document),
             Category::Cloud => ("group-cloud", GroupBarEntry::Cloud),
+            Category::Email => ("group-email", GroupBarEntry::Email),
         };
         let (icon, label) = entry_glyph(entry);
         let selected = self.category == Some(kind);

@@ -5,7 +5,7 @@ use super::*;
 
 const OPEN_RANGES: &[&str] = &["preserve", "all", "favorite"];
 const OPEN_CATEGORIES: &[&str] = &[
-    "preserve", "all", "text", "image", "files", "link", "cloud", "video", "document",
+    "preserve", "all", "text", "image", "files", "link", "cloud", "video", "document", "email",
 ];
 const HOVER_DELAYS: &[&str] = &["ms300", "ms500", "ms1000"];
 const TEXT_VIEWS: &[&str] = &["plain", "words"];

@@ -239,7 +239,24 @@ pub enum ClipboardGroupFilter {
     Video,
     /// 文档文件（单文件文档记录，`sub_kind = document`）。
     Document,
+    /// 邮箱地址文本（`sub_kind = email`）。
+    Email,
     Favorite,
+}
+
+impl ClipboardGroupFilter {
+    /// 分组栏的内置分类（收藏与「全部」不是分类）对应的分组筛选项；
+    /// 唯一事实来源，宿主与偏好页都从这里取，不各自维护一份枚举表。
+    pub const CATEGORIES: [Self; 8] = [
+        Self::Text,
+        Self::Image,
+        Self::Files,
+        Self::Link,
+        Self::Cloud,
+        Self::Video,
+        Self::Document,
+        Self::Email,
+    ];
 }
 
 impl Default for ClipboardItemQuery {
