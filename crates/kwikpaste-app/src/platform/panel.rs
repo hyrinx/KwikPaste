@@ -170,6 +170,10 @@ impl Render for PanelRoot {
 
         div()
             .track_focus(&self.focus)
+            // 兜底焦点只用于显示时窗口还没有焦点的情况。点在分组栏、头部空白这些不能聚焦的
+            // 位置上时，不能让根视图把焦点从列表抢过来，否则钩子转来的方向键、按住空格预览
+            // 都到不了列表。可聚焦的子元素先于根视图处理按下并自行聚焦，不受影响。
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
             .size_full()
             .child(self.content.clone())
     }
