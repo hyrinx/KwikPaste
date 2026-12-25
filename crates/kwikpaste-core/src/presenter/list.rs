@@ -487,6 +487,39 @@ mod tests {
         }
     }
 
+    /// 文件条目缓存的是文件类型图标 PNG（不是来源应用的多尺寸 ICO），列表展示层据此按类型分流解码。
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn file_type_icons_are_stored_as_png() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("report.pdf");
+        std::fs::write(&file, b"pdf").unwrap();
+        let pool = crate::db::test_support::memory_pool().await;
+        let icons = FileIconStore::for_test(temp.path().join("file-icons"));
+        let mut item = text_item(ClipboardKind::Text, false);
+        item.kind = ClipboardKind::Files;
+        item.content = file.display().to_string();
+        item.file_types = Some("f".to_owned());
+        let mut view = view(item);
+        attach_file_entries(&pool, &icons, &mut view, 4)
+            .await
+            .unwrap();
+        let icon_path = view.file_entries.as_ref().unwrap()[0]
+            .icon_path
+            .as_deref()
+            .expect("file type icon extracted");
+        assert!(
+            std::path::Path::new(icon_path)
+                .extension()
+                .is_some_and(|ext| ext == "png")
+        );
+        let bytes = std::fs::read(icon_path).unwrap();
+        assert!(
+            bytes.len() >= 8 && bytes[..8] != [0, 0, 1, 0, 0, 0, 0, 0],
+            "must not be an ico: {icon_path}"
+        );
+    }
+
     // 只读正文开头时，摘要仍与按全文遮罩一致：密钥在开头、只在开头这段之后、区间跨过截断处、短文本。
     #[tokio::test]
     async fn sensitive_summary_matches_masking_the_full_text() {

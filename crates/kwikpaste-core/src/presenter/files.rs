@@ -72,6 +72,7 @@ pub(crate) fn path_to_string(path: &Path, label: &str) -> Result<String> {
 /// 解析文件 icon 路径：优先命中缓存，未命中时在路径存在的前提下抽取并落盘缓存。
 /// 返回 `(icon_path, exists, modified)`，其中修改时间为 Unix 毫秒，无法读取时为空。
 /// 抽取在阻塞线程池里做，必须在 core runtime 里调用。
+/// 落盘的文件类型图标是单个 PNG（不是来源应用的多尺寸 ICO），界面层按扩展名分流解码。
 pub(crate) async fn resolve_file_icon_path(
     pool: &SqlitePool,
     file_icon_store: &FileIconStore,

@@ -443,6 +443,24 @@ mod tests {
         assert!(!cache.entries.contains_key(&key(Some(2000))));
     }
 
+    /// 文件类型图标是 256px PNG，按 20px 等比解码后仍是方形，供卡片行图标使用。
+    #[test]
+    fn decode_contained_png_file_icon_stays_square() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("type-icon.png");
+        image::RgbaImage::from_pixel(256, 256, image::Rgba([0, 0, 255, 255]))
+            .save(&path)
+            .expect("write png");
+
+        let image = decode_contained(&path, 20, 20).expect("decodes");
+        assert_eq!((image.size(0).width.0, image.size(0).height.0), (20, 20));
+        assert_eq!(
+            image.as_bytes(0).expect("frame").get(..4),
+            Some(&[255, 0, 0, 255][..]),
+            "BGRA order"
+        );
+    }
+
     #[test]
     fn decode_resizes_and_swaps_to_bgra() {
         let dir = tempfile::tempdir().expect("temp dir");

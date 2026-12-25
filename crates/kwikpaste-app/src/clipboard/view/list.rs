@@ -1833,7 +1833,7 @@ impl ClipboardList {
     }
 
     /// 请求一枚按窗口物理尺寸等比缩放的图标；图标缓存独立于隐藏时清空的缩略图缓存。
-    /// 来源应用图标都是多尺寸 ICO，在当前帧同步取帧解码，首帧即可显示。
+    /// 来源应用图标是多尺寸 ICO，在当前帧同步取帧解码；文件行图标是 256px PNG，走缓存的后台解码。
     fn icon(
         &mut self,
         path: &str,
@@ -1858,12 +1858,26 @@ impl ClipboardList {
                 ImageState::Failed => Visual::Failed,
             };
         }
-        let decoded =
-            kwikpaste_core::clipboard::icon::ico_frame_bgra(std::path::Path::new(path), physical)
-                .map_err(anyhow::Error::from)
-                .and_then(|(width, height, pixels)| {
-                    super::image_cache::render_image_bgra(width, height, pixels)
-                });
+
+        // 只有来源应用图标（app-icons 下的 ICO）走同步取帧；文件类型图标是 PNG，交给图片缓存后台解码。
+        let path_obj = std::path::Path::new(path);
+        let is_app_icon = path_obj
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("ico"));
+        if !is_app_icon {
+            return match self
+                .icons
+                .update(cx, |icons, cx| icons.request(key, window, cx))
+            {
+                ImageState::Ready(image) => Visual::Ready(image),
+                ImageState::Loading => Visual::Loading,
+                ImageState::Failed => Visual::Failed,
+            };
+        }
+
+        let decoded = kwikpaste_core::clipboard::icon::ico_frame_bgra(path_obj, physical).and_then(
+            |(width, height, pixels)| super::image_cache::render_image_bgra(width, height, pixels),
+        );
         match decoded {
             Ok(image) => {
                 self.icons.update(cx, |icons, cx| {
