@@ -1,45 +1,38 @@
-//! 开机自启，：`auto-launch` crate，启动项名由调用方给
-//! （正式版 `KwikPaste`，便携版 `KwikPaste Portable`），参数固定 `--auto-launch`。
+//! 开机自启。
 //!
-//! - Windows：`HKCU\…\Run` 的值 `"<exe>" --auto-launch`，同时把任务管理器的
-//!   `StartupApproved\Run` 标成启用。HKLM 里有同名值（老版本或管理员装的）时先尝试删掉；删不掉
-//!   （标准用户）就保留它作为唯一的启动项，不再写 HKCU。关闭时只在 HKLM 真有这个值时才去删，
-//!   标准用户关闭自启不会因为没有 HKLM 写权限而报错。
-//! - macOS：`~/Library/LaunchAgents/<name>.plist`（`auto-launch` 的 LaunchAgent 模式）。
+//! macOS：`~/Library/LaunchAgents/<name>.plist`（`auto-launch` 的 LaunchAgent 模式）。
+//! Windows：由 [`crate::win::autostart::AdminTask`] 统一承担自启与提权，不写注册表 Run 项。
 //!
 //! 开发版、自测必须传和正式版不同的名字（由 identifier 派生），否则会改掉本机已安装应用的启动项。
 
+#[cfg(target_os = "macos")]
 use std::io;
+#[cfg(target_os = "macos")]
 use std::path::Path;
 
+#[cfg(target_os = "macos")]
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 
 /// 自启及静默更新重启的参数：首实例隐藏进托盘，第二实例不唤起窗口。
 pub const AUTO_LAUNCH_ARG: &str = "--auto-launch";
 
-/// 一个启动项。
+/// macOS 的启动项。
+#[cfg(target_os = "macos")]
 pub struct Autostart {
     inner: AutoLaunch,
     name: String,
 }
 
+#[cfg(target_os = "macos")]
 impl Autostart {
-    /// `name` 是启动项名（注册表值名 / plist 名），`exe` 是要启动的可执行文件。
+    /// `name` 是 plist 名，`exe` 是要启动的可执行文件。
     pub fn new(name: &str, exe: &Path) -> io::Result<Self> {
-        let exe = exe.to_string_lossy();
-        #[cfg(target_os = "windows")]
-        let app_path = crate::win::args::quote_arg(&exe);
-        #[cfg(target_os = "macos")]
-        let app_path = exe.into_owned();
-
-        let mut builder = AutoLaunchBuilder::new();
-        builder
+        let inner = AutoLaunchBuilder::new()
             .set_app_name(name)
-            .set_app_path(&app_path)
-            .set_args(&[AUTO_LAUNCH_ARG]);
-        #[cfg(target_os = "windows")]
-        builder.set_windows_enable_mode(auto_launch::WindowsEnableMode::CurrentUser);
-        let inner = builder.build().map_err(io::Error::other)?;
+            .set_app_path(&exe.to_string_lossy())
+            .set_args(&[AUTO_LAUNCH_ARG])
+            .build()
+            .map_err(io::Error::other)?;
 
         Ok(Self {
             inner,
@@ -58,23 +51,10 @@ impl Autostart {
 
     /// 打开或关闭。
     pub fn set_enabled(&self, enabled: bool) -> io::Result<()> {
-        #[cfg(target_os = "windows")]
-        {
-            if enabled {
-                if crate::win::autostart::keep_system_entry(&self.name)? {
-                    return Ok(());
-                }
-                return self.inner.enable().map_err(io::Error::other);
-            }
-            crate::win::autostart::remove_entries(&self.name)
-        }
-        #[cfg(target_os = "macos")]
-        {
-            if enabled {
-                self.inner.enable().map_err(io::Error::other)
-            } else {
-                self.inner.disable().map_err(io::Error::other)
-            }
+        if enabled {
+            self.inner.enable().map_err(io::Error::other)
+        } else {
+            self.inner.disable().map_err(io::Error::other)
         }
     }
 }

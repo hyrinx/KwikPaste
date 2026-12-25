@@ -26,7 +26,6 @@ $exe = Join-Path $installDir 'KwikPaste.exe'
 $data = Join-Path $env:LOCALAPPDATA 'com.fastthree.kwikpaste\prod'
 $db = Join-Path $data 'db\kwikpaste.db'
 $settings = Join-Path $data 'config\settings.json'
-$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $startMenu = if ($AllUsers) { Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KwikPaste.lnk' } else { Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\KwikPaste.lnk' }
 $association = 'HKCU:\Software\Classes\.kwikpastebak'
 $uninstall = if ($AllUsers) { 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\KwikPaste' } else { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\KwikPaste' }
@@ -112,11 +111,6 @@ try {
         Write-Host "ok   configured custom storage location $customStorage"
     }
 
-    # Enable the same startup value that the installer hook preserves over an upgrade.
-    New-Item -Path $runKey -Force | Out-Null
-    Set-ItemProperty -Path $runKey -Name KwikPaste -Value ('"' + $exe + '" --auto-launch')
-    $runBefore = (Get-ItemProperty -Path $runKey).KwikPaste
-
     Invoke-Setup $NativeSetup @('/S', $mode)
     Wait-Path $exe
     $running = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $exe }
@@ -124,7 +118,6 @@ try {
     Query-Record $db $record
     if (-not (Test-Path $settings)) { throw 'settings.json was removed by the 2.0 installer' }
     if ((Get-FileHash $settings -Algorithm SHA256).Hash -ne $settingsBefore) { throw 'settings.json changed during install-over-1.x' }
-    if ((Get-ItemProperty -Path $runKey).KwikPaste -ne ('"' + $exe + '" --auto-launch')) { throw 'HKCU Run KwikPaste does not point to the installed 2.0 exe' }
     if (-not (Test-Path $startMenu) -or (Shortcut-Target $startMenu) -ne $exe) { throw 'Start menu shortcut does not point to the installed 2.0 exe' }
     $class = Default-Value $association
     $command = if ($class) { Default-Value "HKCU:\Software\Classes\$class\shell\open\command" } else { '' }
@@ -136,14 +129,13 @@ try {
     $smoke = Start-Process -FilePath $exe -ArgumentList '--selftest-smoke' -PassThru -WindowStyle Hidden
     if (-not $smoke.WaitForExit(60000) -or $smoke.ExitCode -ne 0) { throw "2.0 --selftest-smoke failed with $($smoke.ExitCode)" }
     Remove-Item Env:KWIKPASTE_SELFTEST -ErrorAction SilentlyContinue
-    Write-Host "ok   $Version ${mode}: records/settings/autostart/shortcut/association/uninstall/smoke"
+    Write-Host "ok   $Version ${mode}: records/settings/shortcut/association/uninstall/smoke"
     Write-Host "     db-before=$dbBefore settings-before=$settingsBefore fixture=$FixtureVersion"
 } finally {
     Remove-Item Env:KWIKPASTE_SELFTEST -ErrorAction SilentlyContinue
     if ($old -and -not $old.HasExited) { $old.Kill(); $old.WaitForExit() }
     $uninstaller = Join-Path $installDir 'uninstall.exe'
     if (Test-Path $uninstaller) { Start-Process $uninstaller -ArgumentList @('/S', "_?=$installDir") -Wait | Out-Null }
-    if (Test-Path $runKey) { Remove-ItemProperty -Path $runKey -Name KwikPaste -ErrorAction SilentlyContinue }
     if ($storageManifestBefore -ne $null) {
         Write-Utf8 $storageManifestPath $storageManifestBefore
     } elseif (Test-Path $storageManifestPath) {

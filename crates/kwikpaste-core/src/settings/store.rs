@@ -653,18 +653,18 @@ mod tests {
     #[test]
     fn deep_merge_overrides_leaves_and_recurses_objects() {
         let mut base = serde_json::json!({
-            "general": {"autoStart": false, "trayIcon": true},
+            "general": {"offlineMode": false, "trayIcon": true},
             "clipboard": {"history": {"maxCount": 0}},
         });
         let patch = serde_json::json!({
-            "general": {"autoStart": true},
+            "general": {"offlineMode": true},
             "clipboard": {"history": {"maxCount": 500}},
         });
         deep_merge(&mut base, patch);
         assert_eq!(
             base,
             serde_json::json!({
-                "general": {"autoStart": true, "trayIcon": true},
+                "general": {"offlineMode": true, "trayIcon": true},
                 "clipboard": {"history": {"maxCount": 500}},
             })
         );
@@ -716,12 +716,11 @@ mod tests {
     #[test]
     fn missing_fields_fall_back_to_defaults() {
         let partial = r#"{
-            "general": {"autoStart": true},
+            "general": {"offlineMode": true},
             "appearance": {"theme": "dark", "language": "en-US"}
         }"#;
         let parsed: Settings = serde_json::from_str(partial).unwrap();
-        assert!(parsed.general.auto_start);
-        assert!(!parsed.general.run_as_admin);
+        assert!(parsed.general.offline_mode);
         assert!(parsed.general.tray_icon, "default kept");
         let open_clipboard = if cfg!(target_os = "macos") {
             "Control+Alt+C"
@@ -1067,11 +1066,10 @@ mod tests {
     #[test]
     fn released_general_settings_keep_tray_click_on_clipboard() {
         let released = r#"{
-            "general": {"autoStart": true, "runAsAdmin": false, "trayIcon": true, "dockIcon": false}
+            "general": {"trayIcon": true, "dockIcon": false}
         }"#;
         let parsed: Settings = serde_json::from_str(released).unwrap();
 
-        assert!(parsed.general.auto_start);
         assert_eq!(
             parsed.general.tray_click,
             crate::settings::TrayClick::Clipboard

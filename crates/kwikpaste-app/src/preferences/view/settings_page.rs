@@ -98,8 +98,7 @@ impl Preferences {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
-        let tab = schema::tabs(portable).iter().find(|tab| tab.id == self.tab);
+        let tab = schema::tabs().iter().find(|tab| tab.id == self.tab);
         let searching = !self.search_query.trim().is_empty();
         let inline_search = Self::narrow_window(window)
             && (self.search_expanded || searching || self.search.is_focused(window, cx));
@@ -642,9 +641,7 @@ impl Preferences {
             .focus_visible(|style| style.bg(tokens.accent.subtle))
             .child(
                 row_frame(first, tokens)
-                    .child(
-                        row_label(title, text::setting_description(setting), tokens),
-                    )
+                    .child(row_label(title, text::setting_description(setting), tokens))
                     .child(
                         div()
                             .flex()
@@ -802,26 +799,16 @@ impl Preferences {
                 )
                 .into_any_element();
         }
-        let mut description = text::setting_description(setting);
-        if setting.id == "history.cleanupStatus" {
-            description = self.cleanup_description(description, cx);
-        }
-        if matches!(
+        let mut description = if matches!(
             setting.control,
             Control::Permission(PermissionKind::RunAsAdministrator)
         ) {
-            let status = if crate::platform::autostart::running_as_admin() {
-                "statusElevated"
-            } else {
-                "statusNormal"
-            };
-            description = format!(
-                "{description} {}",
-                i18n::t(&format!(
-                    "preferences:schema.settings.permissions.runAsAdministrator.{status}"
-                ))
-            )
-            .into();
+            "".into()
+        } else {
+            text::setting_description(setting)
+        };
+        if setting.id == "history.cleanupStatus" {
+            description = self.cleanup_description(description, cx);
         }
         if setting.id == "about.checkUpdates" {
             let version = format!("v{}", env!("CARGO_PKG_VERSION"));
@@ -845,18 +832,31 @@ impl Preferences {
                     .as_ref()
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false);
-                let checked = if setting.id == "control.autoStart" {
-                    crate::platform::autostart::autostart_registered().unwrap_or(configured)
+                let is_auto_start = setting.id == "control.autoStart";
+                let checked = if is_auto_start {
+                    self.auto_start_registered
                 } else {
                     configured
                 };
                 let id = setting.id;
                 let entity = cx.entity().downgrade();
+                let normal_path = path;
+                let auto_start_entity = cx.entity().downgrade();
                 Switch::new(id)
                     .accessibility_label(title.clone())
                     .checked(checked)
                     .on_change(move |checked, _, cx| {
-                        if let Some(path) = path {
+                        if is_auto_start {
+                            let ui = auto_start_entity.clone();
+                            crate::platform::autostart::set_auto_start_async::<Self>(
+                                cx,
+                                checked,
+                                Self::apply_autostart_state,
+                                ui,
+                            );
+                            return;
+                        }
+                        if let Some(path) = normal_path {
                             let _ = entity.update(cx, |this, cx| {
                                 this.update(path.path(), json!(checked), cx);
                             });
@@ -965,18 +965,18 @@ impl Preferences {
                     .into_any_element()
             }
             Control::Permission(PermissionKind::RunAsAdministrator) => {
-                let entity = cx.entity().downgrade();
+                let admin_entity = cx.entity().downgrade();
                 Switch::new("run-as-admin")
                     .accessibility_label(title.clone())
-                    .checked(self.settings.general.run_as_admin)
-                    .on_change(move |checked, window, cx| {
-                        let _ = entity.update(cx, |this, cx| {
-                            if checked {
-                                this.confirm_run_as_admin(window, cx);
-                            } else {
-                                this.update("general.runAsAdmin", json!(false), cx);
-                            }
-                        });
+                    .checked(self.run_as_admin_registered)
+                    .on_change(move |checked, _, cx| {
+                        let ui = admin_entity.clone();
+                        crate::platform::autostart::set_run_as_admin_async::<Self>(
+                            cx,
+                            checked,
+                            Self::apply_autostart_state,
+                            ui,
+                        );
                     })
                     .into_any_element()
             }

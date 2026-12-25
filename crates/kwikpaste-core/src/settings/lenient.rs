@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn panel_overrides_survive_unrelated_field_fallback() {
         let (settings, report) = parse(
-            r#"{"general":{"autoStart":"bad"},"shortcuts":{"panel":{"favoriteSelected":"secondary-b","copySelected":"","futureAction":"future-key"}}}"#,
+            r#"{"general":{"trayIcon":"bad"},"shortcuts":{"panel":{"favoriteSelected":"secondary-b","copySelected":"","futureAction":"future-key"}}}"#,
         );
         assert_eq!(
             settings
@@ -409,7 +409,7 @@ mod tests {
             Some("")
         );
         assert!(settings.shortcuts.panel.contains_key("futureAction"));
-        assert_eq!(report.fallbacks, ["general.autoStart"]);
+        assert_eq!(report.fallbacks, ["general.trayIcon"]);
     }
 
     /// 回落路径按字典序比较：工作区里 gpui 打开了 serde_json 的 `preserve_order`，
@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn custom_rules_round_trip_and_broken_entries_do_not_reset_settings() {
         let (settings, report) = parse(
-            r#"{"general":{"autoStart":true},"clipboard":{"customRules":[
+            r#"{"general":{"trayIcon":false},"clipboard":{"customRules":[
             {"id":"good","name":"工单","pattern":"ABC-[0-9]+","action":"snippet","future":42},
             {"id":"unknown","name":"unknown","pattern":"abc","action":"futureAction"},
             {"id":"bad","name":"broken","pattern":"[","action":"ignore"},
@@ -431,7 +431,7 @@ mod tests {
             {"id":"empty","name":"empty","pattern":"a*","action":"sensitive"}
         ]}}"#,
         );
-        assert!(settings.general.auto_start);
+        assert!(!settings.general.tray_icon);
         assert_eq!(settings.clipboard.custom_rules.len(), 1);
         assert!(settings.clipboard.custom_rules[0].enabled);
         assert_eq!(report.fallbacks.len(), 4);
@@ -511,7 +511,7 @@ mod tests {
     fn removed_update_settings_are_ignored_without_degrading_other_values() {
         for theme in ["dark", "invalid"] {
             let content = serde_json::json!({
-                "general": {"autoStart": true},
+                "general": {"trayIcon": false},
                 "appearance": {"theme": theme},
                 "update": {
                     "autoCheck": false, "frequency": "monthly", "skippedVersion": "2.1.0",
@@ -520,7 +520,7 @@ mod tests {
             });
             let (settings, report) = parse(&content.to_string());
             assert!(!report.unreadable);
-            assert!(settings.general.auto_start);
+            assert!(!settings.general.tray_icon);
             assert_eq!(
                 settings.update.last_checked_at.as_deref(),
                 Some("2026-10-01T00:00:00Z")
@@ -544,13 +544,13 @@ mod tests {
     fn one_bad_value_only_resets_that_field() {
         let (settings, report) = parse(
             r#"{
-                "general": {"autoStart": true, "trayClick": "somewhereNew"},
+                "general": {"trayIcon": false, "trayClick": "somewhereNew"},
                 "appearance": {"theme": "dark", "language": "en-US"},
                 "clipboard": {"display": {"textMaxLines": "many", "fileMaxCount": 5}}
             }"#,
         );
 
-        assert!(settings.general.auto_start);
+        assert!(!settings.general.tray_icon);
         assert_eq!(
             settings.general.tray_click,
             crate::settings::TrayClick::Clipboard

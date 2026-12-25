@@ -85,20 +85,20 @@ fn incoming_settings_apply_without_echo() {
         };
         let shortcut_id = keys.settings_id("all", &shortcut.path);
         assert!(!settings::apply_incoming(&core.0, &shortcut_id, &hlc(3), shortcut).await?);
-        let auto_start = SettingsEntry {
-            path: "/general/autoStart".into(),
+        let offline = SettingsEntry {
+            path: "/general/offlineMode".into(),
             scope: "all".into(),
             value: json!(true),
         };
-        let auto_start_id = keys.settings_id("all", &auto_start.path);
-        assert!(!settings::apply_incoming(&core.0, &auto_start_id, &hlc(3), auto_start).await?);
+        let offline_id = keys.settings_id("all", &offline.path);
+        assert!(!settings::apply_incoming(&core.0, &offline_id, &hlc(3), offline).await?);
         let settings_now = core.settings();
         assert_eq!(settings_now.appearance.theme, Theme::Dark);
         assert_eq!(
             settings_now.shortcuts.open_clipboard,
             crate::settings::Shortcuts::default().open_clipboard
         );
-        assert!(!settings_now.general.auto_start);
+        assert!(!settings_now.general.offline_mode);
 
         // 新版本才有的设置项什么都不记，升级后启动时的设置补齐再应用。
         let future = SettingsEntry {

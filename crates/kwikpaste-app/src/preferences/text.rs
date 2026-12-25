@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn tile_choices_keep_their_ordered_values_and_localized_labels() {
-        let rows = super::super::schema::tabs(false)
+        let rows = super::super::schema::tabs()
             .iter()
             .flat_map(|tab| &tab.sections)
             .flat_map(|section| &section.settings);

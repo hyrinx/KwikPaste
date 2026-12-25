@@ -16,7 +16,7 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         let mut rows = Vec::new();
         for id in ["shortcuts.screenshotOcr", "shortcuts.screenshotTranslate"] {
-            let setting = schema::tabs(false)
+            let setting = schema::tabs()
                 .iter()
                 .flat_map(|tab| &tab.sections)
                 .flat_map(|section| &section.settings)

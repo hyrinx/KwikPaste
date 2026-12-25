@@ -1,19 +1,18 @@
-# Autostart and run-as-admin on the real machine, with the probe app's own names only.
+# Autostart and run-as-admin on the real machine, with the probe app's own task name only.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\platform-probes\autostart.ps1 [-Exe <KwikPaste.exe>]
 #
-# The probe app (identity ...selftest-platform) uses the Run value and admin task names derived from
-# its identifier; the official HKCU Run value KwikPaste and the task KwikPasteAdmin belong to the
-# installed app and must be untouched: the script reads them before and after and fails on any change.
+# The probe app (identity ...selftest-platform) uses the scheduled task name derived from its
+# identifier; the official task KwikPasteAdmin and HKCU Run value KwikPaste belong to the installed
+# app and must be untouched: the script reads them before and after and fails on any change.
 # It never writes them. No input is injected; settings are changed through --selftest-settings.
 #
-# 1. general.autoStart on/off three times: the HKCU Run value "<exe>" --auto-launch (quoted when the path
-#    has spaces) and the task manager's StartupApproved mark appear and disappear with the setting.
-# 2. A restart with autoStart on rewrites the value at startup; turning it off removes it again.
-# 3. general.runAsAdmin on/off (the probe process is elevated when UAC is off or the shell is elevated):
-#    the task is created from the 1.x XML (HighestAvailable, --kwikpaste-admin-restarted, no trigger)
-#    and removed again. Skipped when the process is not elevated.
-# Any probe entry left behind is removed at the end.
+# 1. general.autoStart on/off three times: the task with LogonTrigger and LeastPrivilege appears and
+#    disappears with the setting (no HKCU Run value is written).
+# 2. A restart with autoStart on recreates the task at startup; turning it off removes it again.
+# 3. general.runAsAdmin on/off: the task uses HighestAvailable and no trigger; turning it off removes
+#    it again. Both on: LogonTrigger + HighestAvailable.
+# Any probe task left behind is removed at the end.
 param(
     [string]$Exe = ''
 )
@@ -30,13 +29,10 @@ function Check([string]$Name, [bool]$Passed, [string]$Detail = '') {
 }
 
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-$approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 $officialName = 'KwikPaste'
 $officialTask = 'KwikPasteAdmin'
 $probeName = 'com.fastthree.kwikpaste.native-dev.selftest-platform'
 $probeTask = "$probeName.admin"
-$quotedExe = if ($Exe -match '\s') { '"' + $Exe + '"' } else { $Exe }
-$expected = "$quotedExe --auto-launch"
 
 function Get-Value([string]$Key, [string]$Name) {
     $item = Get-ItemProperty $Key -ErrorAction SilentlyContinue
@@ -44,11 +40,6 @@ function Get-Value([string]$Key, [string]$Name) {
     $property = $item.PSObject.Properties[$Name]
     if ($null -eq $property) { return $null }
     return $property.Value
-}
-function Get-Approved([string]$Name) {
-    $value = Get-Value $approvedKey $Name
-    if ($null -eq $value) { return '<none>' }
-    return ($value | ForEach-Object { '{0:X2}' -f $_ }) -join ''
 }
 function Get-TaskXml([string]$Name) {
     # schtasks writes "not found" to stderr; with ErrorActionPreference Stop that would throw.
@@ -61,7 +52,6 @@ function Get-OfficialState {
     $task = Get-TaskXml $officialTask
     return [pscustomobject]@{
         Run = Get-Value $runKey $officialName
-        Approved = Get-Approved $officialName
         Task = if ($null -eq $task) { '<none>' } else { $task }
     }
 }
@@ -70,14 +60,17 @@ function Set-Setting([string]$Json, [int]$WaitMs = 800) {
     [Probe]::Pump($WaitMs)
 }
 function Remove-ProbeEntries {
-    if ($null -ne (Get-Value $runKey $probeName)) { Remove-ItemProperty $runKey -Name $probeName }
-    if ($null -ne (Get-Value $approvedKey $probeName)) { Remove-ItemProperty $approvedKey -Name $probeName }
     if ($null -ne (Get-TaskXml $probeTask)) { & schtasks /Delete /TN $probeTask /F | Out-Null }
+}
+function Assert-Task([string]$Xml, [bool]$Trigger, [string]$RunLevel) {
+    if ($null -eq $Xml) { return $false }
+    $command = [regex]::Escape("<Command>$Exe</Command>")
+    $triggerOk = ($Xml -match '<LogonTrigger>') -eq $Trigger
+    return $triggerOk -and $Xml -match "<RunLevel>$RunLevel</RunLevel>" -and $Xml -match $command -and $Xml -match '<Arguments>--kwikpaste-admin-restarted</Arguments>' -and $Xml -match '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>'
 }
 
 $before = Get-OfficialState
-Note "official before: Run '$($before.Run)', StartupApproved $($before.Approved), task $(if ($before.Task -eq '<none>') { 'absent' } else { 'present' })"
-$elevated = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+Note "official before: Run '$($before.Run)', task $(if ($before.Task -eq '<none>') { 'absent' } else { 'present' })"
 Remove-ProbeEntries
 
 $app = $null
@@ -89,47 +82,41 @@ function Start-AutostartApp {
 }
 try {
     $app = Start-AutostartApp
-    Note "probe app pid $($app.Process.Id); entry '$probeName', task '$probeTask'; expected value '$expected'"
+    Note "probe app pid $($app.Process.Id); task '$probeTask'; exe '$Exe'"
     Set-Setting '{"general":{"autoStart":false,"runAsAdmin":false}}'
 
     Note '1. autoStart on/off x3'
     $count = @{ On = 0; Off = 0 }
     for ($round = 1; $round -le 3; $round++) {
         Set-Setting '{"general":{"autoStart":true}}'
-        $value = Get-Value $runKey $probeName
-        $approved = Get-Approved $probeName
-        if ($value -eq $expected -and $approved.StartsWith('02')) { $count.On++ } else { Note "  on #${round}: value '$value', StartupApproved $approved" }
+        $xml = Get-TaskXml $probeTask
+        if ((Assert-Task $xml $true 'LeastPrivilege') -and $null -eq (Get-Value $runKey $probeName)) { $count.On++ } else { Note "  on #${round}: $xml" }
         Set-Setting '{"general":{"autoStart":false}}'
-        $value = Get-Value $runKey $probeName
-        $approved = Get-Approved $probeName
-        if ($null -eq $value -and $approved -eq '<none>') { $count.Off++ } else { Note "  off #${round}: value '$value', StartupApproved $approved" }
+        if ($null -eq (Get-TaskXml $probeTask)) { $count.Off++ } else { Note "  off #${round}: task still present" }
     }
-    Check 'on: HKCU Run value and StartupApproved mark written' ($count.On -eq 3) "$($count.On)/3"
-    Check 'off: both removed' ($count.Off -eq 3) "$($count.Off)/3"
+    Check 'on: LogonTrigger + LeastPrivilege task written, no HKCU Run value' ($count.On -eq 3) "$($count.On)/3"
+    Check 'off: task removed' ($count.Off -eq 3) "$($count.Off)/3"
 
     Note '2. startup sync'
     Set-Setting '{"general":{"autoStart":true}}'
     Stop-ProbeApp $app $Exe
     $app = $null
-    Remove-ItemProperty $runKey -Name $probeName -ErrorAction SilentlyContinue
+    Remove-ProbeEntries
     $app = Start-AutostartApp
     [Probe]::Pump(800)
-    Check 'a restart with autoStart on writes the value again' ((Get-Value $runKey $probeName) -eq $expected) "$(Get-Value $runKey $probeName)"
+    Check 'a restart with autoStart on recreates the task' (Assert-Task (Get-TaskXml $probeTask) $true 'LeastPrivilege')
     Set-Setting '{"general":{"autoStart":false}}'
-    Check 'turned off again' ($null -eq (Get-Value $runKey $probeName))
+    Check 'turned off again' ($null -eq (Get-TaskXml $probeTask))
 
-    Note '3. runAsAdmin'
-    if (-not $elevated) {
-        Note '  the probe process is not elevated: task creation needs administrator rights, not tested'
-    } else {
-        Set-Setting '{"general":{"runAsAdmin":true}}' 3000
-        $xml = Get-TaskXml $probeTask
-        $ok = $null -ne $xml -and $xml -match '<RunLevel>HighestAvailable</RunLevel>' -and $xml -match '<Arguments>--kwikpaste-admin-restarted</Arguments>' -and $xml -match [regex]::Escape("<Command>$Exe</Command>") -and $xml -notmatch '<Triggers>' -and $xml -match '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>'
-        Check 'runAsAdmin on: task created from the 1.x XML' $ok
-        if ($null -ne $xml) { $xml | Set-Content (Join-Path $results 'probe-task.xml') -Encoding UTF8 }
-        Set-Setting '{"general":{"runAsAdmin":false}}' 3000
-        Check 'runAsAdmin off: task removed' ($null -eq (Get-TaskXml $probeTask))
-    }
+    Note '3. runAsAdmin and both switches'
+    Set-Setting '{"general":{"runAsAdmin":true}}' 3000
+    $xml = Get-TaskXml $probeTask
+    Check 'runAsAdmin on: HighestAvailable task without trigger' (Assert-Task $xml $false 'HighestAvailable')
+    if ($null -ne $xml) { $xml | Set-Content (Join-Path $results 'probe-task.xml') -Encoding UTF8 }
+    Set-Setting '{"general":{"autoStart":true}}'
+    Check 'both on: LogonTrigger + HighestAvailable' (Assert-Task (Get-TaskXml $probeTask) $true 'HighestAvailable')
+    Set-Setting '{"general":{"runAsAdmin":false}}'
+    Check 'runAsAdmin off: back to LogonTrigger + LeastPrivilege' (Assert-Task (Get-TaskXml $probeTask) $true 'LeastPrivilege')
 } catch {
     $failures.Add("ERROR: $($_.Exception.Message)")
     Note "ERROR: $($_.Exception.Message)"
@@ -139,9 +126,9 @@ try {
     Stop-ProbeApp $app $Exe
     Remove-ProbeEntries
     $after = Get-OfficialState
-    Note "official after:  Run '$($after.Run)', StartupApproved $($after.Approved), task $(if ($after.Task -eq '<none>') { 'absent' } else { 'present' })"
-    Check 'official Run value, StartupApproved mark and admin task unchanged' ($before.Run -eq $after.Run -and $before.Approved -eq $after.Approved -and $before.Task -eq $after.Task)
-    Check 'no probe entries left' ($null -eq (Get-Value $runKey $probeName) -and (Get-Approved $probeName) -eq '<none>' -and $null -eq (Get-TaskXml $probeTask))
+    Note "official after:  Run '$($after.Run)', task $(if ($after.Task -eq '<none>') { 'absent' } else { 'present' })"
+    Check 'official Run value and admin task unchanged' ($before.Run -eq $after.Run -and $before.Task -eq $after.Task)
+    Check 'no probe task left' ($null -eq (Get-TaskXml $probeTask))
     $report | Set-Content (Join-Path $results 'summary.txt') -Encoding UTF8
     Write-Host "results: $results"
 }

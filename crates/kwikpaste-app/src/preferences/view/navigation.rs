@@ -138,8 +138,7 @@ impl Preferences {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
-        let tabs = schema::tabs(portable);
+        let tabs = schema::tabs();
         // 选中块在同一列内滑动；平滑滚动关闭时直接落位。
         let nav_duration = if self.settings.clipboard.window.smooth_scroll == SmoothScroll::Off {
             std::time::Duration::ZERO
@@ -629,8 +628,7 @@ impl Preferences {
         self.highlighted = None;
         self.scroll.set_offset(gpui::point(px(0.), px(0.)));
         if let Some(id) = setting_id {
-            let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
-            if let Some((index, section, setting)) = schema::tabs(portable)
+            if let Some((index, section, setting)) = schema::tabs()
                 .iter()
                 .find(|page| page.id == tab)
                 .and_then(|page| {

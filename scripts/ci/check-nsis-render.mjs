@@ -4,10 +4,10 @@
 // product and binary name, identifier, publisher (the `Software\fastthree` key), the uninstall key,
 // the install mode, the start menu shortcut and the .kwikpastebak association.
 //
-// It also checks the four KwikPaste changes baked into packaging/windows/installer.nsi: the OS build
-// gate in .onInit, the autostart snapshot in .onInit, the graceful `--quit` before
-// `CheckIfAppIsRunning`, and the tray-icon cleanup + autostart restore at the end of the install
-// section. --identity test checks the opposite for a throwaway package: nothing of the real identity
+// It also checks the KwikPaste changes baked into packaging/windows/installer.nsi: the OS build
+// gate in .onInit, the graceful `--quit` before `CheckIfAppIsRunning`, and the legacy tray-icon
+// cleanup at the end of the install section. --identity test checks the opposite for a throwaway
+// package: nothing of the real identity
 // is left, so installing it on a developer machine cannot touch the installed 1.x.
 //
 // Usage: node scripts/ci/check-nsis-render.mjs <dir with installer.nsi> --version <v> --arch <x64|arm64> [--identity production|test]
@@ -163,13 +163,6 @@ export const checkRender = (script, { version, arch, identity, osGate }) => {
     if (!install.includes('Delete "$INSTDIR\\assets\\tray.ico"')) {
       problems.push("the legacy tray.ico cleanup is missing from the install section");
     }
-    if (
-      !install.includes(
-        'WriteRegStr HKCU "${KWIKPASTE_RUN_KEY}" "${PRODUCTNAME}"',
-      )
-    ) {
-      problems.push("the autostart restore is missing from the install section");
-    }
   }
 
   const onInit = blockBody(script, "Function .onInit");
@@ -181,13 +174,6 @@ export const checkRender = (script, { version, arch, identity, osGate }) => {
     }
     if (!onInit.includes("!insertmacro KwikPasteRequireWindowsBuild")) {
       problems.push(".onInit no longer runs the OS build gate");
-    }
-    if (
-      !onInit.includes(
-        'ReadRegStr $KwikPasteAutostart HKCU "${KWIKPASTE_RUN_KEY}" "${PRODUCTNAME}"',
-      )
-    ) {
-      problems.push(".onInit no longer snapshots the autostart value");
     }
   }
   if (!blockBody(script, "Function un.onInit")?.includes("!insertmacro SetContext")) {

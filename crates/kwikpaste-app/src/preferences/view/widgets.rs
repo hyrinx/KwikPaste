@@ -173,7 +173,12 @@ pub(in crate::preferences) fn row_label(
         .flex_1()
         .min_w_0()
         .when(!title.is_empty(), |label| {
-            label.child(row_text(title, TextSize::Sm, tokens.text.primary, fade_into))
+            label.child(row_text(
+                title,
+                TextSize::Sm,
+                tokens.text.primary,
+                fade_into,
+            ))
         })
         .when(!description.is_empty(), |label| {
             label.child(row_text(

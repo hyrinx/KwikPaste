@@ -21,8 +21,6 @@ const SCOPE_ALL: &str = "all";
 /// 只属于本机、不同步的设置（含子项）。规格列出的之外：偏好窗口侧栏的展开状态、分组栏的迁移标记，
 /// 以及引用本机自定义分组 id 的自动归组规则和「打开时选中的分组」（分组不同步）。
 const EXCLUDED: &[&str] = &[
-    "/general/autoStart",
-    "/general/runAsAdmin",
     "/general/offlineMode",
     "/onboarding",
     "/update",
@@ -263,8 +261,6 @@ mod tests {
     fn exclusions_and_platform_scope() {
         let platform = platform_scope();
         for excluded in [
-            "/general/autoStart",
-            "/general/runAsAdmin",
             "/general/offlineMode",
             "/onboarding/completed",
             "/update/lastCheckedAt",

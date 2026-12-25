@@ -12,11 +12,11 @@ const SMOOTH_SCROLLS: &[&str] = &["off", "fast", "standard", "slow"];
 const MOTION_MODES: &[&str] = &["followSystem", "always", "off"];
 
 /// 「通用与外观」页：启动与权限、主题与语言、界面动画、离线模式。
-pub(super) fn general_sections(portable: bool) -> Vec<Section> {
+pub(super) fn general_sections() -> Vec<Section> {
     vec![
         Section {
             id: "startup",
-            settings: startup_settings(portable),
+            settings: startup_settings(),
         },
         Section {
             id: "appearance",
@@ -101,12 +101,14 @@ pub(super) fn general_sections(portable: bool) -> Vec<Section> {
     ]
 }
 
-/// 开机自启、平台权限与托盘/程序坞图标；管理员权限紧跟开机自启，便携版不提供。
-fn startup_settings(portable: bool) -> Vec<Setting> {
+/// 开机自启、平台权限与托盘/程序坞图标；管理员权限紧跟开机自启。
+fn startup_settings() -> Vec<Setting> {
     let mut settings = vec![
-        Setting::new("control.autoStart", Control::Switch)
-            .path(SettingKey::AutoStart)
-            .keywords(&["startup", "login", "autostart"]),
+        Setting::new("control.autoStart", Control::Switch).keywords(&[
+            "startup",
+            "login",
+            "autostart",
+        ]),
     ];
     #[cfg(target_os = "macos")]
     settings.extend([
@@ -122,15 +124,13 @@ fn startup_settings(portable: bool) -> Vec<Setting> {
         .keywords(&["full disk", "permission", "privacy", "macos"]),
     ]);
     #[cfg(target_os = "windows")]
-    if !portable {
-        settings.push(
-            Setting::new(
-                "permissions.runAsAdministrator",
-                Control::Permission(PermissionKind::RunAsAdministrator),
-            )
-            .keywords(&["administrator", "admin", "permission", "windows", "uac"]),
-        );
-    }
+    settings.push(
+        Setting::new(
+            "permissions.runAsAdministrator",
+            Control::Permission(PermissionKind::RunAsAdministrator),
+        )
+        .keywords(&["administrator", "admin", "permission", "windows", "uac"]),
+    );
     settings.push(
         Setting::new("control.trayIcon", Control::Switch)
             .path(SettingKey::TrayIcon)

@@ -1472,19 +1472,11 @@
           "description": "用于快捷粘贴、窗口控制和更稳定的系统交互。",
           "title": "辅助功能访问权限"
         },
-        "adminRestartConfirm": {
-          "content": "快贴需要以管理员权限重启后，此设置才会生效。Windows 可能会弹出用户账户控制确认窗口。",
-          "ok": "重启",
-          "title": "需要重启"
-        },
         "fullDiskAccess": {
           "description": "用于读取必要的本地数据和访问受系统保护的应用资源。",
           "title": "完全磁盘访问权限"
         },
         "runAsAdministrator": {
-          "description": "需要往以管理员身份运行的程序里粘贴时开启；开启后快贴会以管理员身份重启。",
-          "statusElevated": "当前：已以管理员身份运行。",
-          "statusNormal": "当前：未以管理员身份运行。",
           "title": "管理员权限启动"
         }
       },

@@ -141,31 +141,6 @@ impl Preferences {
             .detach();
     }
 
-    /// 确认后打开管理员权限启动：写设置并以管理员身份重启。
-    pub(super) fn confirm_run_as_admin(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let answer = kwikpaste_ui::confirm(
-            ConfirmSpec::new(i18n::t(
-                "preferences:schema.settings.permissions.adminRestartConfirm.title",
-            ))
-            .content(i18n::t(
-                "preferences:schema.settings.permissions.adminRestartConfirm.content",
-            ))
-            .ok_text(i18n::t(
-                "preferences:schema.settings.permissions.adminRestartConfirm.ok",
-            ))
-            .cancel_text(i18n::t("common:actions.cancel")),
-            window,
-            cx,
-        );
-        window
-            .spawn(cx, async move |cx| {
-                if answer.await.unwrap_or(false) {
-                    let _ = cx.update(|_, cx| crate::platform::autostart::enable_run_as_admin(cx));
-                }
-            })
-            .detach();
-    }
-
     /// 确认后恢复默认偏好（历史记录不动）。各控件的状态只在构造时按设置初始化，
     /// 所以重置后整个视图按新设置重建，保留当前页、滚动位置和窗口内的展开状态。
     pub(super) fn reset_preferences(&self, window: &mut Window, cx: &mut Context<Self>) {

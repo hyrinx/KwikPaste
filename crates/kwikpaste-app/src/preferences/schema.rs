@@ -316,21 +316,19 @@ pub const QUICK_PASTE_MODIFIERS: &[(&str, &str)] = &[
 pub const STORAGE_LIMIT_MIN_MB: u64 = 100;
 pub const STORAGE_LIMIT_MAX_MB: u64 = 1024 * 1024;
 
-/// 全部分类。平台条件：`portable` 时不显示以管理员身份运行（计划任务记着 exe 路径）。
-/// 结构只随 `portable` 变化，偏好窗每帧都要遍历，所以各建一次后共用。
-pub fn tabs(portable: bool) -> &'static [Tab] {
-    static INSTALLED: LazyLock<Vec<Tab>> = LazyLock::new(|| build_tabs(false));
-    static PORTABLE: LazyLock<Vec<Tab>> = LazyLock::new(|| build_tabs(true));
-    if portable { &PORTABLE } else { &INSTALLED }
+/// 全部分类。偏好窗每帧都要遍历，所以只建一次后共用。
+pub fn tabs() -> &'static [Tab] {
+    static TABS: LazyLock<Vec<Tab>> = LazyLock::new(build_tabs);
+    &TABS
 }
 
-fn build_tabs(portable: bool) -> Vec<Tab> {
+fn build_tabs() -> Vec<Tab> {
     vec![
         Tab {
             id: TabId::General,
             group: Group::App,
             icon: PrefIcon::Settings,
-            sections: general_sections(portable),
+            sections: general_sections(),
         },
         Tab {
             id: TabId::Shortcuts,

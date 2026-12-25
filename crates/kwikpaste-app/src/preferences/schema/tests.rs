@@ -82,7 +82,7 @@ fn double_tap_rows_are_primary_and_side_always_visible() {
 
 #[test]
 fn sidebar_order_and_moved_settings_keep_their_new_home() {
-    let tabs = tabs(false);
+    let tabs = tabs();
     assert_eq!(
         tabs.iter().map(|tab| tab.id).collect::<Vec<_>>(),
         [
@@ -208,7 +208,7 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
 fn merged_pages_and_shortcuts_sections_have_tabs_without_advanced_rows() {
     for (sections, names) in [
         (
-            general_sections(false),
+            general_sections(),
             &["startup", "appearance", "motion", "network"][..],
         ),
         (
@@ -244,24 +244,26 @@ fn merged_pages_and_shortcuts_sections_have_tabs_without_advanced_rows() {
 }
 
 #[test]
-fn portable_navigation_keeps_every_page_and_omits_installed_only_permissions() {
-    let ids = |portable| tabs(portable).iter().map(|tab| tab.id).collect::<Vec<_>>();
-    assert_eq!(ids(true), ids(false));
+fn admin_permission_is_available_for_every_mode() {
     assert!(
-        tabs(true)
+        tabs()
             .iter()
             .flat_map(|tab| &tab.sections)
-            .all(|section| !section.settings.is_empty()
-                && section
-                    .settings
-                    .iter()
-                    .all(|row| row.id != "permissions.runAsAdministrator"))
+            .all(|section| !section.settings.is_empty())
+    );
+    #[cfg(target_os = "windows")]
+    assert!(
+        tabs()
+            .iter()
+            .flat_map(|tab| &tab.sections)
+            .flat_map(|section| &section.settings)
+            .any(|row| row.id == "permissions.runAsAdministrator")
     );
 }
 
 #[test]
 fn startup_puts_permissions_below_autostart_and_keeps_tray_icon() {
-    let sections = general_sections(false);
+    let sections = general_sections();
     assert!(sections.iter().all(|section| section.id != "permissions"));
     let startup = sections
         .iter()
@@ -278,16 +280,6 @@ fn startup_puts_permissions_below_autostart_and_keeps_tray_icon() {
     assert_eq!(startup.settings[1].id, "permissions.runAsAdministrator");
     #[cfg(target_os = "macos")]
     assert_eq!(startup.settings[1].id, "permissions.accessibility");
-    let portable_startup = general_sections(true)
-        .into_iter()
-        .find(|section| section.id == "startup")
-        .unwrap();
-    assert!(
-        portable_startup
-            .settings
-            .iter()
-            .all(|setting| setting.id != "permissions.runAsAdministrator")
-    );
 }
 
 #[test]
@@ -370,7 +362,7 @@ fn keep_rules_visible_and_keep_clear_in_cleanup_tab() {
 fn ids_are_unique_and_paths_name_real_settings() {
     let defaults = serde_json::to_value(Settings::default()).unwrap_or(Value::Null);
     let mut ids = HashSet::new();
-    for tab in tabs(false) {
+    for tab in tabs() {
         for section in &tab.sections {
             for setting in &section.settings {
                 assert!(ids.insert(setting.id), "duplicate id {}", setting.id);
@@ -389,7 +381,7 @@ fn ids_are_unique_and_paths_name_real_settings() {
 
 #[test]
 fn children_follow_their_parent_in_the_same_tab() {
-    for tab in tabs(false) {
+    for tab in tabs() {
         let mut seen = HashMap::new();
         for section in &tab.sections {
             assert!(
@@ -518,7 +510,7 @@ fn image_text_status_lives_only_in_extensions() {
             .any(|setting| setting.id == "ocr.status"
                 && matches!(setting.control, Control::ImageTextStatus))
     );
-    let tabs = tabs(false);
+    let tabs = tabs();
     let sync = tabs.iter().position(|tab| tab.id == TabId::Sync).unwrap();
     assert_eq!(tabs[sync + 1].id, TabId::Extensions);
     let manager = &extensions[0].settings[0];

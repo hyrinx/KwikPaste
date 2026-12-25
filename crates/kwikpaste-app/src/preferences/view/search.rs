@@ -486,9 +486,8 @@ fn selection(index: usize, key: &str, count: usize) -> usize {
 
 impl Preferences {
     fn settings_matches(&self, cx: &App) -> Vec<SearchResult> {
-        let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
         search_results(
-            schema::tabs(portable),
+            schema::tabs(),
             &self.settings,
             &self.search_query,
             |setting| self.setting_available(setting, cx),
@@ -852,7 +851,7 @@ mod tests {
 
     fn find(settings: &Settings, query: &str, id: &str) -> SearchResult {
         search_results(
-            schema::tabs(false),
+            schema::tabs(),
             settings,
             query,
             |_| true,
@@ -868,7 +867,7 @@ mod tests {
         let settings = Settings::default();
         let hits = |query: &str, ready: bool| {
             search_results(
-                schema::tabs(false),
+                schema::tabs(),
                 &settings,
                 query,
                 |_| true,
@@ -912,7 +911,7 @@ mod tests {
         settings.sync.lan.image = false;
         let hits = |settings: &Settings, remote_rows| {
             search_results(
-                schema::tabs(false),
+                schema::tabs(),
                 settings,
                 "图片大小上限",
                 |_| true,
@@ -957,7 +956,7 @@ mod tests {
             .insert("splitSelected".to_owned(), "secondary-d".to_owned());
         let hits = |query: &str| {
             search_results(
-                schema::tabs(false),
+                schema::tabs(),
                 &settings,
                 query,
                 |_| true,
@@ -1006,7 +1005,7 @@ mod tests {
             ..Default::default()
         };
         let hits = search_results(
-            schema::tabs(false),
+            schema::tabs(),
             &settings,
             &extensions::name("translate"),
             |_| true,
@@ -1058,7 +1057,7 @@ mod tests {
         let image = find(&settings, "20–100", "appearance.imageMaxHeight");
         let category = text::tab_title(TabId::Window);
         let hits = search_results(
-            schema::tabs(false),
+            schema::tabs(),
             &settings,
             &category,
             |_| true,
@@ -1067,7 +1066,7 @@ mod tests {
         assert!(hits.iter().any(|hit| hit.tab == TabId::Window));
         let section = i18n::t("preferences:schema.sections.cards.title");
         let hits = search_results(
-            schema::tabs(false),
+            schema::tabs(),
             &settings,
             &section,
             |_| true,
@@ -1080,7 +1079,7 @@ mod tests {
             1
         );
         let hits = search_results(
-            schema::tabs(false),
+            schema::tabs(),
             &settings,
             &image.title,
             |_| true,
@@ -1089,7 +1088,7 @@ mod tests {
         assert_eq!(hits.first().map(|result| result.id), Some(image.id));
         assert!(
             search_results(
-                schema::tabs(false),
+                schema::tabs(),
                 &settings,
                 "   ",
                 |_| true,
@@ -1099,7 +1098,7 @@ mod tests {
         );
         assert!(
             search_results(
-                schema::tabs(false),
+                schema::tabs(),
                 &settings,
                 "zzzz",
                 |_| true,
@@ -1114,7 +1113,7 @@ mod tests {
         let settings = Settings::default();
         let ocr = find(&settings, "ocr", "ocr.status");
         let hits = search_results(
-            schema::tabs(false),
+            schema::tabs(),
             &settings,
             "ocr",
             |setting| setting.id != ocr.id && !setting.id.starts_with("shortcuts.screenshot"),

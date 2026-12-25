@@ -217,6 +217,10 @@ struct Preferences {
     tag_colors: std::collections::HashMap<TagKind, TextInput>,
     /// 「分组」页签的内置与自定义分组双列面板。
     group_bar_layout: Option<gpui::Entity<group_bar_layout::GroupBarLayout>>,
+    /// 计划任务状态的缓存快照（开机自启、管理员启动），只在打开窗口与切换开关时刷新，
+    /// 渲染路径不再同步拉起 `schtasks`。
+    auto_start_registered: bool,
+    run_as_admin_registered: bool,
 }
 impl Render for Preferences {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

@@ -69,7 +69,7 @@ mod tests {
         assert!(!delta.touches("clipboard.history.rules"));
         assert!(!delta.touches("clipboard.capture"));
         assert!(delta.touches("general.trayIcon"));
-        assert!(!delta.touches("general.autoStart"));
+        assert!(!delta.touches("general.dockIcon"));
         assert!(!delta.touches("shortcuts"));
         assert!(!delta.is_replaced());
     }

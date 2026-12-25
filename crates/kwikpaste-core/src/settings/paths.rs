@@ -41,8 +41,6 @@ pub const SORT: &str = "clipboard.content.sort";
 pub const PASTE_IMAGE_AS_FILE: &str = "clipboard.content.pasteImageAsFile";
 
 /// 通用。
-/// 开机自启（`General::auto_start`）。
-pub const AUTO_START: &str = "general.autoStart";
 /// 托盘图标显隐（`General::tray_icon`）。
 pub const TRAY_ICON: &str = "general.trayIcon";
 /// 托盘单击行为（`General::tray_click`）。
@@ -214,7 +212,6 @@ pub const STORAGE_LIMIT_ACTION: &str = "clipboard.history.storageLimitAction";
 pub enum SettingKey {
     AutoFavorite,
     AutoGroupRules,
-    AutoStart,
     Capture,
     CaptureMaxImageMb,
     CaptureMaxTextMb,
@@ -308,7 +305,6 @@ impl SettingKey {
     pub const ALL: &[Self] = &[
         Self::AutoFavorite,
         Self::AutoGroupRules,
-        Self::AutoStart,
         Self::Capture,
         Self::CaptureMaxImageMb,
         Self::CaptureMaxTextMb,
@@ -402,7 +398,6 @@ impl SettingKey {
         match self {
             Self::AutoFavorite => AUTO_FAVORITE,
             Self::AutoGroupRules => AUTO_GROUP_RULES,
-            Self::AutoStart => AUTO_START,
             Self::Capture => CAPTURE,
             Self::CaptureMaxImageMb => CAPTURE_MAX_IMAGE_MB,
             Self::CaptureMaxTextMb => CAPTURE_MAX_TEXT_MB,

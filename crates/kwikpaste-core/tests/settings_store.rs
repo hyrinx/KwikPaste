@@ -52,7 +52,7 @@ impl Fixture {
     }
 }
 
-const CORRUPT: &str = "{\"general\": {\"autoStart\": true}, \"appearance\": ";
+const CORRUPT: &str = "{\"general\": {\"offlineMode\": true}, \"appearance\": ";
 
 #[test]
 fn corrupt_file_is_backed_up_once_before_the_first_save() {
@@ -106,7 +106,7 @@ fn field_level_fallback_does_not_create_a_backup() {
     assert!(!store.load_report().unreadable);
 
     store
-        .update(json!({"general": {"autoStart": true}}))
+        .update(json!({"general": {"offlineMode": true}}))
         .unwrap();
 
     assert!(fixture.backups().is_empty());

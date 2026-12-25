@@ -104,21 +104,7 @@ struct Onboarding {
 impl Onboarding {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = core_host::core(cx).map_or_else(Settings::default, |core| core.settings());
-        let has_permissions = core_host::core(cx).is_some_and(|core| {
-            #[cfg(target_os = "windows")]
-            {
-                !core.paths().is_portable()
-            }
-            #[cfg(target_os = "macos")]
-            {
-                let _ = core;
-                true
-            }
-            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-            {
-                false
-            }
-        });
+        let has_permissions = cfg!(any(target_os = "windows", target_os = "macos"));
         let steps: usize = if has_permissions { 5 } else { 4 };
         let initial_step = if crate::selftest::active() {
             std::env::var("KP_ONBOARDING_STEP")
@@ -522,12 +508,14 @@ impl Onboarding {
                     .flex_1()
                     .min_w_0()
                     .child(div().kp_text(TextSize::Base).child(title))
-                    .child(
-                        div()
-                            .kp_text(TextSize::Sm)
-                            .text_color(tokens.text.secondary)
-                            .child(description),
-                    ),
+                    .when(!description.is_empty(), |column| {
+                        column.child(
+                            div()
+                                .kp_text(TextSize::Sm)
+                                .text_color(tokens.text.secondary)
+                                .child(description),
+                        )
+                    }),
             )
             .child(div().flex_none().child(action))
             .into_any_element()
@@ -682,10 +670,10 @@ impl Onboarding {
                 .accessibility_label(i18n::t(
                     "preferences:schema.settings.permissions.runAsAdministrator.title",
                 ))
-                .on_click(|_, _, cx| crate::platform::autostart::enable_run_as_admin(cx));
+                .on_click(|_, _, cx| crate::platform::autostart::set_run_as_admin(cx, true));
             rows.push(self.permission_tile(
                 i18n::t("preferences:schema.settings.permissions.runAsAdministrator.title"),
-                i18n::t("preferences:schema.settings.permissions.runAsAdministrator.description"),
+                "".into(),
                 admin,
                 cx,
             ));

@@ -82,7 +82,6 @@ impl Preferences {
         let lan_max_image_sub = lan_max_image.on_commit(window, cx, |this, value, _, cx| {
             this.update("sync.lan.maxImageMb", json!(value), cx);
         });
-        let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
         let storage_location = core_host::core(cx).and_then(|core| core.storage_location().ok());
         let mut selects = std::collections::HashMap::new();
         let mut number_inputs = std::collections::HashMap::new();
@@ -90,7 +89,7 @@ impl Preferences {
         let mut setting_subscriptions = Vec::new();
         let row_focus = std::collections::HashMap::new();
         let settings_json = values::to_json(&settings);
-        for tab in schema::tabs(portable) {
+        for tab in schema::tabs() {
             for section in &tab.sections {
                 for setting in &section.settings {
                     match setting.control {
@@ -400,7 +399,7 @@ impl Preferences {
                 .unwrap_or(true)
         });
         let scroll = ScrollHandle::new();
-        let setting_anchors = schema::tabs(portable)
+        let setting_anchors = schema::tabs()
             .iter()
             .flat_map(|tab| &tab.sections)
             .flat_map(|section| &section.settings)
@@ -529,11 +528,37 @@ impl Preferences {
             _pause_apps_search_subscription: pause_apps_search_subscription,
             tag_colors,
             group_bar_layout,
+            auto_start_registered: false,
+            run_as_admin_registered: false,
         };
         preferences.refresh_startup_groups(window, cx);
         preferences.refresh_auto_group_apps(window, cx);
         preferences.refresh_all_apps(cx);
+        preferences.refresh_autostart_state(cx);
         preferences
+    }
+
+    /// 后台读取计划任务状态并刷新两个开关，避免打开偏好页时同步拉起 `schtasks` 卡顿。
+    pub(super) fn refresh_autostart_state(&mut self, cx: &mut Context<Self>) {
+        crate::platform::autostart::registered_state_async(
+            cx,
+            |(auto_start, run_as_admin), this, cx| {
+                this.auto_start_registered = auto_start;
+                this.run_as_admin_registered = run_as_admin;
+                cx.notify();
+            },
+        );
+    }
+
+    /// 把刚查到的系统任务状态写入缓存并重绘。
+    pub(super) fn apply_autostart_state(
+        &mut self,
+        cx: &mut App,
+        (auto_start, run_as_admin): (bool, bool),
+    ) {
+        self.auto_start_registered = auto_start;
+        self.run_as_admin_registered = run_as_admin;
+        cx.refresh_windows();
     }
 
     /// 分组增删、改名或导入后刷新分组列表与启动分组；已删除的保存值只作占位显示。
@@ -604,8 +629,7 @@ impl Preferences {
             return;
         }
         self.options_language = language;
-        let portable = core_host::core(cx).is_some_and(|core| core.paths().is_portable());
-        for setting in schema::tabs(portable)
+        for setting in schema::tabs()
             .iter()
             .flat_map(|tab| &tab.sections)
             .flat_map(|section| &section.settings)
@@ -649,8 +673,7 @@ impl Preferences {
         };
         self.settings = core.settings();
         let settings = values::to_json(&self.settings);
-        let portable = core.paths().is_portable();
-        for setting in schema::tabs(portable)
+        for setting in schema::tabs()
             .iter()
             .flat_map(|tab| &tab.sections)
             .flat_map(|section| &section.settings)
@@ -671,7 +694,7 @@ impl Preferences {
             }
         }
         if delta.touches("clipboard.content.mouseBindings") {
-            for setting in schema::tabs(portable)
+            for setting in schema::tabs()
                 .iter()
                 .flat_map(|tab| &tab.sections)
                 .flat_map(|section| &section.settings)

@@ -1,10 +1,9 @@
 ; KwikPaste 发布安装包模板：fork 自 cargo-packager 0.11.8 的 src/package/nsis/installer.nsi，
-; 由 tools/packager 通过 NsisConfig::template 指定。上游模板只差下面四处改动，其余逐字节相同；
-; 升级 cargo-packager 时照着这四处重新套一遍（scripts/ci/check-nsis-render.mjs 会核对渲染结果）：
+; 由 tools/packager 通过 NsisConfig::template 指定。上游模板只差下面三处改动，其余逐字节相同；
+; 升级 cargo-packager 时照着这三处重新套一遍（scripts/ci/check-nsis-render.mjs 会核对渲染结果）：
 ;   1. .onInit 检查系统版本（Windows 10 1803，build 17134，GPUI 的实际下限），不满足就提示并退出；
-;   2. .onInit 记下安装开始时（还没卸载旧版）HKCU Run 的自启项值；
-;   3. Section Install 在结束正在运行的 2.x（--quit 最多等 3 秒）之后才交给 CheckIfAppIsRunning 兜底；
-;   4. Section Install 末尾删掉 1.2.0/1.3.0 装在安装目录里的 assets\tray.ico，并按 1.x 的写法恢复自启。
+;   2. Section Install 在结束正在运行的 2.x（--quit 最多等 3 秒）之后才交给 CheckIfAppIsRunning 兜底；
+;   3. Section Install 末尾删掉 1.2.0/1.3.0 装在安装目录里的 assets\tray.ico。
 ; os-gate 负向测试用 packaging/test-identity/installer-os-gate.nsi（只有 MINBUILD 不同）。
 
 ; Set the compression algorithm.
@@ -385,8 +384,6 @@ FunctionEnd
 !macroend
 
 Var PassiveMode
-Var KwikPasteAutostart
-!define KWIKPASTE_RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !ifndef KWIKPASTE_MINBUILD
   !define KWIKPASTE_MINBUILD 17134
 !endif
@@ -440,7 +437,6 @@ Function .onInit
   !insertmacro SetContext
 
   !insertmacro KwikPasteRequireWindowsBuild
-  ReadRegStr $KwikPasteAutostart HKCU "${KWIKPASTE_RUN_KEY}" "${PRODUCTNAME}"
 
   ${If} $INSTDIR == ""
     ; Set default install location
@@ -607,13 +603,6 @@ Section Install
   ; 1.2.0 / 1.3.0 在安装目录里放过托盘图标，2.x 不再需要。
   Delete "$INSTDIR\assets\tray.ico"
   RMDir "$INSTDIR\assets"
-
-  ; 安装前开着自启、旧版卸载程序又把它删了：按 1.x 的写法指回这次安装的 exe。
-  ReadRegStr $0 HKCU "${KWIKPASTE_RUN_KEY}" "${PRODUCTNAME}"
-  ${If} $0 == ""
-  ${AndIf} $KwikPasteAutostart != ""
-    WriteRegStr HKCU "${KWIKPASTE_RUN_KEY}" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" --auto-launch'
-  ${EndIf}
 
   ; Auto close this page for passive mode
   ${IfThen} $PassiveMode == 1 ${|} SetAutoClose true ${|}

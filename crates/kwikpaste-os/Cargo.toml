@@ -9,7 +9,6 @@ homepage.workspace = true
 publish.workspace = true
 
 [dependencies]
-auto-launch.workspace = true
 kwikpaste-core.workspace = true
 log.workspace = true
 anyhow.workspace = true
@@ -31,6 +30,7 @@ features = [
     "Win32_Graphics_Imaging",
     "Win32_Media_Audio",
     "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
@@ -55,6 +55,7 @@ features = [
 ]
 
 [target.'cfg(target_os = "macos")'.dependencies]
+auto-launch.workspace = true
 objc2.workspace = true
 block2.workspace = true
 dispatch2.workspace = true

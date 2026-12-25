@@ -219,7 +219,12 @@ impl Launch {
 /// 必须在 [`create`] 之前调用：第二实例不初始化 GPU，也不碰数据库。
 pub fn launch() -> anyhow::Result<Option<Launch>> {
     let identifier = crate::identity::identifier();
-    // 设置要求以管理员运行而当前没提权：拉起提权的进程后退出。
+    // UAC 提权副本（带 `--kwikpaste-enable-admin`）：改好任务定义后立即退出，
+    // 不抢单实例也不拉起新实例；真正的提权重启由用户点「立即重启」触发。
+    if autostart::apply_admin_enable_from_uac() {
+        return Ok(None);
+    }
+    // 任务要求以管理员运行而当前没提权：走计划任务拉起提权的进程后退出。
     if autostart::elevate_if_configured() {
         return Ok(None);
     }
@@ -376,7 +381,6 @@ pub fn start<V: Render>(
         log::error!("tray icon is unavailable: {err:#}");
     }
     settings::follow(cx);
-    autostart::sync_at_startup(cx);
 
     // Host 请求（托盘、快捷键、第二次启动和备份文件）统一交给偏好窗口。
     // 冷启动携带的备份文件先排队，注册时立即交给处理函数。
