@@ -29,6 +29,8 @@ mod write;
 
 pub use app_store::AppIconStore;
 pub use apps_registry::{AppsRegistry, materialize_source};
+#[cfg(test)]
+pub(crate) use backend::html_read_back;
 pub use backend::{
     ClipboardBackend, ClipboardFormat, ClipboardProvider, ClipboardWrite, DecodedImage,
     MemoryClipboard, MemoryState, SystemClipboard, SystemClipboardProvider,
