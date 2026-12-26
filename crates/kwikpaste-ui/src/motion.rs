@@ -125,6 +125,63 @@ impl Glide {
     }
 }
 
+/// 分类滚动定位补间：按主题档位限时，使用 `EASE_OUT` 快起缓停，落位无回弹。
+#[derive(Clone, Copy, Default)]
+pub struct ScrollGlide {
+    from: f32,
+    to: f32,
+    last: f32,
+    start: Option<Instant>,
+    duration: Duration,
+}
+
+impl ScrollGlide {
+    /// 从 `from` 滑到 `to`；距离不足或时长为零时直接落位，不请求动画帧。
+    pub fn start(from: f32, to: f32, duration: Duration) -> Self {
+        let active = duration > Duration::ZERO && (to - from).abs() > 0.5;
+        Self {
+            from,
+            to,
+            last: from,
+            start: active.then(Instant::now),
+            duration,
+        }
+    }
+
+    /// 是否仍在补间。
+    pub fn active(&self) -> bool {
+        self.start.is_some()
+    }
+
+    /// 返回本帧应推进的像素增量；补间结束的最后一帧会补齐到精确终点。
+    /// `actual` 是视口当前的像素滚动位置，与上一帧补间位置偏离过大时视为用户接管并取消。
+    pub fn step(&mut self, now: Instant, actual: f32) -> Option<f32> {
+        let start = self.start?;
+        if (actual - self.last).abs() > 4. {
+            self.cancel();
+            return None;
+        }
+
+        let elapsed = now.saturating_duration_since(start);
+        if elapsed >= self.duration {
+            self.cancel();
+            let delta = self.to - actual;
+            return (delta.abs() > 0.5).then_some(delta);
+        }
+
+        let t = ease_out(elapsed.as_secs_f32() / self.duration.as_secs_f32());
+        let current = self.from + (self.to - self.from) * t;
+        self.last = current;
+        let delta = current - actual;
+        (delta.abs() > 0.5).then_some(delta)
+    }
+
+    /// 取消补间，让位给用户滚动或搜索态。
+    pub fn cancel(&mut self) {
+        self.start = None;
+    }
+}
+
 /// 指示器切换时长：关闭动画时直接落位，开启时使用微动画时长。
 pub fn indicator_duration(animated: bool) -> Duration {
     if animated {
@@ -280,6 +337,15 @@ pub fn indicator_with_scroll_bounds(
     .inset_0();
 
     div().relative().child(layer)
+}
+
+/// 分类滚动定位时长：一屏内用入场档，跨屏用表面档。
+pub fn scroll_glide_duration(distance: f32, viewport: f32) -> Duration {
+    if distance > viewport.max(0.) {
+        motion::SURFACE
+    } else {
+        motion::ENTER
+    }
 }
 
 /// 以主题的 CSS 缓动曲线将归一化时间映射到绘制进度。
@@ -446,5 +512,38 @@ mod tests {
         let done = state.sample(true, midway + duration, duration);
         assert_eq!((done.value, done.phase), (1., 1.));
         assert!(state.start.is_none());
+    }
+
+    #[test]
+    fn scroll_glide_settles_exactly_and_yields_to_manual_scroll() {
+        let start = Instant::now();
+        let duration = motion::EXIT;
+        let mut glide = ScrollGlide::start(0., 1000., duration);
+        assert!(glide.active());
+
+        let mut at = 0.;
+        let mid_delta = glide.step(start + duration / 2, at).unwrap();
+        at += mid_delta;
+        assert!(at > 500. && at < 1000.);
+        assert!(glide.active());
+
+        let end_delta = glide.step(start + duration, at).unwrap();
+        at += end_delta;
+        assert!((at - 1000.).abs() < 0.01);
+        assert!(!glide.active());
+        assert_eq!(glide.step(start + duration, at), None);
+
+        let mut manual = ScrollGlide::start(0., 1000., duration);
+        assert_eq!(manual.step(start, 40.), None);
+        assert!(!manual.active());
+        assert!(!ScrollGlide::start(0., 0., duration).active());
+    }
+
+    #[test]
+    fn scroll_glide_duration_is_bucketed_by_viewport() {
+        assert_eq!(scroll_glide_duration(180., 400.), motion::ENTER);
+        assert_eq!(scroll_glide_duration(400., 400.), motion::ENTER);
+        assert_eq!(scroll_glide_duration(401., 400.), motion::SURFACE);
+        assert_eq!(scroll_glide_duration(100., 0.), motion::SURFACE);
     }
 }

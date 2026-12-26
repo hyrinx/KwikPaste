@@ -16,7 +16,9 @@ use gpui::{
 use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, MenuEntry, MenuItem, ScrollArea,
-    TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, panel_footer, tab_strip,
+    TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
+    motion::{self, ScrollGlide},
+    panel_footer, tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -185,6 +187,10 @@ pub struct KaomojiView {
     content_padding_x: f32,
     /// 下次渲染后要定位到的分类锚点。
     pending: Option<KaomojiCategoryId>,
+    /// 定位前需等待的渲染帧数：让新布局（搜索态退出、展开折叠）先提交。
+    pending_frames: u8,
+    /// 分类定位的滚动补间：按帧滑向目标区块，用户滚动时立即让位。
+    scroll_to: ScrollGlide,
     /// 下次渲染后回到内容顶部（搜索词变化时）。
     scroll_top_pending: bool,
 }
@@ -212,6 +218,8 @@ impl KaomojiView {
             hovered: None,
             content_padding_x: DEFAULT_CONTENT_PADDING,
             pending: None,
+            pending_frames: 0,
+            scroll_to: ScrollGlide::default(),
             scroll_top_pending: false,
         }
     }
@@ -229,6 +237,7 @@ impl KaomojiView {
     pub fn set_query(&mut self, keyword: &str, cx: &mut Context<Self>) {
         self.query = SharedString::from(keyword.to_string());
         self.pending = None;
+        self.scroll_to.cancel();
         self.hovered = None;
         self.scroll_top_pending = true;
         cx.notify();
@@ -250,6 +259,10 @@ impl KaomojiView {
         }
         self.query = SharedString::from("");
         self.pending = Some(id);
+        self.pending_frames = 1;
+        self.scroll_to.cancel();
+        self.motion.wheel = 0.;
+        self.scroll_top_pending = false;
         self.hovered = None;
         cx.notify();
     }
@@ -263,11 +276,14 @@ impl KaomojiView {
     pub fn set_smooth_scroll(&mut self, speed: SmoothScroll, cx: &mut Context<Self>) {
         if self.smooth_scroll != speed {
             self.smooth_scroll = speed;
+            if speed == SmoothScroll::Off {
+                self.scroll_to.cancel();
+            }
             cx.notify();
         }
     }
 
-    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表、表情同一套动画参数）。
+    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近，分类定位按补间滑向目标区块。
     fn run_motion(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
         let now = Instant::now();
         let dt = self
@@ -279,6 +295,7 @@ impl KaomojiView {
         self.motion.dt = dt.clamp(0.001, 1. / 60.);
 
         if self.motion.wheel.abs() > 0.5 {
+            self.scroll_to.cancel();
             let tau = wheel_tau(self.smooth_scroll).unwrap_or(TAU_S);
             let step = eased_step(self.motion.wheel, 1. - (-self.motion.dt / tau).exp());
             self.scroll_by(step);
@@ -286,6 +303,12 @@ impl KaomojiView {
             window.request_animation_frame();
         } else {
             self.motion.wheel = 0.;
+        }
+
+        let actual = -self.scroll.offset().y.as_f32();
+        if let Some(step) = self.scroll_to.step(now, actual) {
+            self.scroll_by(step);
+            window.request_animation_frame();
         }
     }
 
@@ -301,6 +324,7 @@ impl KaomojiView {
     /// 系统滚轮行增量向上为正而滚动向下为正：取负对齐方向（同剪贴板列表、表情）。
     fn on_wheel_lines(&mut self, lines: f32, window: &Window, cx: &mut Context<Self>) {
         let distance = -lines * px_rems(WHEEL_LINE).to_pixels(window.rem_size()).as_f32();
+        self.scroll_to.cancel();
         if wheel_tau(self.smooth_scroll).is_none() || cx.reduce_motion() {
             self.scroll_by(distance);
         } else {
@@ -352,6 +376,7 @@ impl KaomojiView {
             self.folded.remove(&category);
         }
         folded::save(&self.paths.folded, &self.folded);
+        self.scroll_to.cancel();
         self.hovered = None;
         cx.notify();
     }
@@ -442,6 +467,10 @@ impl KaomojiView {
     fn click_category_tab(&mut self, category: KaomojiCategoryId, cx: &mut Context<Self>) {
         self.category = category;
         self.pending = Some(category);
+        self.pending_frames = 1;
+        self.scroll_to.cancel();
+        self.motion.wheel = 0.;
+        self.scroll_top_pending = false;
         cx.emit(KaomojiEvent::CategoryChanged(category));
         cx.notify();
     }
@@ -810,15 +839,42 @@ impl Render for KaomojiView {
         let sections = self.build_sections(cx);
         let matched: usize = sections.iter().map(|section| section.cells.len()).sum();
 
-        if let Some(category) = self.pending.take()
+        // `bounds_for_item` 返回的是上一帧布局；搜索态退出或展开折叠分类会改变本帧行高，
+        // 故先渲染一帧让新布局提交，下一帧再取真实 bounds 启动补间。
+        if self.pending.is_some() && self.pending_frames > 0 {
+            self.pending_frames -= 1;
+            window.request_animation_frame();
+        } else if let Some(category) = self.pending.take()
             && let Some(index) = sections
                 .iter()
                 .position(|section| section.category == Some(category))
         {
-            self.scroll.scroll_to_top_of_item(index);
+            let target = self.scroll.bounds_for_item(index).map(|bounds| {
+                let max = self.scroll.max_offset().y.as_f32();
+                (bounds.top() - self.scroll.bounds().top())
+                    .as_f32()
+                    .clamp(0., max)
+            });
+            if let Some(target) = target
+                && self.smooth_scroll != SmoothScroll::Off
+                && !cx.reduce_motion()
+            {
+                let current = -self.scroll.offset().y.as_f32();
+                let viewport = self.scroll.bounds().size.height.as_f32();
+                self.scroll_to = ScrollGlide::start(
+                    current,
+                    target,
+                    motion::scroll_glide_duration((target - current).abs(), viewport),
+                );
+                window.request_animation_frame();
+            } else {
+                self.scroll_to.cancel();
+                self.scroll.scroll_to_top_of_item(index);
+            }
         }
         if self.scroll_top_pending {
             self.scroll_top_pending = false;
+            self.scroll_to.cancel();
             self.scroll.scroll_to_item(0);
         }
 

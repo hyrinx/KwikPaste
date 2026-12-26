@@ -911,7 +911,7 @@ pub fn start(cx: &mut App) {
                 });
             });
             cx.background_executor()
-                .timer(Duration::from_millis(180))
+                .timer(Duration::from_millis(260))
                 .await;
             let sample = window
                 .update(cx, |_, _, cx| {
@@ -934,7 +934,7 @@ pub fn start(cx: &mut App) {
                 });
             });
             cx.background_executor()
-                .timer(Duration::from_millis(180))
+                .timer(Duration::from_millis(260))
                 .await;
             let sample = window
                 .update(cx, |_, _, cx| {
@@ -948,7 +948,7 @@ pub fn start(cx: &mut App) {
         phase_log("05-category-tabs", "end");
         // 最后一次页签滑动的动画尾帧不进入折叠切换的帧预算。
         cx.background_executor()
-            .timer(Duration::from_millis(200))
+            .timer(Duration::from_millis(260))
             .await;
 
         // 06 分类标题行的折叠与展开。
@@ -976,7 +976,7 @@ pub fn start(cx: &mut App) {
                 });
             });
             cx.background_executor()
-                .timer(Duration::from_millis(180))
+                .timer(Duration::from_millis(260))
                 .await;
             toggles.push(measure_transition(cx, &window, &view, BenchAction::Fold(id)).await);
             toggles.push(measure_transition(cx, &window, &view, BenchAction::Expand(id)).await);

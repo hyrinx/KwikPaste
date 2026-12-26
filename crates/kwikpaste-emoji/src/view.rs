@@ -16,8 +16,9 @@ use gpui::{
 use kwikpaste_core::settings::{AutoPaste, EmojiCellStroke, SmoothScroll};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry,
-    MenuItem, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open, panel_footer,
-    tab_strip,
+    MenuItem, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
+    motion::{self, ScrollGlide},
+    panel_footer, tab_strip,
     theme::{self, TextSize, px_rems, radius, space},
 };
 
@@ -223,6 +224,8 @@ pub struct EmojiView {
     rows_preserve_scroll: bool,
     /// 下次渲染后要定位到的区块（页签锚点）。
     pending: Option<EmojiCategoryId>,
+    /// 分类定位的滚动补间：按帧滑向目标标题行，用户滚动时立即让位。
+    scroll_to: ScrollGlide,
     /// 预烘焙 PNG 图集：格子只画图片，不再走系统字体字形。
     pub(crate) png: crate::png_cache::PngCache,
     /// 最近一次折叠状态落盘的耗时（微秒，自测诊断用）。
@@ -427,6 +430,7 @@ impl EmojiView {
     /// 自测：只定位到分类标题（等价点页签的 scroll_to 部分，不重建行、不改搜索词）。
     #[doc(hidden)]
     pub fn bench_scroll_to_category(&mut self, category: EmojiCategoryId, cx: &mut Context<Self>) {
+        self.scroll_to.cancel();
         self.state.scroll_to(ListOffset {
             item_ix: section_anchor(&self.rows, category),
             offset_in_item: px(0.),
@@ -548,6 +552,7 @@ impl EmojiView {
             rows_dirty: true,
             rows_preserve_scroll: false,
             pending: None,
+            scroll_to: ScrollGlide::default(),
             png: crate::png_cache::PngCache::embedded(),
             last_fold_save_us: 0.,
         }
@@ -581,6 +586,7 @@ impl EmojiView {
     pub fn set_query(&mut self, keyword: &str, cx: &mut Context<Self>) {
         self.query = SharedString::from(keyword.to_string());
         self.pending = None;
+        self.scroll_to.cancel();
         self.rows_dirty = true;
         self.rows_preserve_scroll = false;
         cx.notify();
@@ -615,8 +621,10 @@ impl EmojiView {
         }
         self.query = SharedString::from("");
         self.pending = Some(self.category);
+        self.scroll_to.cancel();
         self.rows_dirty = true;
-        self.rows_preserve_scroll = false;
+        // 行重建前后保留当前视口内容，定位动画才能从用户正在看的位置起步。
+        self.rows_preserve_scroll = true;
         cx.notify();
     }
 
@@ -629,6 +637,9 @@ impl EmojiView {
     pub fn set_smooth_scroll(&mut self, speed: SmoothScroll, cx: &mut Context<Self>) {
         if self.smooth_scroll != speed {
             self.smooth_scroll = speed;
+            if speed == SmoothScroll::Off {
+                self.scroll_to.cancel();
+            }
             cx.notify();
         }
     }
@@ -649,7 +660,7 @@ impl EmojiView {
         }
     }
 
-    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近（与剪贴板列表同一套动画参数）。
+    /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近，分类定位按补间滑向目标标题行。
     fn run_motion(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
         let now = Instant::now();
         let dt = self
@@ -661,6 +672,7 @@ impl EmojiView {
         self.motion.dt = dt.clamp(0.001, 1. / 60.);
 
         if self.motion.wheel.abs() > 0.5 {
+            self.scroll_to.cancel();
             let tau = wheel_tau(self.smooth_scroll).unwrap_or(TAU_S);
             let step = eased_step(self.motion.wheel, 1. - (-self.motion.dt / tau).exp());
             self.state.scroll_by(px(step));
@@ -669,12 +681,23 @@ impl EmojiView {
         } else {
             self.motion.wheel = 0.;
         }
+
+        let was_active = self.scroll_to.active();
+        let actual = -self.state.scroll_px_offset_for_scrollbar().y.as_f32();
+        if let Some(step) = self.scroll_to.step(now, actual) {
+            self.state.scroll_by(px(step));
+            window.request_animation_frame();
+        } else if was_active {
+            // 补间结束后重新跟随视口顶部，页签高亮与落位分类对齐。
+            self.followed = None;
+        }
     }
 
     /// 接管鼠标滚轮的行增量：累计到目标，随后 [`Self::run_motion`] 分帧滚完。
     /// 系统滚轮行增量向上为正而列表向下滚为正：取负对齐方向（同剪贴板列表）。
     fn on_wheel_lines(&mut self, lines: f32, window: &Window, cx: &mut Context<Self>) {
         let distance = -lines * px_rems(WHEEL_LINE).to_pixels(window.rem_size()).as_f32();
+        self.scroll_to.cancel();
         self.motion.wheel += distance;
         cx.notify();
     }
@@ -700,6 +723,7 @@ impl EmojiView {
         let save_started = Instant::now();
         folded::save(&self.paths.folded, &self.folded);
         self.last_fold_save_us = save_started.elapsed().as_secs_f64() * 1e6;
+        self.scroll_to.cancel();
         self.rows_dirty = true;
         self.rows_preserve_scroll = true;
         cx.notify();
@@ -979,13 +1003,30 @@ impl Render for EmojiView {
         if let Some(category) = self.pending.take() {
             // 页签定位：标题行顶到视口顶端（`scroll_to_reveal_item` 是「刚好露出」语义，
             // 会把标题停在视口底部）。
-            self.state.scroll_to(ListOffset {
-                item_ix: section_anchor(&self.rows, category),
-                offset_in_item: px(0.),
-            });
+            let anchor = section_anchor(&self.rows, category);
+            let row_px = px_rems(ROW).to_pixels(window.rem_size()).as_f32();
+            let max = self.state.max_offset_for_scrollbar().y.as_f32();
+            let target = (anchor as f32 * row_px).min(max);
+            let current = -self.state.scroll_px_offset_for_scrollbar().y.as_f32();
+            self.followed = Some(category);
+            if self.smooth_scroll != SmoothScroll::Off && !cx.reduce_motion() {
+                let viewport = self.state.viewport_bounds().size.height.as_f32();
+                self.scroll_to = ScrollGlide::start(
+                    current,
+                    target,
+                    motion::scroll_glide_duration((target - current).abs(), viewport),
+                );
+                window.request_animation_frame();
+            } else {
+                self.scroll_to.cancel();
+                self.state.scroll_to(ListOffset {
+                    item_ix: anchor,
+                    offset_in_item: px(0.),
+                });
+            }
         }
-        // 页签高亮跟随滚动：视口顶部进入新分类时同步本视图页签与宿主分组栏（搜索态不跟随）。
-        if self.query.is_empty() && !self.rows.is_empty() {
+        // 页签高亮跟随滚动：视口顶部进入新分类时同步本视图页签与宿主分组栏（搜索态与定位补间中不跟随）。
+        if self.query.is_empty() && !self.rows.is_empty() && !self.scroll_to.active() {
             let visible = self.visible_category();
             if self.followed != visible {
                 self.followed = visible;
