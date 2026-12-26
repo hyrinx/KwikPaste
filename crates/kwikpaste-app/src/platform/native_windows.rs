@@ -209,6 +209,10 @@ impl NativePanel {
 
     pub fn show(&self) {
         self.panel.show_without_activating();
+        // WM_SHOWWINDOW 的唤醒可能早于 `IsWindowVisible` 生效，停泊中的 vsync 线程醒来后仍判定
+        // 没有可见窗口，又停满一个超时周期；这段时间面板不出任何帧，滚动会看起来卡住。
+        // 显示完成后（此时可见性已生效）再唤醒一次。
+        gpui_windows::request_device_recheck();
     }
 
     /// 面板显示后装上键盘、鼠标钩子：非编辑态的按键、窗外点击隐藏。
