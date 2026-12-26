@@ -366,7 +366,11 @@ impl Onboarding {
     }
 
     fn set_excluded_app(&mut self, id: String, excluded: bool, cx: &mut Context<Self>) {
-        app_ids::set_app_listed(
+        let canonical = core_host::core(cx)
+            .map(|core| core.app_canonical())
+            .unwrap_or_default();
+        app_ids::set_app_listed_with(
+            &canonical,
             &mut self.settings.clipboard.filters.excluded_app_ids,
             &id,
             excluded,
@@ -868,7 +872,11 @@ impl Onboarding {
                     } else {
                         app.name.clone()
                     };
-                    let checked = app_ids::contains_app(
+                    let canonical = core_host::core(cx)
+                        .map(|core| core.app_canonical())
+                        .unwrap_or_default();
+                    let checked = app_ids::contains_app_with(
+                        &canonical,
                         &self.settings.clipboard.filters.excluded_app_ids,
                         &id,
                     );

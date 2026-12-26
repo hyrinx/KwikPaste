@@ -8,7 +8,6 @@ use chrono::{DateTime, Days, NaiveDate, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
-use crate::app_ids::app_family_key;
 use crate::db::items::{CleanupOutcome, DeletedRow, absorb_deleted};
 use crate::db::models::{ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
@@ -158,6 +157,9 @@ pub struct CategoryStat {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceAppStat {
+    /// 归并归属键，仅用于聚合；`None` 表示未知来源。
+    #[serde(skip)]
+    pub group: Option<String>,
     /// 最近采集过的那个版本的 id。
     pub app_id: Option<String>,
     /// 合并进来的全部版本的 id，清理时整组删除；未知来源为空。
@@ -216,6 +218,7 @@ pub struct HistoryOverview {
 }
 
 /// 汇总历史记录的全部统计维度；日期按 `tz` 所在时区的自然日划分。
+/// 来源应用按 `clipboard_apps.canonical_id` 聚合，与归并页口径一致。
 pub async fn load_history_overview<Tz: TimeZone>(
     pool: &SqlitePool,
     now: DateTime<Utc>,
@@ -358,8 +361,9 @@ fn empty_category(category: ContentCategory) -> CategoryStat {
     }
 }
 
-/// 来源应用分组查询的一行：应用 id、名称、图标文件名、条数、内容字节、可清理条数、最近采集时间。
 type SourceAppRow = (
+    Option<String>,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<String>,
@@ -371,7 +375,9 @@ type SourceAppRow = (
 
 async fn load_source_apps(pool: &SqlitePool) -> Result<(Vec<SourceAppStat>, OtherSourceApps)> {
     let rows: Vec<SourceAppRow> = sqlx::query_as(
-        "SELECT clipboard_items.source_app_id, clipboard_apps.name, clipboard_apps.icon_file, \
+        "SELECT COALESCE(NULLIF(clipboard_apps.canonical_id, ''), clipboard_items.source_app_id), \
+                 clipboard_items.source_app_id, clipboard_apps.name, clipboard_apps.icon_file, \
+                 clipboard_apps.platform, \
                  COUNT(*), \
                  COALESCE(SUM(COALESCE(clipboard_items.size, 0)), 0), \
                  COALESCE(SUM(CASE WHEN clipboard_items.is_favorite = 0 \
@@ -379,18 +385,16 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<(Vec<SourceAppStat>, Othe
                  MAX(clipboard_items.created_at) \
              FROM clipboard_items \
              LEFT JOIN clipboard_apps ON clipboard_apps.id = clipboard_items.source_app_id \
-             GROUP BY clipboard_items.source_app_id",
+             GROUP BY 1",
     )
     .fetch_all(pool)
     .await
     .context("failed to group clipboard items by source app")?;
 
     let mut apps: Vec<(SourceAppStat, Option<String>)> = Vec::with_capacity(rows.len());
-    let mut by_family: HashMap<Option<String>, usize> = HashMap::new();
-    for (app_id, name, icon_file, count, bytes, removable, latest) in rows {
-        let family = app_id.as_deref().map(app_family_key);
-        if let Some(&index) = by_family.get(&family) {
-            let (stat, newest) = &mut apps[index];
+    for (group, app_id, name, icon_file, _, count, bytes, removable, latest) in rows {
+        if let Some(position) = apps.iter().position(|(stat, _)| stat.group == group) {
+            let (stat, newest) = &mut apps[position];
             stat.count += non_negative(count);
             stat.bytes += non_negative(bytes);
             stat.removable += non_negative(removable);
@@ -404,10 +408,10 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<(Vec<SourceAppStat>, Othe
             continue;
         }
 
-        by_family.insert(family, apps.len());
         let stat = SourceAppStat {
-            app_ids: app_id.iter().cloned().collect(),
-            app_id,
+            group,
+            app_id: app_id.clone(),
+            app_ids: app_id.into_iter().collect(),
             name,
             icon_file,
             icon_path: None,
@@ -517,6 +521,7 @@ mod tests {
     use chrono::FixedOffset;
 
     use super::*;
+    use crate::db::models::Platform;
     use crate::db::test_support::memory_pool;
 
     struct Row<'a> {
@@ -577,13 +582,19 @@ mod tests {
     }
 
     async fn insert_app(pool: &SqlitePool, id: &str, name: &str) {
-        sqlx::query(
-            "INSERT INTO clipboard_apps (id, name, icon_file, platform, created_at, updated_at) \
-             VALUES (?, ?, NULL, 'windows', '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')",
+        let ts = DateTime::UNIX_EPOCH;
+        crate::db::apps::upsert_app(
+            pool,
+            &crate::db::models::ClipboardApp {
+                canonical_id: id.to_owned(),
+                id: id.to_owned(),
+                name: name.to_owned(),
+                icon_file: None,
+                platform: Platform::Windows,
+                created_at: ts,
+                updated_at: ts,
+            },
         )
-        .bind(id)
-        .bind(name)
-        .execute(pool)
         .await
         .unwrap();
     }

@@ -99,7 +99,7 @@ pub fn follow(cx: &mut App) {
             hotkey::apply(&settings.shortcuts, cx);
         }
         if delta.touches("shortcuts.pauseInFullscreen") || delta.touches("shortcuts.pauseAppIds") {
-            trigger_pause::apply(&settings.shortcuts);
+            trigger_pause::apply(&settings.shortcuts, cx);
         }
         let language_changed = delta.touches("appearance.language");
         if language_changed {

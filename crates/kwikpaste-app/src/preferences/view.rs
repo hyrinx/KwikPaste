@@ -104,6 +104,7 @@ mod search;
 mod settings_page;
 mod shortcut_page;
 mod shortcut_rules;
+mod source_app_merge;
 mod source_apps;
 mod state;
 mod storage;
@@ -223,10 +224,31 @@ struct Preferences {
     /// 渲染路径不再同步拉起 `schtasks`。
     auto_start_registered: bool,
     run_as_admin_registered: bool,
+    /// 「来源归并」页的左右两栏数据；默认全部组收起。
+    source_app_merge_view: Option<kwikpaste_core::ops::SourceAppMergeView>,
+    source_app_merge_loading: bool,
+    /// 请求代次：只应用最新一次拉取结果，避免并发查询乱序覆盖。
+    source_app_merge_generation: u64,
+    /// 上一帧是否停留在该页；每次重新进入都刷新数据（期间可能有新来源入库）。
+    source_app_merge_visible: bool,
+    source_app_expanded: std::collections::HashSet<String>,
 }
 impl Render for Preferences {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.relabel_options(window, cx);
+        let source_app_merge_active = self.tab == TabId::Data
+            && schema::tabs()
+                .iter()
+                .find(|tab| tab.id == TabId::Data)
+                .and_then(|tab| tab.sections.get(self.data_section))
+                .is_some_and(|section| section.id == "sourceAppMerge");
+        if source_app_merge_active
+            && !self.source_app_merge_loading
+            && !self.source_app_merge_visible
+        {
+            self.refresh_source_app_merges(cx);
+        }
+        self.source_app_merge_visible = source_app_merge_active;
         div()
             .size_full()
             .track_focus(&self.focus)

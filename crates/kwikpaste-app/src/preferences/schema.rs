@@ -186,6 +186,8 @@ pub enum Control {
     PanelShortcuts,
     /// 卡片分类标签的显隐与颜色列表。
     CategoryTags,
+    /// 来源应用冲突候选与手动归并管理。
+    SourceAppMerge,
 }
 
 impl Control {
@@ -203,6 +205,7 @@ impl Control {
                 | Self::Extensions
                 | Self::PanelShortcuts
                 | Self::CategoryTags
+                | Self::SourceAppMerge
         )
     }
 }

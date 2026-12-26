@@ -50,7 +50,7 @@ mod seed;
 mod settings;
 mod system;
 mod tray;
-mod trigger_pause;
+pub(crate) mod trigger_pause;
 #[cfg(target_os = "windows")]
 mod trim;
 pub(crate) mod updater;

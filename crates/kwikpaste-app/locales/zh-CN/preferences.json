@@ -959,6 +959,9 @@
       "overview": {
         "title": "概览"
       },
+      "sourceAppMerge": {
+        "title": "来源归并"
+      },
       "paste": {
         "title": "粘贴"
       },
@@ -1618,6 +1621,9 @@
           "title": "接管 Win+V"
         }
       },
+      "sourceAppMerge": {
+        "title": "来源归并"
+      },
       "source": {
         "appTransfer": {
           "addApp": "添加应用",
@@ -1889,6 +1895,25 @@
     "comingSoon": "未来能力",
     "experimental": "实验",
     "requiresBackend": "待接入"
+  },
+  "sourceAppMerge": {
+    "description": "全部来源按名称自动归并成组：名称会忽略大小写、多余空白以及末尾的版本号与平台/架构后缀（例如 BongoCat-1.16.2-windows-x64 与 BongoCat 视为同名）。默认同名即归为一组，不要求图标一致；归并结果排成左右两列，每行右侧显示数据条数与来源数。自动归并不对时手动调整：点箭头展开组内路径，把某个路径拖到另一组即可只移入这一个来源，拖到列表空白处或点右侧 × 拆出自成一组；拖动组标题到另一组则整组合并。右键组可指定该组显示的名称和图标取自哪个成员，或恢复自动选择。",
+    "detachAction": "拆出为独立组",
+    "groupDisplayIconMenu": "显示图标取自",
+    "groupDisplayNameMenu": "显示名称取自",
+    "items": "条记录",
+    "noGroups": "暂无来源应用。",
+    "purgeAction": "删除全部数据",
+    "purgeCheckBoth": "我已知晓将一并删除 {{favorites}} 条收藏、{{pinned}} 条置顶记录",
+    "purgeCheckFavorites": "我已知晓将一并删除 {{favorites}} 条收藏记录",
+    "purgeCheckPinned": "我已知晓将一并删除 {{pinned}} 条置顶记录",
+    "purgeContent": "将永久删除「{{name}}」的全部数据：{{items}} 条历史记录（含收藏与置顶）、图片与缩略图文件、来源记录，以及不再被其他应用引用的图标。此操作无法撤销。",
+    "purgeDone": "已清除 {{sources}} 个来源、{{items}} 条记录",
+    "purgeGroupContent": "将永久删除「{{name}}」组内 {{sources}} 个来源的全部数据：共 {{items}} 条历史记录（含收藏与置顶）、图片与缩略图文件、来源记录，以及不再被其他应用引用的图标。此操作无法撤销。",
+    "purgeGroupTitle": "删除该组全部数据？",
+    "purgeTitle": "删除该来源的全部数据？",
+    "restoreAutoDisplay": "恢复自动选择显示",
+    "sources": "个来源"
   },
   "storage": {
     "error": "统计失败",

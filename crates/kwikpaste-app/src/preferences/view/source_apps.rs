@@ -51,6 +51,8 @@ pub(super) struct SourceAppsDialog {
     pub(super) selected: Vec<String>,
     /// 应用 id 与显示在它下面的提示（自动分组：已被别的规则收走）。
     claimed: Vec<(String, gpui::SharedString)>,
+    /// 来源归并归属判定器。
+    canonical: app_ids::AppCanonical,
     icons: gpui::Entity<KpImageCache>,
     search: TextInput,
     _search_subscription: Subscription,
@@ -73,6 +75,7 @@ impl SourceAppsDialog {
         apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
         selected: Vec<String>,
         claimed: Vec<(String, gpui::SharedString)>,
+        canonical: &app_ids::AppCanonical,
         icons: gpui::Entity<KpImageCache>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -88,6 +91,7 @@ impl SourceAppsDialog {
             apps,
             selected,
             claimed,
+            canonical: canonical.clone(),
             icons,
             search,
             _search_subscription: search_subscription,
@@ -95,7 +99,7 @@ impl SourceAppsDialog {
     }
 
     fn set_selected(&mut self, id: &str, checked: bool, cx: &mut Context<Self>) {
-        app_ids::set_app_listed(&mut self.selected, id, checked);
+        app_ids::set_app_listed_with(&self.canonical, &mut self.selected, id, checked);
         cx.notify();
     }
 }
@@ -170,9 +174,10 @@ impl Render for SourceAppsDialog {
             .cloned()
             .collect();
         let selected = self.selected.clone();
+        let canonical = self.canonical.clone();
         let rows = apps.iter().enumerate().map(|(index, app)| {
             let id = app.id.clone();
-            let checked = app_ids::contains_app(&selected, &id);
+            let checked = app_ids::contains_app_with(&canonical, &selected, &id);
             let name = if app.name.is_empty() {
                 id.clone()
             } else {
@@ -182,7 +187,7 @@ impl Render for SourceAppsDialog {
             let claimed = self
                 .claimed
                 .iter()
-                .find(|(claimed, _)| app_ids::same_app(claimed, &id))
+                .find(|(claimed, _)| app_ids::same_app_with(&canonical, claimed, &id))
                 .map(|(_, hint)| hint.clone());
             let entity = cx.entity().downgrade();
             div()
@@ -303,11 +308,9 @@ pub(super) fn add_app_button(
             match core.add_app_from_path(path).await {
                 Ok(app) => {
                     let _ = adder.update(cx, |dialog, cx| {
-                        if !dialog
-                            .apps
-                            .iter()
-                            .any(|known| app_ids::same_app(&known.id, &app.id))
-                        {
+                        if !dialog.apps.iter().any(|known| {
+                            app_ids::same_app_with(&dialog.canonical, &known.id, &app.id)
+                        }) {
                             dialog.apps.push(app);
                         }
                         cx.notify();
@@ -346,7 +349,15 @@ fn open_source_apps_dialog(
     let icons = cx.new(|_| KpImageCache::with_capacity(128));
     let dialog = cx.new(|cx| {
         cx.observe(&icons, |_, _, cx| cx.notify()).detach();
-        SourceAppsDialog::new(apps, excluded, Vec::new(), icons, window, cx)
+        SourceAppsDialog::new(
+            apps,
+            excluded,
+            Vec::new(),
+            &core.app_canonical(),
+            icons,
+            window,
+            cx,
+        )
     });
     let content = dialog.clone();
     let adder = dialog.downgrade();

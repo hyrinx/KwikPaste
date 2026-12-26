@@ -1530,6 +1530,9 @@ async fn merge_history(current: &SqlitePool, backup: &SqlitePool) -> Result<Merg
     merge_file_type_icons(&mut tx, backup).await?;
     let outcome = merge_items(&mut tx, backup).await?;
     tx.commit().await.context("failed to commit import")?;
+    if let Err(err) = crate::db::apps::backfill_app_canonical_ids(current).await {
+        log::warn!("backup import canonical_id backfill failed: {err}");
+    }
 
     Ok(outcome)
 }

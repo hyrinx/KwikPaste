@@ -1519,13 +1519,17 @@ impl Preferences {
     /// 停用规则的候选列表：实时检测到的运行中应用，加上 `settings.json` 中已勾选的停用应用。
     /// 数据库里其余未勾选的来源不展示，避免同一程序多个安装版本重复出现；已勾选但未运行的
     /// 应用从已知应用里补名称与图标，查不到时由 id 派生。
-    fn pause_apps(&self) -> Vec<kwikpaste_core::ops::ClipboardAppView> {
+    fn pause_apps(&self, cx: &App) -> Vec<kwikpaste_core::ops::ClipboardAppView> {
         use kwikpaste_core::db::models::Platform;
         use kwikpaste_core::ops::ClipboardAppView;
 
         let mut apps = self.running_apps.clone();
+        let canonical = self.app_canonical(cx);
         for id in &self.settings.shortcuts.pause_app_ids {
-            if apps.iter().any(|app| app_ids::same_app(&app.id, id)) {
+            if apps
+                .iter()
+                .any(|app| app_ids::same_app_with(&canonical, &app.id, id))
+            {
                 continue;
             }
             let app = self
@@ -1535,7 +1539,7 @@ impl Preferences {
                 .or_else(|| {
                     self.all_apps
                         .iter()
-                        .find(|app| app_ids::same_app(&app.id, id))
+                        .find(|app| app_ids::same_app_with(&canonical, &app.id, id))
                 })
                 .cloned()
                 .unwrap_or_else(|| {
@@ -1587,7 +1591,7 @@ impl Preferences {
             _ => &self.settings.shortcuts.pause_app_ids,
         };
         let apps = if setting_id == "shortcuts.pauseApps" {
-            self.pause_apps()
+            self.pause_apps(cx)
         } else {
             self.all_apps.clone()
         };
@@ -1595,6 +1599,7 @@ impl Preferences {
             .iter()
             .filter(|app| app_matches_query(app, &query))
             .collect();
+        let canonical = self.app_canonical(cx);
         let rows = filtered.iter().enumerate().map(|(index, app)| {
             let id = app.id.clone();
             let name = if app.name.is_empty() {
@@ -1624,7 +1629,7 @@ impl Preferences {
                 .child(
                     Checkbox::new(format!("pause-app-{id}"))
                         .accessibility_label(name.clone())
-                        .checked(app_ids::contains_app(selected, &id))
+                        .checked(app_ids::contains_app_with(&canonical, selected, &id))
                         .on_change({
                             let entity = entity.clone();
                             let id = id.clone();
@@ -1661,7 +1666,9 @@ impl Preferences {
                                             }
                                             _ => &this.settings.shortcuts.pause_app_ids,
                                         };
-                                        let checked = !app_ids::contains_app(selected, &id);
+                                        let canonical = this.app_canonical(cx);
+                                        let checked =
+                                            !app_ids::contains_app_with(&canonical, selected, &id);
                                         this.set_app_exclusion(setting_id, &id, checked, cx)
                                     });
                                 }
@@ -1739,11 +1746,10 @@ impl Preferences {
                 match core.add_app_from_path(path).await {
                     Ok(app) => {
                         let _ = adder.update(cx, |this, cx| {
-                            if let Some(known) = this
-                                .all_apps
-                                .iter_mut()
-                                .find(|known| app_ids::same_app(&known.id, &app.id))
-                            {
+                            let canonical = this.app_canonical(cx);
+                            if let Some(known) = this.all_apps.iter_mut().find(|known| {
+                                app_ids::same_app_with(&canonical, &known.id, &app.id)
+                            }) {
                                 *known = app.clone();
                             } else {
                                 this.all_apps.push(app.clone());
@@ -1799,6 +1805,7 @@ impl Preferences {
         listed: bool,
         cx: &mut Context<Self>,
     ) {
+        let canonical = self.app_canonical(cx);
         let (ids, path) = match setting_id {
             "capture.mergeLinesApps" => (
                 &mut self.settings.clipboard.capture.merge_lines_app_ids,
@@ -1813,7 +1820,7 @@ impl Preferences {
                 "shortcuts.pauseAppIds",
             ),
         };
-        app_ids::set_app_listed(ids, id, listed);
+        app_ids::set_app_listed_with(&canonical, ids, id, listed);
         let ids = ids.clone();
         self.update(path, json!(ids), cx);
     }

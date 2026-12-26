@@ -22,11 +22,14 @@ pub(crate) async fn persist_and_notify(
 ) -> Result<UpsertResult> {
     let pool = core.db.pool().await;
     let mut item_to_write = item.clone();
-    if let Some(src) = source_app
-        && let Err(err) = upsert_app(&pool, src).await
-    {
-        log::warn!("clipboard source app upsert failed ({}): {err}", src.id);
-        item_to_write.source_app_id = None;
+    if let Some(src) = source_app {
+        match upsert_app(&pool, src).await {
+            Ok(canonical) => core.apps.set_canonical(&src.id, &canonical),
+            Err(err) => {
+                log::warn!("clipboard source app upsert failed ({}): {err}", src.id);
+                item_to_write.source_app_id = None;
+            }
+        }
     }
 
     if item_to_write.group_id.is_none()
@@ -38,7 +41,14 @@ pub(crate) async fn persist_and_notify(
             .clipboard
             .auto_group_rules
             .iter()
-            .find(|rule| rule.enabled && crate::app_ids::contains_app(&rule.app_ids, app_id))
+            .find(|rule| {
+                rule.enabled
+                    && crate::app_ids::contains_app_with(
+                        &core.apps.canonical(),
+                        &rule.app_ids,
+                        app_id,
+                    )
+            })
             .map(|rule| rule.group_id.clone());
     }
 

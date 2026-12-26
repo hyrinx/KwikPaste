@@ -438,6 +438,7 @@ async fn query_filters_by_source_app_sub_kind_and_creation_time() {
         crate::db::apps::upsert_app(
             &pool,
             &crate::db::models::ClipboardApp {
+                canonical_id: id.to_owned(),
                 id: id.to_owned(),
                 name: id.to_owned(),
                 icon_file: None,

@@ -387,12 +387,23 @@ impl Preferences {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // 录制时按键只送到根节点：切到别的应用或焦点移到别的控件，就结束录制、恢复全局热键。
-        subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
-            if !window.is_window_active() {
-                this.stop_recording(cx);
-            }
-        }));
+        let was_active = std::rc::Rc::new(std::cell::Cell::new(window.is_window_active()));
+        subscriptions.push(
+            cx.observe_window_activation(window, move |this, window, cx| {
+                let active = window.is_window_active();
+                if !active {
+                    this.stop_recording(cx);
+                } else if !was_active.replace(true) {
+                    // 最小化或切走后再回到窗口：清掉归并页缓存让它按当前数据库重拉，避免显示空列表。
+                    this.source_app_merge_view = None;
+                    this.source_app_merge_visible = false;
+                    cx.notify();
+                }
+                was_active.set(active);
+            }),
+        );
         subscriptions.push(cx.on_blur(&focus, window, |this, _, cx| this.stop_recording(cx)));
+
         let view = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             view.update(cx, |this, cx| this.prepare_close(window, cx))
@@ -531,6 +542,11 @@ impl Preferences {
             group_bar_layout,
             auto_start_registered: false,
             run_as_admin_registered: false,
+            source_app_merge_view: None,
+            source_app_merge_loading: false,
+            source_app_merge_generation: 0,
+            source_app_merge_visible: false,
+            source_app_expanded: Default::default(),
         };
         preferences.refresh_startup_groups(window, cx);
         preferences.refresh_auto_group_apps(window, cx);
@@ -582,6 +598,13 @@ impl Preferences {
             });
         })
         .detach();
+    }
+
+    /// 当前归并归属快照，供偏好页各处应用 id 比较共用。
+    pub(super) fn app_canonical(&self, cx: &App) -> app_ids::AppCanonical {
+        core_host::core(cx)
+            .map(|core| core.app_canonical())
+            .unwrap_or_default()
     }
 
     /// 内嵌应用选择列表：全量已知应用供收录与来源排除，实时运行中应用供快捷键停用规则。

@@ -23,7 +23,7 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 /// 已发布（含 2.0 新增）迁移的 sha384：LF 是 macOS 检出的字节，CRLF 是 Windows 检出的字节。
 /// 用户库的 `_sqlx_migrations` 里存的就是这两种之一，对不上的话存量用户启动即失败；
 /// 跨平台覆盖导入备份时按这张表换算（[`adopt_published_checksums`]）。新增迁移要在这里补上两种值。
-pub(crate) const PUBLISHED: [(i64, &str, &str); 18] = [
+pub(crate) const PUBLISHED: [(i64, &str, &str); 19] = [
     (
         1,
         "bfa656aa68eed66f8dab5bacb9efa4bafeb11713fd417239e05f7b4c5757330fae5eafeeb138771c6d18785670c44b05",
@@ -113,6 +113,11 @@ pub(crate) const PUBLISHED: [(i64, &str, &str); 18] = [
         18,
         "7ea5c2428ce52c6ab202c781b8917c002315c5082b332f70de170260fcf2967fc4b47267a83c3e0314083cfc7ee8b6af",
         "37492dbcc08e1d0c6e5469546695201c94331a70974b27261a91850767a2ed732084a71e71a51141d86e7c232d6b80fe",
+    ),
+    (
+        19,
+        "76d0d5dfa968eee5fca83ddf2af59bfe8bf542e49aa353699360fddfa2b4db1bcca805a918cb7338f93a6b74461f1b3c",
+        "279d424acf2fa1a1220998f8bbb744897043a958ddb7aab09accdaed6b8acdada8135010eff032352606f8d22ecee990",
     ),
 ];
 
@@ -209,6 +214,10 @@ pub async fn init(paths: &CorePaths, max_connections: u32) -> Result<SqlitePool>
     let converted = convert_legacy_sub_kind(&pool).await?;
     if converted > 0 {
         log::info!("converted {converted} legacy sub_kind row(s) to the current format");
+    }
+    let backfilled = crate::db::apps::backfill_app_canonical_ids(&pool).await?;
+    if backfilled > 0 {
+        log::info!("backfilled canonical_id for {backfilled} existing source app(s)");
     }
 
     log::info!("sqlite pool ready at {path:?}");

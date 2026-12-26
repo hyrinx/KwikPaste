@@ -2,6 +2,8 @@
 //!
 //! 外壳用 gpui-component 的 Dialog（遮罩、Esc、Enter、焦点陷阱），内容和按钮自己画。
 
+use std::{cell::Cell, rc::Rc};
+
 use futures::channel::oneshot;
 use gpui::{
     App, Div, IntoElement, ParentElement as _, Rems, RenderOnce, SharedString, Styled as _, Window,
@@ -11,7 +13,7 @@ use gpui_base::{h_flex, v_flex};
 use gpui_component::WindowExt as _;
 
 use crate::{
-    Icon, IconName,
+    Checkbox, Icon, IconName,
     button::Button,
     dialog::{Answer, DIALOG_GAP, DIALOG_PADDING, dialog_actions, dialog_frame, dialog_width},
     kinsoku::kinsoku_wrap,
@@ -28,6 +30,7 @@ pub struct ConfirmSpec {
     ok_text: Option<SharedString>,
     cancel_text: Option<SharedString>,
     danger: bool,
+    require_check: Option<SharedString>,
 }
 
 impl ConfirmSpec {
@@ -38,6 +41,7 @@ impl ConfirmSpec {
             ok_text: None,
             cancel_text: None,
             danger: false,
+            require_check: None,
         }
     }
 
@@ -63,6 +67,12 @@ impl ConfirmSpec {
         self.danger = true;
         self
     }
+
+    /// 在正文与按钮之间加一个确认勾选框，勾选前确定按钮不可用。
+    pub fn require_check(mut self, label: impl Into<SharedString>) -> Self {
+        self.require_check = Some(label.into());
+        self
+    }
 }
 
 /// 打开确认框。确定得到 `true`；取消、Esc 得到 `false`；窗口关闭时接收端收到取消错误。
@@ -73,23 +83,39 @@ impl ConfirmSpec {
 /// ```
 pub fn confirm(spec: ConfirmSpec, window: &mut Window, cx: &mut App) -> oneshot::Receiver<bool> {
     let (answer, receiver) = Answer::channel();
+    let checked = Rc::new(Cell::new(false));
 
     window.open_dialog(cx, move |dialog, window, cx| {
         let strings = ui_strings(cx);
+        let requires_check = spec.require_check.is_some();
+        let checked_now = checked.get();
+        let on_check = requires_check.then(|| {
+            let checked = checked.clone();
+            Rc::new(move |new_checked: bool, _: &mut Window, cx: &mut App| {
+                checked.set(new_checked);
+                cx.refresh_windows();
+            }) as Rc<dyn Fn(bool, &mut Window, &mut App)>
+        });
         let body = ConfirmBody {
             spec: spec.clone(),
             ok_text: spec.ok_text.clone().unwrap_or(strings.ok),
             cancel_text: spec.cancel_text.clone().unwrap_or(strings.cancel),
             answer: Some(answer.clone()),
+            checked: checked_now,
+            on_check,
         };
         let on_ok = answer.clone();
         let on_cancel = answer.clone();
+        let checked_for_ok = checked.clone();
 
         // 保留独立操作区，较长的确认说明不会把按钮挤到可见区域外。
         dialog_frame(dialog, dialog_width(CONFIRM_WIDTH, window), cx)
             .footer(body.actions())
             .content(move |content, window, cx| content.child(body.message(window, cx)))
             .on_ok(move |_, _, _| {
+                if requires_check && !checked_for_ok.get() {
+                    return false;
+                }
                 on_ok.send(true);
                 true
             })
@@ -109,6 +135,8 @@ pub struct ConfirmBody {
     ok_text: SharedString,
     cancel_text: SharedString,
     answer: Option<Answer>,
+    checked: bool,
+    on_check: Option<Rc<dyn Fn(bool, &mut Window, &mut App)>>,
 }
 
 impl ConfirmBody {
@@ -121,6 +149,8 @@ impl ConfirmBody {
             cancel_text: spec.cancel_text.clone().unwrap_or(strings.cancel),
             spec,
             answer: None,
+            checked: false,
+            on_check: None,
         }
     }
 }
@@ -180,8 +210,25 @@ impl ConfirmBody {
                             .line_height(rems(1.375))
                             .text_color(tokens.text.secondary)
                             .child(content)
-                    })),
+                    }))
+                    .children(self.check_box()),
             )
+    }
+
+    /// 需要勾选才能确认时，在正文下方显示确认勾选框。
+    fn check_box(&self) -> Option<impl IntoElement + use<>> {
+        let label = self.spec.require_check.clone()?;
+        let checkbox = Checkbox::new("kp-confirm-check")
+            .label(label)
+            .checked(self.checked);
+        let handler = self.on_check.clone();
+
+        Some(match handler {
+            Some(handler) => {
+                checkbox.on_change(move |checked, window, cx| handler(checked, window, cx))
+            }
+            None => checkbox,
+        })
     }
 
     /// 组件展示与实际对话框共用同一套按钮，展示时没有应答通道。
@@ -194,6 +241,7 @@ impl ConfirmBody {
             } else {
                 crate::ButtonKind::Primary
             })
+            .disabled(self.spec.require_check.is_some() && !self.checked)
             .on_click(move |_, window, cx| {
                 if let Some(answer) = &ok_answer {
                     answer.send(true);

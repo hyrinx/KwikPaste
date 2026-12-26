@@ -29,16 +29,17 @@ pub fn serve(cx: &mut App) {
     .detach();
 
     if let Some(core) = crate::core_host::core(cx) {
-        apply(&core.settings().shortcuts);
+        apply(&core.settings().shortcuts, cx);
     }
 }
 
-/// 跟随设置起停前台监听。
-pub fn apply(shortcuts: &Shortcuts) {
-    if let Err(err) = native::configure(
-        shortcuts.pause_in_fullscreen,
-        shortcuts.pause_app_ids.clone(),
-    ) {
+/// 跟随设置起停前台监听；同一归并组的来源应用一并展开进暂停列表。
+pub fn apply(shortcuts: &Shortcuts, cx: &App) {
+    let canonical = crate::core_host::core(cx)
+        .map(|core| core.app_canonical())
+        .unwrap_or_default();
+    let pause_app_ids = kwikpaste_core::app_ids::expand_ids(&canonical, &shortcuts.pause_app_ids);
+    if let Err(err) = native::configure(shortcuts.pause_in_fullscreen, pause_app_ids) {
         log::error!("trigger pause could not be configured: {err}");
     }
 }

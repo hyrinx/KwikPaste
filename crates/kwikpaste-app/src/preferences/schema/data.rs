@@ -22,6 +22,15 @@ pub(super) fn data_sections() -> Vec<Section> {
             ],
         },
         Section {
+            id: "sourceAppMerge",
+            settings: vec![
+                Setting::new("sourceAppMerge", Control::SourceAppMerge).keywords(&[
+                    "app", "source", "merge", "icon", "name", "来源", "应用", "归并", "合并",
+                    "图标",
+                ]),
+            ],
+        },
+        Section {
             id: "retention",
             settings: vec![
                 Setting::new("history.retention", Control::Retention)

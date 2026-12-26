@@ -70,6 +70,7 @@ pub(crate) fn open(cx: &mut App) -> anyhow::Result<()> {
             let _ = view.update(cx, |this, cx| {
                 this.refresh_all_apps(cx);
                 this.refresh_autostart_state(cx);
+                this.source_app_merge_view = None;
                 if this.tab == TabId::Extensions {
                     this.refresh_extensions(window, cx);
                     this.refresh_image_text(cx);

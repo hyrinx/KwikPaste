@@ -10,10 +10,10 @@ fn words(key: &str) -> gpui::SharedString {
 }
 
 /// 规则行里的应用名：优先取已知应用的名称，取不到时用 exe 文件名或 bundle id。
-fn app_label(id: &str, apps: &[ClipboardAppView]) -> String {
+fn app_label(id: &str, apps: &[ClipboardAppView], canonical: &app_ids::AppCanonical) -> String {
     if let Some(app) = apps
         .iter()
-        .find(|app| !app.name.is_empty() && app_ids::same_app(&app.id, id))
+        .find(|app| !app.name.is_empty() && app_ids::same_app_with(canonical, &app.id, id))
     {
         return app.name.clone();
     }
@@ -125,7 +125,7 @@ impl Preferences {
             let apps = rule
                 .app_ids
                 .iter()
-                .map(|id| app_label(id, &self.auto_group_apps))
+                .map(|id| app_label(id, &self.auto_group_apps, &self.app_canonical(cx)))
                 .collect::<Vec<_>>()
                 .join("、");
             div()
@@ -248,7 +248,15 @@ fn open_rule_editor(
     let icons = cx.new(|_| KpImageCache::with_capacity(128));
     let list = cx.new(|cx| {
         cx.observe(&icons, |_, _, cx| cx.notify()).detach();
-        SourceAppsDialog::new(apps, base.app_ids.clone(), claimed, icons, window, cx)
+        SourceAppsDialog::new(
+            apps,
+            base.app_ids.clone(),
+            claimed,
+            &core.app_canonical(),
+            icons,
+            window,
+            cx,
+        )
     });
     let source: Arc<dyn ClipboardSource> = Arc::new(
         clipboard::source::core_source::CoreSource::new(core.clone()),

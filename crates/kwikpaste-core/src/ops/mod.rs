@@ -15,7 +15,10 @@ mod storage_tests;
 mod tests;
 
 pub use crate::db::items::{ReorderAnchor, ReorderSection};
-pub use apps::{ClipboardAppView, HistoryApp};
+pub use apps::{
+    ClipboardAppView, HistoryApp, MergeGroup, ProtectedItemCounts, SourceAppMergeView,
+    SourceAppPurge,
+};
 pub use groups::{ClipboardGroupInput, ClipboardGroupLayoutInput, DEFAULT_CLIPBOARD_GROUP_ICON};
 pub(crate) use items::delete_one;
 pub use items::{

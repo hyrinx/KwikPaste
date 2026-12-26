@@ -487,6 +487,9 @@ impl Preferences {
                 Control::StorageOverview => {
                     return Some(self.render_storage_overview(window, cx));
                 }
+                Control::SourceAppMerge => {
+                    return Some(self.render_source_app_merges(window, cx));
+                }
                 _ => {}
             }
         }
@@ -546,6 +549,7 @@ impl Preferences {
                     self.density_hint(setting, cx)
                 }
                 Control::StorageOverview => self.render_storage_overview(window, cx),
+                Control::SourceAppMerge => self.render_source_app_merges(window, cx),
                 Control::CaptureOrder
                 | Control::CustomRules
                 | Control::AutoGroupRules
@@ -1033,6 +1037,8 @@ impl Preferences {
             },
             // 应用选择内嵌整块应用选择器，与其它自定义规则行一样占满整行。
             Control::AppExclusion => true,
+            // 来源归并是左右两栏布局，需要整行宽度。
+            Control::SourceAppMerge => true,
             _ => setting.control.full_width(),
         };
         let label = row_label(title, description, tokens)

@@ -1,15 +1,21 @@
 //! 来源应用仓储：以 macOS bundle id / Windows exe 路径作主键去重，
 //! 同 id 二次入库走「保留 created_at、刷新 name/icon_file/updated_at」语义——
 //! 应用改名或换图标时无需重建条目，引用方（`clipboard_items.source_app_id`）天然跟着更新。
+//!
+//! 归并归属只落在 `clipboard_apps.canonical_id`：新来源首次入库时一次性继承同路径族或同
+//! 「平台 + 归一化名称 + 图标」的归属，之后不以运行时重算覆盖；用户拖拽归并/拆出也只改这一列。
+
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Context;
 use chrono::Utc;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
+use crate::app_ids::InitialMergeIndex;
 use crate::db::models::ClipboardApp;
 use crate::error::Result;
 
-const SELECT_APP: &str = "SELECT id, name, icon_file, platform, created_at, updated_at \
+const SELECT_APP: &str = "SELECT id, name, icon_file, canonical_id, platform, created_at, updated_at \
      FROM clipboard_apps";
 
 /// 按 id 查单条记录。
@@ -63,7 +69,8 @@ pub async fn list_all_apps(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
 pub async fn list_history_apps(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
     let rows = sqlx::query_as::<_, ClipboardApp>(
         "SELECT clipboard_apps.id, clipboard_apps.name, clipboard_apps.icon_file, \
-         clipboard_apps.platform, clipboard_apps.created_at, clipboard_apps.updated_at \
+         clipboard_apps.canonical_id, clipboard_apps.platform, \
+         clipboard_apps.created_at, clipboard_apps.updated_at \
          FROM clipboard_apps JOIN (SELECT source_app_id, MAX(created_at) AS last_copied \
          FROM clipboard_items WHERE source_app_id IS NOT NULL GROUP BY source_app_id) AS used \
          ON used.source_app_id = clipboard_apps.id ORDER BY used.last_copied DESC",
@@ -75,8 +82,13 @@ pub async fn list_history_apps(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
 }
 
 /// 删除未被历史记录引用的来源应用，返回实际删除的应用 id。
+/// 若删掉的是某个归并组的代表，剩余成员改由字典序最小者代表，避免留下悬空 `canonical_id`。
 pub async fn delete_unreferenced_apps(pool: &SqlitePool, ids: &[String]) -> Result<Vec<String>> {
     let mut deleted = Vec::new();
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to begin unreferenced app deletion")?;
 
     for id in ids {
         let result = sqlx::query(
@@ -86,7 +98,7 @@ pub async fn delete_unreferenced_apps(pool: &SqlitePool, ids: &[String]) -> Resu
         )
         .bind(id)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .context("failed to delete unreferenced clipboard app")?;
 
@@ -95,12 +107,48 @@ pub async fn delete_unreferenced_apps(pool: &SqlitePool, ids: &[String]) -> Resu
         }
     }
 
+    if !deleted.is_empty() {
+        let remaining: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, canonical_id FROM clipboard_apps")
+                .fetch_all(&mut *tx)
+                .await
+                .context("failed to load remaining clipboard apps")?;
+        let existing: HashSet<&str> = remaining.iter().map(|(id, _)| id.as_str()).collect();
+        let mut dangling: HashMap<String, Vec<String>> = HashMap::new();
+        for (id, canonical) in &remaining {
+            if !canonical.is_empty() && !existing.contains(canonical.as_str()) {
+                dangling
+                    .entry(canonical.clone())
+                    .or_default()
+                    .push(id.clone());
+            }
+        }
+        for (_, mut members) in dangling {
+            members.sort();
+            let Some(next) = members.first().cloned() else {
+                continue;
+            };
+            for member in members {
+                sqlx::query("UPDATE clipboard_apps SET canonical_id = ? WHERE id = ?")
+                    .bind(next.as_str())
+                    .bind(member.as_str())
+                    .execute(&mut *tx)
+                    .await
+                    .context("failed to repoint group after unreferenced app deletion")?;
+            }
+        }
+    }
+
+    tx.commit()
+        .await
+        .context("failed to commit unreferenced app deletion")?;
     Ok(deleted)
 }
 
-/// upsert：id 已存在则只刷新 name / icon_file / updated_at；不存在则全量插入。
+/// upsert：id 已存在则只刷新 name / icon_file / updated_at，保留已有归属；
+/// 不存在则按同路径族或强语义键继承归属，否则自成一组。返回生效的 `canonical_id`。
 /// 显式分两路而非依赖 `INSERT OR REPLACE`：后者会重置 created_at 与（潜在的）外键级联。
-pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
+pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<String> {
     let now = Utc::now();
     let updated = sqlx::query(
         "UPDATE clipboard_apps SET name = ?, icon_file = ?, updated_at = ? WHERE id = ?",
@@ -114,22 +162,513 @@ pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
     .context("failed to update clipboard app")?;
 
     if updated.rows_affected() > 0 {
-        return Ok(());
+        let canonical: String =
+            sqlx::query_scalar("SELECT canonical_id FROM clipboard_apps WHERE id = ?")
+                .bind(app.id.as_str())
+                .fetch_one(pool)
+                .await
+                .context("failed to read canonical_id of updated app")?;
+        return Ok(if canonical.is_empty() {
+            app.id.clone()
+        } else {
+            canonical
+        });
     }
 
+    let existing = list_all_apps(pool).await?;
+    let index = InitialMergeIndex::new(&existing);
+    let canonical = index.canonical_for_new_app(app, &existing);
+
     sqlx::query(
-        "INSERT INTO clipboard_apps (id, name, icon_file, platform, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO clipboard_apps (id, name, icon_file, canonical_id, platform, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(app.id.as_str())
     .bind(app.name.as_str())
     .bind(app.icon_file.as_deref())
+    .bind(canonical.as_str())
     .bind(app.platform)
     .bind(app.created_at)
     .bind(app.updated_at)
     .execute(pool)
     .await
     .context("failed to insert clipboard app")?;
+    Ok(canonical)
+}
+
+/// 迁移 0019 之后一次性回填 `canonical_id = ''` 的存量行；幂等，只改空值行。
+pub async fn backfill_app_canonical_ids(pool: &SqlitePool) -> Result<usize> {
+    let all = list_all_apps(pool).await?;
+    if !all.iter().any(|app| app.canonical_id.is_empty()) {
+        return Ok(0);
+    }
+    let map = InitialMergeIndex::canonical_map(&all);
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to begin canonical_id backfill")?;
+    let mut filled = 0;
+    for (id, canonical) in map {
+        let result = sqlx::query(
+            "UPDATE clipboard_apps SET canonical_id = ? WHERE id = ? AND canonical_id = ''",
+        )
+        .bind(canonical)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .context("failed to backfill canonical_id")?;
+        filled += result.rows_affected() as usize;
+    }
+    tx.commit()
+        .await
+        .context("failed to commit canonical_id backfill")?;
+    Ok(filled)
+}
+
+/// 在 `ids` 里选出组显示名与显示图标要用的代表：优先原名最短、其次材料最全、再按 id 字典序。
+/// 返回 `id`；`ids` 为空返回 `None`。
+pub fn representative_of<'a>(apps: &'a [ClipboardApp], ids: &[String]) -> Option<&'a ClipboardApp> {
+    apps.iter()
+        .filter(|app| ids.iter().any(|id| id == &app.id))
+        .min_by(|left, right| {
+            left.name
+                .chars()
+                .count()
+                .cmp(&right.name.chars().count())
+                .then_with(|| right.icon_file.is_some().cmp(&left.icon_file.is_some()))
+                .then_with(|| left.id.cmp(&right.id))
+        })
+}
+
+/// 某个归并组当前生效的显示覆盖：名称 / 图标各自由哪个成员提供；没手动指定则为空。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GroupDisplayOverride {
+    pub name_source_id: Option<String>,
+    pub icon_source_id: Option<String>,
+}
+
+/// 读取所有归并组的显示覆盖，按组代表键索引。
+pub async fn list_group_display_overrides(
+    pool: &SqlitePool,
+) -> Result<HashMap<String, GroupDisplayOverride>> {
+    let rows: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT group_id, name_source_id, icon_source_id FROM app_group_display")
+            .fetch_all(pool)
+            .await
+            .context("failed to load app group display overrides")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(group_id, name_source_id, icon_source_id)| {
+            (
+                group_id,
+                GroupDisplayOverride {
+                    name_source_id,
+                    icon_source_id,
+                },
+            )
+        })
+        .collect())
+}
+
+/// 写入某个归并组的显示覆盖并返回落库结果。`name_source_id` / `icon_source_id` 传 `None`
+/// 即恢复该项自动选择。组不存在时不做任何事。
+pub async fn set_group_display_override(
+    pool: &SqlitePool,
+    group_id: &str,
+    name_source_id: Option<&str>,
+    icon_source_id: Option<&str>,
+) -> Result<GroupDisplayOverride> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, canonical_id FROM clipboard_apps")
+        .fetch_all(pool)
+        .await
+        .context("failed to load clipboard apps for group display override")?;
+    let Some((_, stored)) = rows.iter().find(|(id, _)| id == group_id) else {
+        return Ok(GroupDisplayOverride::default());
+    };
+    let group = if stored.is_empty() {
+        group_id.to_owned()
+    } else {
+        stored.clone()
+    };
+    let members: HashSet<String> = rows
+        .iter()
+        .filter(|(id, canonical)| {
+            let effective = if canonical.is_empty() {
+                id.as_str()
+            } else {
+                canonical.as_str()
+            };
+            effective == group
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    let name_source_id = name_source_id.filter(|id| members.iter().any(|m| m == id));
+    let icon_source_id = icon_source_id.filter(|id| members.iter().any(|m| m == id));
+
+    if name_source_id.is_none() && icon_source_id.is_none() {
+        sqlx::query("DELETE FROM app_group_display WHERE group_id = ?")
+            .bind(&group)
+            .execute(pool)
+            .await
+            .context("failed to clear app group display override")?;
+    } else {
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO app_group_display (group_id, name_source_id, icon_source_id, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?) \
+             ON CONFLICT(group_id) DO UPDATE SET name_source_id = excluded.name_source_id, \
+             icon_source_id = excluded.icon_source_id, updated_at = excluded.updated_at",
+        )
+        .bind(&group)
+        .bind(name_source_id.as_deref())
+        .bind(icon_source_id.as_deref())
+        .bind(now)
+        .bind(now)
+        .execute(pool)
+        .await
+        .context("failed to save app group display override")?;
+    }
+
+    Ok(GroupDisplayOverride {
+        name_source_id: name_source_id.map(str::to_owned),
+        icon_source_id: icon_source_id.map(str::to_owned),
+    })
+}
+
+/// 把 `ids` 所在的完整归并组并入 `target_id` 所属组；只写 `canonical_id`，不动历史记录。
+/// 拖入 `target_id` 本身也会把它所在的组一并接管。
+pub async fn merge_into_group(pool: &SqlitePool, target_id: &str, ids: &[String]) -> Result<()> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, canonical_id FROM clipboard_apps")
+        .fetch_all(pool)
+        .await
+        .context("failed to load clipboard apps for merge")?;
+    let Some((_, target_canonical)) = rows.iter().find(|(id, _)| id == target_id) else {
+        return Ok(());
+    };
+    let canonical = if target_canonical.is_empty() {
+        target_id.to_owned()
+    } else {
+        target_canonical.clone()
+    };
+
+    let mut groups: HashSet<String> = HashSet::new();
+    for (id, current) in &rows {
+        if ids.contains(id) {
+            groups.insert(if current.is_empty() {
+                id.clone()
+            } else {
+                current.clone()
+            });
+        }
+    }
+    if groups.is_empty() {
+        return Ok(());
+    }
+
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to begin app merge transaction")?;
+    for (id, current) in &rows {
+        let group = if current.is_empty() { id } else { current };
+        if groups.contains(group) || id == target_id {
+            sqlx::query("UPDATE clipboard_apps SET canonical_id = ? WHERE id = ?")
+                .bind(canonical.as_str())
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .context("failed to repoint app canonical_id")?;
+        }
+    }
+    tx.commit()
+        .await
+        .context("failed to commit app merge transaction")?;
+    Ok(())
+}
+
+/// 把单个来源应用移入 `target_id` 所属组；若它是原组代表，其余成员改由字典序最小者代表。
+/// 与 [`merge_into_group`] 的区别：只移动这一个来源，不带上原组其他成员。
+pub async fn move_app_into_group(pool: &SqlitePool, target_id: &str, id: &str) -> Result<()> {
+    if id == target_id {
+        return Ok(());
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, canonical_id FROM clipboard_apps")
+        .fetch_all(pool)
+        .await
+        .context("failed to load clipboard apps for move")?;
+    let Some((_, target_canonical)) = rows.iter().find(|(app_id, _)| app_id == target_id) else {
+        return Ok(());
+    };
+    let target = if target_canonical.is_empty() {
+        target_id.to_owned()
+    } else {
+        target_canonical.clone()
+    };
+    let Some((_, current)) = rows.iter().find(|(app_id, _)| app_id == id) else {
+        return Ok(());
+    };
+    let source = if current.is_empty() {
+        id.to_owned()
+    } else {
+        current.clone()
+    };
+    if source == target {
+        return Ok(());
+    }
+
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to begin app move transaction")?;
+    if source == id {
+        let next = rows
+            .iter()
+            .filter(|(app_id, canonical)| {
+                app_id != id && {
+                    let group = if canonical.is_empty() {
+                        app_id.as_str()
+                    } else {
+                        canonical.as_str()
+                    };
+                    group == source
+                }
+            })
+            .map(|(app_id, _)| app_id.clone())
+            .min();
+        if let Some(next) = next {
+            sqlx::query(
+                "UPDATE clipboard_apps SET canonical_id = ? WHERE canonical_id = ? AND id != ?",
+            )
+            .bind(next)
+            .bind(id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .context("failed to repoint remaining group members")?;
+        }
+    }
+    sqlx::query("UPDATE clipboard_apps SET canonical_id = ? WHERE id = ?")
+        .bind(target)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .context("failed to move app canonical_id")?;
+    tx.commit()
+        .await
+        .context("failed to commit app move transaction")?;
+    Ok(())
+}
+
+/// 彻底清除来源应用的数据库结果：删除的记录（含需要清理的图片文件名）、
+/// 删除的应用行数，以及不再被任何来源应用引用的图标文件名。
+#[derive(Debug, Default)]
+pub struct PurgedSourceApps {
+    pub items: crate::db::items::CleanupOutcome,
+    pub removed_apps: u64,
+    pub unreferenced_icons: Vec<String>,
+}
+
+/// 彻底删除指定来源应用：删除它们的全部历史记录（含收藏与置顶）、应用记录，
+/// 为被删代表所在的剩余组员重选代表，并返回不再被引用的图标文件名。
+/// 图片文件、图标文件与内存缓存由调用方清理。
+pub async fn purge_source_apps(pool: &SqlitePool, ids: &[String]) -> Result<PurgedSourceApps> {
+    let mut ids: Vec<String> = ids.iter().filter(|id| !id.is_empty()).cloned().collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(PurgedSourceApps::default());
+    }
+
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to begin source app purge")?;
+
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT id, icon_file, canonical_id FROM clipboard_apps WHERE id IN (",
+    );
+    {
+        let mut sep = qb.separated(", ");
+        for id in &ids {
+            sep.push_bind(id.clone());
+        }
+    }
+    qb.push(")");
+    let deleted_rows: Vec<(String, Option<String>, String)> = qb
+        .build_query_as()
+        .fetch_all(&mut *tx)
+        .await
+        .context("failed to load source apps for purge")?;
+    if deleted_rows.is_empty() {
+        tx.rollback()
+            .await
+            .context("failed to roll back empty source app purge")?;
+        return Ok(PurgedSourceApps::default());
+    }
+
+    let mut qb =
+        QueryBuilder::<Sqlite>::new("DELETE FROM clipboard_items WHERE source_app_id IN (");
+    {
+        let mut sep = qb.separated(", ");
+        for id in &ids {
+            sep.push_bind(id.clone());
+        }
+    }
+    qb.push(") RETURNING kind, content, size");
+    let deleted_items = qb
+        .build_query_as::<crate::db::items::DeletedRow>()
+        .fetch_all(&mut *tx)
+        .await
+        .context("failed to delete clipboard items of purged source apps")?;
+    let mut items = crate::db::items::CleanupOutcome::default();
+    crate::db::items::absorb_deleted(&mut items, deleted_items);
+
+    let mut qb = QueryBuilder::<Sqlite>::new("DELETE FROM clipboard_apps WHERE id IN (");
+    {
+        let mut sep = qb.separated(", ");
+        for id in &ids {
+            sep.push_bind(id.clone());
+        }
+    }
+    qb.push(")");
+    let removed_apps = qb
+        .build()
+        .execute(&mut *tx)
+        .await
+        .context("failed to delete purged source apps")?
+        .rows_affected();
+
+    // 被删的如果是某组代表，剩余组员改由字典序最小者代表，避免悬空 canonical_id。
+    let affected_groups: HashSet<String> = deleted_rows
+        .iter()
+        .map(|(id, _, canonical)| {
+            if canonical.is_empty() {
+                id.clone()
+            } else {
+                canonical.clone()
+            }
+        })
+        .collect();
+    let remaining: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, canonical_id FROM clipboard_apps")
+            .fetch_all(&mut *tx)
+            .await
+            .context("failed to load remaining source apps after purge")?;
+    for group in affected_groups {
+        if remaining.iter().any(|(id, _)| id == &group) {
+            continue;
+        }
+        let members: Vec<&String> = remaining
+            .iter()
+            .filter(|(id, canonical)| {
+                let effective = if canonical.is_empty() {
+                    id.as_str()
+                } else {
+                    canonical.as_str()
+                };
+                effective == group
+            })
+            .map(|(id, _)| id)
+            .collect();
+        let Some(next) = members.iter().min().map(|id| (*id).clone()) else {
+            continue;
+        };
+        for member in members {
+            sqlx::query("UPDATE clipboard_apps SET canonical_id = ? WHERE id = ?")
+                .bind(next.as_str())
+                .bind(member.as_str())
+                .execute(&mut *tx)
+                .await
+                .context("failed to repoint remaining group members after purge")?;
+        }
+    }
+
+    let deleted_icons: HashSet<String> = deleted_rows
+        .iter()
+        .filter_map(|(_, icon_file, _)| icon_file.clone())
+        .collect();
+    let mut unreferenced_icons = Vec::new();
+    if !deleted_icons.is_empty() {
+        let remaining_icons: Vec<(Option<String>,)> = sqlx::query_as(
+            "SELECT DISTINCT icon_file FROM clipboard_apps WHERE icon_file IS NOT NULL",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .context("failed to load remaining app icons after purge")?;
+        let referenced: HashSet<String> = remaining_icons
+            .into_iter()
+            .filter_map(|(icon_file,)| icon_file)
+            .collect();
+        unreferenced_icons = deleted_icons
+            .into_iter()
+            .filter(|icon_file| !referenced.contains(icon_file))
+            .collect();
+        unreferenced_icons.sort();
+    }
+
+    tx.commit()
+        .await
+        .context("failed to commit source app purge")?;
+    Ok(PurgedSourceApps {
+        items,
+        removed_apps,
+        unreferenced_icons,
+    })
+}
+
+/// 把 `id` 从所属组拆出，自成一组；若它是原代表，剩余成员改由字典序最小者代表。
+pub async fn detach_source_app(pool: &SqlitePool, id: &str) -> Result<()> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, canonical_id FROM clipboard_apps")
+        .fetch_all(pool)
+        .await
+        .context("failed to load clipboard apps for detach")?;
+    let Some((_, group)) = rows.iter().find(|(app_id, _)| app_id == id) else {
+        return Ok(());
+    };
+    let group = if group.is_empty() {
+        id.to_owned()
+    } else {
+        group.clone()
+    };
+
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to begin app detach transaction")?;
+    if group == id {
+        if let Some(next) = rows
+            .iter()
+            .filter(|(app_id, current)| {
+                app_id != id && {
+                    let current_group = if current.is_empty() {
+                        app_id.as_str()
+                    } else {
+                        current.as_str()
+                    };
+                    current_group == group
+                }
+            })
+            .map(|(app_id, _)| app_id.clone())
+            .min()
+        {
+            sqlx::query("UPDATE clipboard_apps SET canonical_id = ? WHERE canonical_id = ?")
+                .bind(next)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .context("failed to repoint remaining group members")?;
+        }
+    }
+    sqlx::query("UPDATE clipboard_apps SET canonical_id = ? WHERE id = ?")
+        .bind(id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .context("failed to detach app canonical_id")?;
+    tx.commit()
+        .await
+        .context("failed to commit app detach transaction")?;
     Ok(())
 }
 
@@ -146,6 +685,7 @@ mod tests {
             id: id.to_owned(),
             name: format!("name-{id}"),
             icon_file: Some(format!("{id}.png")),
+            canonical_id: id.to_owned(),
             platform: Platform::Macos,
             created_at: ts,
             updated_at: ts,
@@ -156,22 +696,30 @@ mod tests {
     async fn insert_then_find_roundtrip() {
         let pool = memory_pool().await;
         let app = sample_app("com.example.foo");
-        upsert_app(&pool, &app).await.unwrap();
+        let canonical = upsert_app(&pool, &app).await.unwrap();
+        assert_eq!(canonical, app.id);
 
         let got = find_app_by_id(&pool, &app.id).await.unwrap().unwrap();
         assert_eq!(got.id, app.id);
+        assert_eq!(got.canonical_id, app.id);
         assert_eq!(got.name, "name-com.example.foo");
         assert_eq!(got.icon_file.as_deref(), Some("com.example.foo.png"));
     }
 
     #[tokio::test]
-    async fn upsert_refreshes_name_and_icon_but_keeps_created_at() {
+    async fn upsert_refreshes_name_and_icon_but_keeps_created_at_and_canonical() {
         let pool = memory_pool().await;
-        let mut app = sample_app("com.example.bar");
-        upsert_app(&pool, &app).await.unwrap();
-        let first = find_app_by_id(&pool, &app.id).await.unwrap().unwrap();
+        let foo = sample_app("com.example.foo");
+        let bar = sample_app("com.example.bar");
+        upsert_app(&pool, &foo).await.unwrap();
+        upsert_app(&pool, &bar).await.unwrap();
+        let first = find_app_by_id(&pool, &bar.id).await.unwrap().unwrap();
 
-        // 同 id 再写：改名、换图标。
+        let mut app = sample_app("com.example.bar");
+        merge_into_group(&pool, &foo.id, &[bar.id.clone()])
+            .await
+            .unwrap();
+        // 手动组保留：同 id 再写改名、换图标不会把归属重算回去。
         app.name = "renamed".to_owned();
         app.icon_file = Some("other.png".to_owned());
         upsert_app(&pool, &app).await.unwrap();
@@ -179,7 +727,7 @@ mod tests {
         let after = find_app_by_id(&pool, &app.id).await.unwrap().unwrap();
         assert_eq!(after.name, "renamed");
         assert_eq!(after.icon_file.as_deref(), Some("other.png"));
-        // created_at 不变；updated_at 刷新（>= 原值，避免时间精度抖动）。
+        assert_eq!(after.canonical_id, "com.example.foo");
         assert_eq!(after.created_at, first.created_at);
         assert!(after.updated_at >= first.updated_at);
     }
@@ -188,5 +736,363 @@ mod tests {
     async fn find_missing_returns_none() {
         let pool = memory_pool().await;
         assert!(find_app_by_id(&pool, "nope").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn new_version_inherits_canonical_family_and_semantic_match() {
+        let pool = memory_pool().await;
+        let mut old = sample_app(r"C:\A\app-1.0\foo.exe");
+        old.name = "Foo".to_owned();
+        old.platform = Platform::Windows;
+        upsert_app(&pool, &old).await.unwrap();
+        let upgraded = ClipboardApp {
+            id: r"C:\A\app-2.0\FOO.exe".to_owned(),
+            name: "Foo 2".to_owned(),
+            icon_file: Some("new.ico".to_owned()),
+            platform: Platform::Windows,
+            ..sample_app("")
+        };
+        assert_eq!(upsert_app(&pool, &upgraded).await.unwrap(), old.id);
+
+        let moved = ClipboardApp {
+            id: r"D:\Other\foo.exe".to_owned(),
+            name: " foo ".to_owned(),
+            icon_file: old.icon_file.clone(),
+            platform: Platform::Windows,
+            ..sample_app("")
+        };
+        assert_eq!(upsert_app(&pool, &moved).await.unwrap(), old.id);
+    }
+
+    #[tokio::test]
+    async fn merge_and_detach_only_change_canonical_id() {
+        let pool = memory_pool().await;
+        for id in ["a", "b", "c"] {
+            upsert_app(&pool, &sample_app(id)).await.unwrap();
+        }
+
+        merge_into_group(&pool, "b", &["a".into(), "c".into()])
+            .await
+            .unwrap();
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [
+                ("a".to_owned(), "b".to_owned()),
+                ("b".to_owned(), "b".to_owned()),
+                ("c".to_owned(), "b".to_owned()),
+            ]
+        );
+
+        // 拖出组代表：剩余成员改由字典序最小者代表。
+        detach_source_app(&pool, "b").await.unwrap();
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [
+                ("a".to_owned(), "a".to_owned()),
+                ("b".to_owned(), "b".to_owned()),
+                ("c".to_owned(), "a".to_owned()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn backfill_fills_empty_canonical_ids_once() {
+        let pool = memory_pool().await;
+        for (id, name, icon) in [
+            (r"C:\A\foo.exe", "Foo", "foo.ico"),
+            (r"D:\B\foo.exe", "Foo", "foo.ico"),
+            (r"E:\C\bar.exe", "Bar", "bar.ico"),
+        ] {
+            sqlx::query(
+                "INSERT INTO clipboard_apps (id, name, icon_file, canonical_id, platform, created_at, updated_at) \
+                 VALUES (?, ?, ?, '', 'windows', '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(icon)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        assert_eq!(backfill_app_canonical_ids(&pool).await.unwrap(), 3);
+        assert_eq!(backfill_app_canonical_ids(&pool).await.unwrap(), 0);
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [
+                (r"C:\A\foo.exe".to_owned(), r"C:\A\foo.exe".to_owned()),
+                (r"D:\B\foo.exe".to_owned(), r"C:\A\foo.exe".to_owned()),
+                (r"E:\C\bar.exe".to_owned(), r"E:\C\bar.exe".to_owned()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn move_app_into_group_only_moves_one_source_and_repoints_old_group() {
+        let pool = memory_pool().await;
+        for id in ["a", "b", "c", "d"] {
+            upsert_app(&pool, &sample_app(id)).await.unwrap();
+        }
+        merge_into_group(&pool, "a", &["b".into(), "c".into()])
+            .await
+            .unwrap();
+
+        // 普通成员：只移走它自己，原组不动。
+        move_app_into_group(&pool, "d", "b").await.unwrap();
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [
+                ("a".to_owned(), "a".to_owned()),
+                ("b".to_owned(), "d".to_owned()),
+                ("c".to_owned(), "a".to_owned()),
+                ("d".to_owned(), "d".to_owned()),
+            ]
+        );
+
+        // 组代表：剩余成员改由字典序最小者代表。
+        move_app_into_group(&pool, "d", "a").await.unwrap();
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [
+                ("a".to_owned(), "d".to_owned()),
+                ("b".to_owned(), "d".to_owned()),
+                ("c".to_owned(), "c".to_owned()),
+                ("d".to_owned(), "d".to_owned()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_unreferenced_apps_repoints_group_when_representative_removed() {
+        let pool = memory_pool().await;
+        upsert_app(&pool, &sample_app("a")).await.unwrap();
+        upsert_app(&pool, &sample_app("b")).await.unwrap();
+        merge_into_group(&pool, "a", &["b".into()]).await.unwrap();
+
+        let deleted = delete_unreferenced_apps(&pool, &["a".into()])
+            .await
+            .unwrap();
+        assert_eq!(deleted, vec!["a".to_owned()]);
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [("b".to_owned(), "b".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn purge_deletes_items_apps_and_unreferenced_icons() {
+        let pool = memory_pool().await;
+        let mut shared = sample_app("a");
+        shared.icon_file = Some("shared.ico".to_owned());
+        let mut b = sample_app("b");
+        b.icon_file = Some("shared.ico".to_owned());
+        let mut c = sample_app("c");
+        c.icon_file = Some("c.ico".to_owned());
+        let mut d = sample_app("d");
+        d.icon_file = Some("shared.ico".to_owned());
+        for app in [&shared, &b, &c, &d] {
+            upsert_app(&pool, app).await.unwrap();
+        }
+        merge_into_group(&pool, "a", &["b".into(), "c".into()])
+            .await
+            .unwrap();
+
+        for (id, app_id, favorite, pinned) in [
+            ("i1", "a", 0, 0),
+            ("i2", "a", 1, 0),
+            ("i3", "b", 0, 1),
+            ("i4", "d", 0, 0),
+        ] {
+            sqlx::query(
+                "INSERT INTO clipboard_items \
+                 (id, kind, source_app_id, content, content_hash, size, is_favorite, is_pinned, platform, created_at, updated_at) \
+                 VALUES (?, 'text', ?, ?, ?, 4, ?, ?, 'windows', \
+                 '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')",
+            )
+            .bind(id)
+            .bind(app_id)
+            .bind(format!("text {id}"))
+            .bind(format!("hash-{id}"))
+            .bind(favorite)
+            .bind(pinned)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let purged = purge_source_apps(&pool, &["a".into(), "b".into(), "c".into()])
+            .await
+            .unwrap();
+        assert_eq!(purged.items.removed, 3, "收藏与置顶记录一并删除");
+        assert_eq!(purged.removed_apps, 3);
+        assert_eq!(purged.unreferenced_icons, vec!["c.ico".to_owned()]);
+
+        let remaining_items: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT id, source_app_id FROM clipboard_items ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            remaining_items,
+            vec![("i4".to_owned(), Some("d".to_owned()))]
+        );
+        let remaining_apps: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM clipboard_apps ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(remaining_apps, vec!["d".to_owned()]);
+    }
+
+    #[tokio::test]
+    async fn purge_deleted_representative_repoints_remaining_members() {
+        let pool = memory_pool().await;
+        for id in ["a", "b", "c"] {
+            upsert_app(&pool, &sample_app(id)).await.unwrap();
+        }
+        merge_into_group(&pool, "a", &["b".into(), "c".into()])
+            .await
+            .unwrap();
+
+        let purged = purge_source_apps(&pool, &["a".into()]).await.unwrap();
+        assert_eq!(purged.removed_apps, 1);
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [
+                ("b".to_owned(), "b".to_owned()),
+                ("c".to_owned(), "b".to_owned()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn same_name_different_icons_inherit_and_can_be_detached() {
+        let pool = memory_pool().await;
+        let first = ClipboardApp {
+            id: r"C://A//pulse.exe".to_owned(),
+            name: "pulse".to_owned(),
+            icon_file: Some("a.ico".to_owned()),
+            platform: Platform::Windows,
+            ..sample_app("")
+        };
+        upsert_app(&pool, &first).await.unwrap();
+        let second = ClipboardApp {
+            id: r"D://B//pulse.exe".to_owned(),
+            name: "pulse".to_owned(),
+            icon_file: Some("b.ico".to_owned()),
+            platform: Platform::Windows,
+            ..sample_app("")
+        };
+        // 同名即并：同名不同图标的第二个来源继承第一个的归属。
+        assert_eq!(upsert_app(&pool, &second).await.unwrap(), first.id);
+
+        // 可在归并页手动拆出。
+        detach_source_app(&pool, &second.id).await.unwrap();
+        assert_eq!(
+            canonical_ids(&pool).await,
+            [
+                (first.id.clone(), first.id.clone()),
+                (second.id.clone(), second.id.clone()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn representative_prefers_shortest_name_then_icon_then_id() {
+        let apps = vec![
+            ClipboardApp {
+                id: "b".to_owned(),
+                name: "WorkBuddy-app".to_owned(),
+                ..sample_app("b")
+            },
+            ClipboardApp {
+                id: "a".to_owned(),
+                name: "WorkBuddy".to_owned(),
+                icon_file: None,
+                ..sample_app("a")
+            },
+            ClipboardApp {
+                id: "c".to_owned(),
+                name: "WorkBuddy".to_owned(),
+                icon_file: Some("c.ico".to_owned()),
+                ..sample_app("c")
+            },
+        ];
+        let ids: Vec<String> = ["a", "b", "c"].iter().map(|id| (*id).to_owned()).collect();
+
+        assert_eq!(
+            representative_of(&apps, &ids).map(|app| app.id.as_str()),
+            Some("c")
+        );
+        assert_eq!(
+            representative_of(&apps, &[]).map(|app| app.id.as_str()),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn group_display_override_roundtrip_and_restore() {
+        let pool = memory_pool().await;
+        let first = ClipboardApp {
+            id: r"C:\A\pulse.exe".to_owned(),
+            name: "pulse".to_owned(),
+            icon_file: Some("a.ico".to_owned()),
+            platform: Platform::Windows,
+            ..sample_app("")
+        };
+        upsert_app(&pool, &first).await.unwrap();
+        let second = ClipboardApp {
+            id: r"D:\B\pulse.exe".to_owned(),
+            name: "pulse".to_owned(),
+            icon_file: Some("b.ico".to_owned()),
+            platform: Platform::Windows,
+            ..sample_app("")
+        };
+        upsert_app(&pool, &second).await.unwrap();
+
+        set_group_display_override(&pool, &first.id, Some(second.id.as_str()), None)
+            .await
+            .unwrap();
+        let overrides = list_group_display_overrides(&pool).await.unwrap();
+        assert_eq!(
+            overrides.get(&first.id),
+            Some(&GroupDisplayOverride {
+                name_source_id: Some(second.id.clone()),
+                icon_source_id: None,
+            })
+        );
+
+        // 非组内成员不生效。
+        set_group_display_override(&pool, &first.id, Some("not-a-member"), Some(&second.id))
+            .await
+            .unwrap();
+        let overrides = list_group_display_overrides(&pool).await.unwrap();
+        assert_eq!(
+            overrides.get(&first.id),
+            Some(&GroupDisplayOverride {
+                name_source_id: None,
+                icon_source_id: Some(second.id.clone()),
+            })
+        );
+
+        // 两项都清空后恢复自动选择。
+        set_group_display_override(&pool, &first.id, None, None)
+            .await
+            .unwrap();
+        assert!(
+            list_group_display_overrides(&pool)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    async fn canonical_ids(pool: &SqlitePool) -> Vec<(String, String)> {
+        let mut rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, canonical_id FROM clipboard_apps ORDER BY id")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        rows.sort_by(|left, right| left.0.cmp(&right.0));
+        rows
     }
 }

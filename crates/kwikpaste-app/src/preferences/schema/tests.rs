@@ -315,7 +315,13 @@ fn keep_rules_visible_and_keep_clear_in_cleanup_tab() {
             .iter()
             .map(|section| section.id)
             .collect::<Vec<_>>(),
-        ["overview", "retention", "cleanup", "backup"]
+        [
+            "overview",
+            "sourceAppMerge",
+            "retention",
+            "cleanup",
+            "backup"
+        ]
     );
     let rule = sections
         .iter()
@@ -323,8 +329,9 @@ fn keep_rules_visible_and_keep_clear_in_cleanup_tab() {
         .find(|setting| setting.id == "history.rules")
         .unwrap();
     assert!(!rule.advanced);
+    let by_id = |id: &str| sections.iter().find(|section| section.id == id).unwrap();
     assert_eq!(
-        sections[1]
+        by_id("retention")
             .settings
             .iter()
             .map(|setting| setting.id)
@@ -338,7 +345,7 @@ fn keep_rules_visible_and_keep_clear_in_cleanup_tab() {
         ]
     );
     assert_eq!(
-        sections[2]
+        by_id("cleanup")
             .settings
             .iter()
             .map(|setting| setting.id)

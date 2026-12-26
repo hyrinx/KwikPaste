@@ -59,6 +59,19 @@ impl AppIconStore {
         Ok(file_name)
     }
 
+    /// 删除指定的图标文件；文件已不存在时静默返回。只接受平铺目录下的纯文件名。
+    pub fn remove_icon(&self, file_name: &str) -> anyhow::Result<()> {
+        if file_name.is_empty() || file_name.contains(['/', '\\']) || file_name.contains("..") {
+            return Ok(());
+        }
+        let path = self.icon_path(file_name);
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(err).with_context(|| format!("failed to remove app icon {path:?}")),
+        }
+    }
+
     /// 删除目录里遗留的旧版 `.png` 图标文件；目录不存在时静默返回。
     pub fn remove_legacy_png(&self) {
         let root = self.root();
@@ -150,6 +163,19 @@ mod tests {
             store.store_app_icon(b"not a png").unwrap_err().to_string(),
             "failed to build app icon ico"
         );
+    }
+
+    #[test]
+    fn removes_only_requested_icon_file() {
+        let (_d, store) = temp_store();
+        let bytes = sample_png();
+        let name = store.store_app_icon(&bytes).unwrap();
+
+        store.remove_icon(&name).unwrap();
+        assert!(!store.icon_path(&name).exists());
+        // 重复删除与非法文件名都是静默成功。
+        store.remove_icon(&name).unwrap();
+        store.remove_icon("../escape.ico").unwrap();
     }
 
     #[test]

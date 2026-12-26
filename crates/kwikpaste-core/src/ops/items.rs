@@ -817,6 +817,7 @@ impl Core {
                             payload,
                             &settings.clipboard.capture.merge_lines_app_ids,
                             source.as_ref().map(|src| src.id.as_str()),
+                            &core.0.apps.canonical(),
                         ),
                         &settings.clipboard.capture,
                         &settings.clipboard.sensitive,

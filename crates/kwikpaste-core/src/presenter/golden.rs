@@ -97,6 +97,7 @@ async fn scene() -> Scene {
     crate::db::apps::upsert_app(
         &pool,
         &ClipboardApp {
+            canonical_id: "com.example.editor".to_owned(),
             id: "com.example.editor".to_owned(),
             name: "Editor".to_owned(),
             icon_file: Some(icon_file),

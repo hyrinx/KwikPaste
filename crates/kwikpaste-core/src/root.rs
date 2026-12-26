@@ -306,6 +306,11 @@ impl Core {
         self.0.settings.snapshot()
     }
 
+    /// 来源归并归属快照（只读内存缓存），供偏好页与热路径共用。
+    pub fn app_canonical(&self) -> crate::app_ids::AppCanonical {
+        self.0.apps.canonical()
+    }
+
     /// 当前界面语言，Rust 侧文案（[`crate::i18n`]）据此取词。
     pub fn language(&self) -> Language {
         crate::i18n::current_language(&self.0.settings)

@@ -1,7 +1,7 @@
 //! 合并段落内的换行：PDF 阅读器复制出的文字每个视觉行末都带硬换行。
 
 use super::payload::{ClipboardPayload, TextPayload};
-use crate::app_ids::contains_app;
+use crate::app_ids::{AppCanonical, contains_app_with};
 
 /// 来源应用在「合并换行」列表里时，把文本载荷换成合并后的纯文本。
 /// 合并后只保留纯文本表示：html / rtf 里仍是断行的原文，粘贴出去的应是合并结果。
@@ -10,11 +10,12 @@ pub(crate) fn merge_lines_for_app(
     payload: ClipboardPayload,
     merge_app_ids: &[String],
     source_id: Option<&str>,
+    canonical: &AppCanonical,
 ) -> ClipboardPayload {
     let ClipboardPayload::Text(text) = &payload else {
         return payload;
     };
-    if !source_id.is_some_and(|id| contains_app(merge_app_ids, id)) {
+    if !source_id.is_some_and(|id| contains_app_with(canonical, merge_app_ids, id)) {
         return payload;
     }
 
@@ -155,12 +156,18 @@ mod tests {
         });
         let apps = vec!["C:\\Program Files\\Reader\\Reader.exe".to_owned()];
 
+        let canonical = AppCanonical::default();
         assert_eq!(
-            merge_lines_for_app(payload.clone(), &apps, Some("C:\\Other\\Editor.exe")),
+            merge_lines_for_app(
+                payload.clone(),
+                &apps,
+                Some("C:\\Other\\Editor.exe"),
+                &canonical
+            ),
             payload
         );
         assert_eq!(
-            merge_lines_for_app(payload, &apps, Some(&apps[0])),
+            merge_lines_for_app(payload, &apps, Some(&apps[0]), &canonical),
             ClipboardPayload::Text(TextPayload {
                 text: "line one line two".to_owned(),
                 html: None,
