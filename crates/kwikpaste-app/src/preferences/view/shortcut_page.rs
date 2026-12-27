@@ -1516,16 +1516,20 @@ impl Preferences {
         )
     }
 
-    /// 停用规则的候选列表：实时检测到的运行中应用，加上 `settings.json` 中已勾选的停用应用。
-    /// 数据库里其余未勾选的来源不展示，避免同一程序多个安装版本重复出现；已勾选但未运行的
-    /// 应用从已知应用里补名称与图标，查不到时由 id 派生。
-    fn pause_apps(&self, cx: &App) -> Vec<kwikpaste_core::ops::ClipboardAppView> {
+    /// 应用选择的候选列表：实时检测到的运行中应用，加上设置里已勾选的应用。
+    /// 数据库里其余未勾选的来源不展示，避免历史来源占满列表；已勾选但未运行的应用从已知
+    /// 应用里补名称与图标，查不到时由 id 派生。
+    fn selectable_apps(
+        &self,
+        selected_ids: &[String],
+        cx: &App,
+    ) -> Vec<kwikpaste_core::ops::ClipboardAppView> {
         use kwikpaste_core::db::models::Platform;
         use kwikpaste_core::ops::ClipboardAppView;
 
         let mut apps = self.running_apps.clone();
         let canonical = self.app_canonical(cx);
-        for id in &self.settings.shortcuts.pause_app_ids {
+        for id in selected_ids {
             if apps
                 .iter()
                 .any(|app| app_ids::same_app_with(&canonical, &app.id, id))
@@ -1574,8 +1578,7 @@ impl Preferences {
     }
 
     /// 内嵌应用选择：把应用列表直接摊在设置页里，勾选或点名称即写回对应的设置路径，
-    /// 不再弹窗。快捷键停用列实时进程与已保存的停用应用；收录换行合并、来源排除共用
-    /// 实时进程与数据库已知应用的合并列表；搜索框按名称或路径过滤。
+    /// 不再弹窗。停用快捷键、换行合并、来源排除都只列实时进程与已保存的应用；搜索框按名称或路径过滤。
     pub(super) fn render_inline_apps(
         &self,
         setting_id: &'static str,
@@ -1590,11 +1593,7 @@ impl Preferences {
             "source.excludedApps" => &self.settings.clipboard.filters.excluded_app_ids,
             _ => &self.settings.shortcuts.pause_app_ids,
         };
-        let apps = if setting_id == "shortcuts.pauseApps" {
-            self.pause_apps(cx)
-        } else {
-            self.all_apps.clone()
-        };
+        let apps = self.selectable_apps(selected, cx);
         let filtered: Vec<_> = apps
             .iter()
             .filter(|app| app_matches_query(app, &query))
@@ -1700,11 +1699,7 @@ impl Preferences {
                 .py(space(3.))
                 .kp_text(TextSize::Xs)
                 .text_color(tokens.text.muted)
-                .child(if setting_id == "shortcuts.pauseApps" {
-                    words("pauseApps.empty")
-                } else {
-                    words("pauseApps.loading")
-                })
+                .child(words("pauseApps.empty"))
                 .into_any_element()
         } else if filtered.is_empty() {
             div()

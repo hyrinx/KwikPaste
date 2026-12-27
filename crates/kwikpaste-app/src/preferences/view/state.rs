@@ -579,7 +579,7 @@ impl Preferences {
             .unwrap_or_default()
     }
 
-    /// 内嵌应用选择列表：全量已知应用供收录与来源排除，实时运行中应用供快捷键停用规则。
+    /// 全量已知应用只用来给已勾选但未运行的应用补名称与图标；候选列表由运行中应用加已保存选择组成。
     pub(super) fn refresh_all_apps(&self, cx: &mut Context<Self>) {
         let Some(core) = core_host::core(cx).cloned() else {
             return;

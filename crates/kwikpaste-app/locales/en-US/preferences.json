@@ -1841,7 +1841,6 @@
       }
     },
     "pauseApps": {
-      "loading": "Loading apps…",
       "noMatch": "No matching apps",
       "empty": "No apps to show",
       "searchPlaceholder": "Search by app name or path"
