@@ -1028,9 +1028,21 @@ fn push_filter_clauses(
         }
         qb.push(")");
     }
-    if let Some(since) = q.created_since {
-        qb.push(" AND clipboard_items.created_at >= ")
-            .push_bind(since);
+    if !q.created_days.is_empty() {
+        qb.push(" AND (");
+        let mut first = true;
+        for (start, end) in &q.created_days {
+            if !first {
+                qb.push(" OR ");
+            }
+            qb.push("(clipboard_items.created_at >= ")
+                .push_bind(*start)
+                .push(" AND clipboard_items.created_at < ")
+                .push_bind(*end)
+                .push(")");
+            first = false;
+        }
+        qb.push(")");
     }
 }
 

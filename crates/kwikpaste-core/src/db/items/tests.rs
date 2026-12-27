@@ -484,11 +484,57 @@ async fn query_filters_by_source_app_sub_kind_and_creation_time() {
     );
     assert_eq!(
         query(ClipboardItemQuery {
-            created_since: Some(old + chrono::Duration::days(1)),
+            created_days: vec![(
+                old + chrono::Duration::days(1),
+                old + chrono::Duration::days(3),
+            )],
             ..Default::default()
         })
         .await,
         "mail"
+    );
+    assert_eq!(
+        query(ClipboardItemQuery {
+            source_app_ids: vec!["app-a".to_owned()],
+            created_days: vec![(old - chrono::Duration::days(1), new)],
+            ..Default::default()
+        })
+        .await,
+        "link",
+        "end is exclusive"
+    );
+    assert_eq!(
+        query(ClipboardItemQuery {
+            created_days: vec![(old - chrono::Duration::days(1), old)],
+            ..Default::default()
+        })
+        .await,
+        "",
+        "records created exactly at the end are excluded"
+    );
+    assert_eq!(
+        query(ClipboardItemQuery {
+            created_days: vec![
+                (
+                    old - chrono::Duration::days(1),
+                    old + chrono::Duration::seconds(1)
+                ),
+                (
+                    new - chrono::Duration::seconds(1),
+                    new + chrono::Duration::seconds(1)
+                ),
+            ],
+            ..Default::default()
+        })
+        .await
+        .split(',')
+        .map(str::to_owned)
+        .collect::<std::collections::BTreeSet<_>>(),
+        ["link", "mail", "plain"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<std::collections::BTreeSet<_>>(),
+        "multiple ranges match any selected day"
     );
     assert_eq!(
         query(ClipboardItemQuery {

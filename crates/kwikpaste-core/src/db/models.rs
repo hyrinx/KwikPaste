@@ -218,8 +218,8 @@ pub struct ClipboardItemQuery {
     pub sub_kinds: Vec<ClipboardSubKind>,
     /// 主类型（格式维度）多选；与 `sub_kinds` 均非空时两者取或。空表示不限。
     pub kinds: Vec<ClipboardKind>,
-    /// 只要这个时间及之后创建的记录。
-    pub created_since: Option<DateTime<Utc>>,
+    /// 只要落在这些半开区间 [start, end) 内任意一段的创建时间的记录；空表示不限。
+    pub created_days: Vec<(DateTime<Utc>, DateTime<Utc>)>,
     pub sort: ClipboardItemSort,
     pub limit: i64,
     pub offset: i64,
@@ -274,7 +274,7 @@ impl Default for ClipboardItemQuery {
             source_app_ids: Vec::new(),
             sub_kinds: Vec::new(),
             kinds: Vec::new(),
-            created_since: None,
+            created_days: Vec::new(),
             sort: ClipboardItemSort::UpdatedAt,
             limit: 20,
             offset: 0,

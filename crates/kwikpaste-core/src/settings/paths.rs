@@ -520,7 +520,7 @@ mod tests {
     use super::*;
     use crate::settings::{Settings, SettingsDelta};
 
-    const ALL: [&str; 16] = [
+    const ALL: [&str; 17] = [
         RESTORE_LAST_ON_EMPTY,
         CUSTOM_RULES,
         LAYOUT,
