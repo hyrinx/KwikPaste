@@ -10,6 +10,7 @@
 
 use std::{cell::RefCell, f32::consts::FRAC_PI_4, rc::Rc, sync::Arc, time::Duration};
 
+use chrono::{Datelike as _, Local, NaiveDate, Weekday};
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Entity, EventEmitter,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -19,8 +20,9 @@ use gpui::{
 };
 use kwikpaste_core::settings::PanelAction;
 use kwikpaste_ui::{
-    Glyph, Icon, IconButtonLook as Look, IconName, Input, KpStyled as _, MenuEntry, MenuItem,
-    MenuTrigger, PopoverPanel, Submenu, TextInput, TextInputEvent, icon_button, motion,
+    Glyph, Icon, IconButtonLook as Look, IconName, Input, KpStyled as _, MenuCalendar, MenuEntry,
+    MenuItem, MenuTrigger, PopoverPanel, Submenu, TextInput, TextInputEvent,
+    calendar_popover_content, icon_button, motion,
     theme::{self, TextSize, space},
 };
 
@@ -30,7 +32,7 @@ use super::{
     image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
 };
 use crate::{
-    clipboard::model::filter::{FilterType, SearchFilters, Since, SourceApp},
+    clipboard::model::filter::{FilterType, Period, SearchFilters, SourceApp},
     i18n::{self, t, t_args},
     platform::{EditTrigger, window_drag::WindowDragArea as _},
 };
@@ -117,7 +119,7 @@ pub enum HeaderEvent {
 /// 搜索框里的一个筛选标签。
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Chip {
-    Since(Since),
+    Period(Period),
     App(SourceApp),
     Type(FilterType),
 }
@@ -125,7 +127,7 @@ enum Chip {
 impl Chip {
     fn label(&self) -> SharedString {
         match self {
-            Self::Since(since) => since_label(*since),
+            Self::Period(period) => period_label(period),
             Self::App(app) => SharedString::from(app.name.to_string()),
             Self::Type(kind) => type_label(*kind),
         }
@@ -133,7 +135,7 @@ impl Chip {
 
     fn remove_from(&self, filters: &mut SearchFilters) {
         match self {
-            Self::Since(_) => filters.since = None,
+            Self::Period(_) => filters.period = Period::default(),
             Self::App(app) => filters.toggle_app(app.clone()),
             Self::Type(kind) => filters.toggle_type(*kind),
         }
@@ -242,21 +244,29 @@ fn register_type_drag_listeners(
 
 /// 标签按时间、应用、类型的顺序排列。
 fn chips(filters: &SearchFilters) -> Vec<Chip> {
-    filters
-        .since
-        .map(Chip::Since)
+    (!filters.period.is_empty())
+        .then(|| Chip::Period(filters.period.clone()))
         .into_iter()
         .chain(filters.apps.iter().cloned().map(Chip::App))
         .chain(filters.types.iter().copied().map(Chip::Type))
         .collect()
 }
 
-fn since_label(since: Since) -> SharedString {
-    t(match since {
-        Since::Today => "clipboard:filter.since.today",
-        Since::Week => "clipboard:filter.since.week",
-        Since::Month => "clipboard:filter.since.month",
-    })
+/// 指定的某天按偏好页概览的日期写法：今年的只写月日。
+fn period_label(period: &Period) -> SharedString {
+    let days = period.days();
+    match days {
+        [day] => {
+            let format = if day.year() == Local::now().date_naive().year() {
+                "%m/%d"
+            } else {
+                "%Y-%m-%d"
+            };
+            day.format(format).to_string().into()
+        }
+        [first, .., last] => format!("{}–{}", first.format("%m/%d"), last.format("%m/%d")).into(),
+        [] => SharedString::default(),
+    }
 }
 
 /// 类型标签里的文字，与卡片分类标签同源（`clipboard:types.*`）。
@@ -348,20 +358,6 @@ fn filter_menu(header: &WeakEntity<Header>, window: &mut Window, cx: &mut App) -
         )
     };
 
-    let times = Since::ALL
-        .iter()
-        .map(|&since| {
-            filter_item(
-                header,
-                since_label(since),
-                filters.since == Some(since),
-                move |filters| {
-                    filters.since = (filters.since != Some(since)).then_some(since);
-                },
-            )
-            .into()
-        })
-        .collect();
     let apps: Vec<MenuEntry> = if apps.is_empty() {
         vec![
             MenuItem::new(t("clipboard:filter.noApps"), |_, _| {})
@@ -419,12 +415,22 @@ fn filter_menu(header: &WeakEntity<Header>, window: &mut Window, cx: &mut App) -
     };
 
     vec![
-        Submenu::new(
-            with_value("clipboard:filter.time", filters.since.map(since_label)),
-            times,
-        )
-        .icon(IconName::Clock)
-        .into(),
+        {
+            let header = header.clone();
+            MenuItem::new(
+                with_value(
+                    "clipboard:filter.time",
+                    (!filters.period.is_empty()).then(|| period_label(&filters.period)),
+                ),
+                move |_, cx| {
+                    header
+                        .update(cx, |header, cx| header.set_time_panel_open(true, cx))
+                        .ok();
+                },
+            )
+            .icon(IconName::Clock)
+            .into()
+        },
         Submenu::new(
             with_value("clipboard:filter.apps", count(filters.apps.len())),
             apps,
@@ -462,6 +468,10 @@ pub struct Header {
     search_width: Pixels,
     /// 类型筛选弹窗是否打开。
     type_panel_open: bool,
+    /// 时间筛选弹窗（日历 + 最近天数滑杆）是否打开。
+    time_panel_open: bool,
+    /// 时间弹窗本次打开期间的月历配置（保留翻月状态）；关闭时清空。
+    time_calendar: Option<MenuCalendar>,
     /// 弹窗里的框选拖动；`None` 表示没有在拖。
     type_drag: Option<TypeDrag>,
     /// 拖动结束的那次点击要忽略（拖完松手落在某块上会触发 click，不能反过来取消它）。
@@ -489,7 +499,6 @@ impl Header {
         });
 
         let subscriptions = vec![changes];
-
         Self {
             input,
             filters: SearchFilters::default(),
@@ -507,6 +516,8 @@ impl Header {
             edit_press: false,
             search_width: px(0.),
             type_panel_open: false,
+            time_panel_open: false,
+            time_calendar: None,
             type_drag: None,
             suppress_tile_click: false,
             type_tile_bounds: Rc::new(RefCell::new(Vec::new())),
@@ -574,6 +585,8 @@ impl Header {
         self.pending_keyword = None;
         self.debounce = None;
         self.type_panel_open = false;
+        self.time_panel_open = false;
+        self.time_calendar = None;
         self.filters = SearchFilters::default();
         self.input.set_value("", window, cx);
         cx.notify();
@@ -586,6 +599,8 @@ impl Header {
         }
         self.mode = mode;
         self.type_panel_open = false;
+        self.time_panel_open = false;
+        self.time_calendar = None;
         cx.notify();
     }
 
@@ -596,6 +611,9 @@ impl Header {
 
     /// 打开或关闭类型筛选弹窗。
     pub fn set_type_panel_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open {
+            self.time_panel_open = false;
+        }
         if self.type_panel_open != open {
             self.type_panel_open = open;
             if !open {
@@ -606,6 +624,112 @@ impl Header {
             }
             cx.notify();
         }
+    }
+
+    /// 时间筛选弹窗是否张着。
+    pub fn time_panel_open(&self) -> bool {
+        self.time_panel_open
+    }
+
+    /// 打开或关闭时间筛选弹窗；打开时收起类型弹窗，反之亦然。
+    pub fn set_time_panel_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open && !self.time_panel_open {
+            self.time_calendar = None;
+        }
+        if open {
+            self.type_panel_open = false;
+        }
+        if self.time_panel_open != open {
+            self.time_panel_open = open;
+            if !open {
+                self.time_calendar = None;
+            }
+            cx.notify();
+        }
+    }
+
+    /// 时间筛选弹窗：锚定在面板窗口底部居中（与类型弹窗一致）。
+    pub fn render_time_popover(&self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let header = cx.entity().downgrade();
+        let close_header = header.clone();
+        PopoverPanel::new("clipboard-time-popover")
+            .open(self.time_panel_open)
+            .anchor(gpui::Anchor::BottomCenter)
+            .on_close(move |_, cx| {
+                close_header
+                    .update(cx, |header, cx| header.set_time_panel_open(false, cx))
+                    .ok();
+            })
+            .trigger(div().size_full())
+            .content(move |window, cx| {
+                header
+                    .update(cx, |header, cx| header.render_time_panel(window, cx))
+                    .unwrap_or_else(|_| div().into_any_element())
+            })
+            .into_any_element()
+    }
+
+    /// 时间筛选弹窗的内容：紧凑月历可点选或框选多个日期（今天以后不可选）。
+    fn render_time_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let selected_days: Vec<NaiveDate> = self.filters.period.days().to_vec();
+        let pick_header = cx.entity().downgrade();
+        let pick_days = move |days: &[NaiveDate], _: &mut gpui::Window, cx: &mut gpui::App| {
+            pick_header
+                .update(cx, |header, cx| {
+                    header.change_filters(|filters| filters.set_days(days.iter().copied()), cx);
+                })
+                .ok();
+        };
+        let language = i18n::language();
+        let weekdays = match language {
+            i18n::Language::ZhCN => ["一", "二", "三", "四", "五", "六", "日"],
+            i18n::Language::EnUS => ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+        };
+        let first_day_of_week = match language {
+            i18n::Language::ZhCN => Weekday::Mon,
+            i18n::Language::EnUS => Weekday::Sun,
+        };
+        let month_label = move |year: i32, month: u32| -> SharedString {
+            match i18n::language() {
+                i18n::Language::ZhCN => format!("{year}年{month}月").into(),
+                i18n::Language::EnUS => {
+                    const MONTHS: [&str; 12] = [
+                        "January",
+                        "February",
+                        "March",
+                        "April",
+                        "May",
+                        "June",
+                        "July",
+                        "August",
+                        "September",
+                        "October",
+                        "November",
+                        "December",
+                    ];
+                    let name = MONTHS
+                        .get(month.saturating_sub(1) as usize)
+                        .copied()
+                        .unwrap_or("");
+                    format!("{name} {year}").into()
+                }
+            }
+        };
+        let default_calendar =
+            || MenuCalendar::new(selected_days.clone(), Local::now().date_naive(), pick_days);
+        let calendar = self
+            .time_calendar
+            .take()
+            .unwrap_or_else(default_calendar)
+            .first_day_of_week(first_day_of_week)
+            .weekdays(weekdays)
+            .month_label(month_label)
+            .prev_label(t("clipboard:filter.calendar.prev"))
+            .next_label(t("clipboard:filter.calendar.next"))
+            .label(t("clipboard:filter.calendar.label"));
+        let content = calendar_popover_content(&calendar, window, cx);
+        self.time_calendar = Some(calendar);
+        content
     }
 
     /// 搜索框占位文案：表情 / 颜文字页面分别筛对应条目（文案在各自 crate），列表页搜剪贴板。

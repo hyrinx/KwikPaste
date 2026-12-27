@@ -49,14 +49,14 @@
     "clear": "清除筛选",
     "noApps": "还没有记录到来源应用",
     "remove": "移除筛选「{{name}}」",
-    "since": {
-      "month": "近 30 天",
-      "today": "今天",
-      "week": "近 7 天"
-    },
     "time": "时间",
     "title": "筛选",
-    "type": "类型"
+    "type": "类型",
+    "calendar": {
+      "prev": "上个月",
+      "next": "下个月",
+      "label": "选择日期"
+    }
   },
   "footer": {
     "position": "第 {{index}} / {{count}} 项",

@@ -49,14 +49,14 @@
     "clear": "Clear filters",
     "noApps": "No source apps recorded yet",
     "remove": "Remove filter \"{{name}}\"",
-    "since": {
-      "month": "Last 30 days",
-      "today": "Today",
-      "week": "Last 7 days"
-    },
     "time": "Time",
     "title": "Filter",
-    "type": "Type"
+    "type": "Type",
+    "calendar": {
+      "prev": "Previous month",
+      "next": "Next month",
+      "label": "Choose a date"
+    }
   },
   "footer": {
     "position": "{{index}} / {{count}} items",

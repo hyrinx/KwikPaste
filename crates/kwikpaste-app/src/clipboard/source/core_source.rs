@@ -65,6 +65,7 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
     } = &query.filter;
 
     let selected_types = crate::clipboard::model::filter::type_query(&search.types);
+    let day_ranges = search.period.bounds();
 
     ClipboardItemQuery {
         // 图片、视频、文档按 sub_kind 语义筛选，显式 kind 留空（与 core 的 `group` 取值一致）。
@@ -94,7 +95,7 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             .collect(),
         sub_kinds: selected_types.sub_kinds,
         kinds: selected_types.kinds,
-        created_since: search.since.map(|since| since.start(chrono::Local::now())),
+        created_days: day_ranges,
         sort: query.sort,
         limit: i64::try_from(query.limit).unwrap_or(i64::MAX),
         offset: i64::try_from(query.offset).unwrap_or(i64::MAX),

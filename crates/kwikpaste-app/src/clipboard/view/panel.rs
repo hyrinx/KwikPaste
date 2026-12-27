@@ -1326,6 +1326,7 @@ impl ClipboardPanel {
                 self.header.update(cx, |header, cx| {
                     header.set_editing(false, cx);
                     header.set_type_panel_open(false, cx);
+                    header.set_time_panel_open(false, cx);
                     header.release_icons(window, cx);
                 });
                 // 表情图片在这里整批归还：隐藏时不在 render 中，动图集是安全的。
@@ -1467,13 +1468,17 @@ impl ClipboardPanel {
             self.set_page(PanelPage::Clipboard, window, cx);
             return;
         }
-        // 类型筛选弹窗张着时先收它。
+        // 时间 / 类型筛选弹窗张着时先收它。
         if self.header.update(cx, |header, cx| {
-            let open = header.type_panel_open();
-            if open {
+            let time = header.time_panel_open();
+            if time {
+                header.set_time_panel_open(false, cx);
+            }
+            let ty = header.type_panel_open();
+            if ty {
                 header.set_type_panel_open(false, cx);
             }
-            open
+            time || ty
         }) {
             return;
         }
@@ -1716,6 +1721,13 @@ impl Render for ClipboardPanel {
         let type_popover = self
             .header
             .update(cx, |header, cx| header.render_type_popover(cx));
+        let time_popover = self.header.update(cx, |header, cx| {
+            if header.time_panel_open() {
+                header.render_time_popover(window, cx)
+            } else {
+                div().into_any_element()
+            }
+        });
         let root = root.child(
             div()
                 .absolute()
@@ -1723,7 +1735,8 @@ impl Render for ClipboardPanel {
                 .right_0()
                 .bottom_0()
                 .h(gpui::px(0.))
-                .child(type_popover),
+                .child(type_popover)
+                .child(time_popover),
         );
 
         // 按下列表区或工具栏就把搜索作用交给这一栏：Windows 面板从不激活，GPUI 不发焦点事件，

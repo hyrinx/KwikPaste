@@ -1488,7 +1488,7 @@ mod tests {
     use kwikpaste_core::clipboard::SnippetKind;
 
     use super::{image_size_label, note_line, snippet_open_url, tag_kind};
-    use crate::clipboard::model::item::{ListItem, SubKind, TypeKey};
+    use crate::clipboard::model::item::{ListItem, TypeKey};
     use kwikpaste_core::clipboard::TagKind;
 
     /// 字节入库的图片记录，指定行的原始像素宽高。

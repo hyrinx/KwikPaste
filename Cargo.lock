@@ -4185,6 +4185,7 @@ name = "kwikpaste-ui"
 version = "2.0.13"
 dependencies = [
  "anyhow",
+ "chrono",
  "futures",
  "gpui",
  "gpui-base",

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Days, Local, NaiveTime, Utc};
+use chrono::{DateTime, Days, Local, NaiveDate, NaiveTime, Utc};
 use kwikpaste_core::clipboard::TagKind;
 use kwikpaste_core::settings::GroupBarEntry;
 
@@ -113,32 +113,59 @@ pub fn bar_categories(entries: &[GroupBarEntry]) -> Vec<Category> {
     entries.iter().copied().filter_map(entry_category).collect()
 }
 
-/// 搜索框筛选里的时间范围：从本地某天零点起创建的记录。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Since {
-    Today,
-    Week,
-    Month,
+/// 搜索框筛选里的时间：选中的若干自然日，可多选、可跨月；空列表表示不限。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Period {
+    Days(Vec<NaiveDate>),
 }
 
-impl Since {
-    pub const ALL: [Self; 3] = [Self::Today, Self::Week, Self::Month];
-
-    /// 起点：今天、近 7 天、近 30 天都含今天。
-    pub fn start(self, now: DateTime<Local>) -> DateTime<Utc> {
-        let days_back = match self {
-            Self::Today => 0,
-            Self::Week => 6,
-            Self::Month => 29,
-        };
-        let midnight = now
-            .date_naive()
-            .checked_sub_days(Days::new(days_back))
-            .map(|day| day.and_time(NaiveTime::MIN))
-            .and_then(|start| start.and_local_timezone(Local).earliest());
-
-        midnight.unwrap_or(now).with_timezone(&Utc)
+impl Default for Period {
+    fn default() -> Self {
+        Self::Days(Vec::new())
     }
+}
+
+impl Period {
+    /// 把日期去重并按时间升序排好。
+    pub fn from_days(days: impl IntoIterator<Item = NaiveDate>) -> Self {
+        let mut days: Vec<NaiveDate> = days.into_iter().collect();
+        days.sort();
+        days.dedup();
+        Self::Days(days)
+    }
+
+    pub fn days(&self) -> &[NaiveDate] {
+        match self {
+            Self::Days(days) => days,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.days().is_empty()
+    }
+
+    /// 每个选中日的创建时间范围（本地零点起含、次日零点止不含）；同一自然日返回一条。
+    pub fn bounds(&self) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
+        match self {
+            Self::Days(days) => days
+                .iter()
+                .filter_map(|day| {
+                    let end = day.checked_add_days(Days::new(1))?;
+                    Some((local_midnight(*day), local_midnight(end)))
+                })
+                .collect(),
+        }
+    }
+}
+
+/// 本地这天的零点；零点因夏令时不存在时按 UTC 的零点算。
+fn local_midnight(day: NaiveDate) -> DateTime<Utc> {
+    let midnight = day.and_time(NaiveTime::MIN);
+
+    midnight
+        .and_local_timezone(Local)
+        .earliest()
+        .map_or_else(|| midnight.and_utc(), |time| time.with_timezone(&Utc))
 }
 
 /// 搜索框类型筛选弹窗里的一项：与卡片分类标签 [`TagKind`] 一一对应，弹窗展示的名称、表情、
@@ -209,7 +236,7 @@ pub struct SourceApp {
 /// 搜索框的筛选条件：同一类里多选取“或”，不同类之间、与分组栏和搜索词之间取“且”。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SearchFilters {
-    pub since: Option<Since>,
+    pub period: Period,
     pub apps: Vec<SourceApp>,
     /// 弹窗里选中的类型（可多选，勾选顺序即展示顺序）；空表示不限。
     pub types: Vec<FilterType>,
@@ -217,7 +244,12 @@ pub struct SearchFilters {
 
 impl SearchFilters {
     pub fn is_empty(&self) -> bool {
-        self.since.is_none() && self.apps.is_empty() && self.types.is_empty()
+        self.period.is_empty() && self.apps.is_empty() && self.types.is_empty()
+    }
+
+    /// 设置选中的日期集合（去重、升序）；空集合等于不限时间。
+    pub fn set_days(&mut self, days: impl IntoIterator<Item = NaiveDate>) {
+        self.period = Period::from_days(days);
     }
 
     /// 选中或取消一个应用（按 id 集合比较）。
@@ -245,10 +277,12 @@ impl SearchFilters {
         }
     }
 
-    fn matches(&self, item: &ListItem, now: DateTime<Local>) -> bool {
-        if self
-            .since
-            .is_some_and(|since| item.created_at < since.start(now))
+    fn matches(&self, item: &ListItem, _now: DateTime<Local>) -> bool {
+        let ranges = self.period.bounds();
+        if !ranges.is_empty()
+            && !ranges
+                .iter()
+                .any(|(start, end)| item.created_at >= *start && item.created_at < *end)
         {
             return false;
         }
@@ -613,15 +647,40 @@ mod tests {
     }
 
     #[test]
-    fn since_starts_at_local_midnight_including_today() {
-        let now = Local::now();
-        let today = now.date_naive();
+    fn periods_cover_each_selected_day_from_local_midnight_to_next() {
+        let day = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        let next = NaiveDate::from_ymd_opt(2026, 3, 11).unwrap();
+        let local = |time: DateTime<Utc>| time.with_timezone(&Local);
 
-        let start = |since: Since| Since::start(since, now).with_timezone(&Local);
-        assert_eq!(start(Since::Today).date_naive(), today);
-        assert_eq!(start(Since::Today).time(), NaiveTime::MIN);
-        assert_eq!((today - start(Since::Week).date_naive()).num_days(), 6);
-        assert_eq!((today - start(Since::Month).date_naive()).num_days(), 29);
+        let period = Period::from_days([next, day, day]);
+        assert_eq!(period.days(), &[day, next]);
+        let ranges = period.bounds();
+        assert_eq!(ranges.len(), 2);
+
+        let (start, end) = ranges[0];
+        assert_eq!(local(start).date_naive(), day);
+        assert_eq!(local(start).time(), NaiveTime::MIN);
+        let end = local(end);
+        assert_eq!(
+            end.date_naive(),
+            day.checked_add_days(Days::new(1)).unwrap()
+        );
+        assert_eq!(end.time(), NaiveTime::MIN);
+    }
+
+    #[test]
+    fn picked_days_are_sorted_and_deduplicated() {
+        let a = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        let b = NaiveDate::from_ymd_opt(2026, 3, 7).unwrap();
+        let mut filters = SearchFilters::default();
+        assert!(filters.is_empty());
+
+        filters.set_days([a, b, a]);
+        assert_eq!(filters.period.days(), &[b, a]);
+        assert!(!filters.is_empty());
+
+        filters.set_days(Vec::new());
+        assert!(filters.is_empty());
     }
 
     #[test]
