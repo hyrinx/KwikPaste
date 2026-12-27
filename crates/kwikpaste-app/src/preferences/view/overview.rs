@@ -7,8 +7,7 @@ use gpui::{
 };
 use kwikpaste_core::{
     db::overview::{
-        CategoryStat, ClearScope, ContentCategory, DailyCount, GroupStat, ItemTotals,
-        OtherSourceApps, SourceAppStat,
+        CategoryStat, ClearScope, ContentCategory, DailyCount, GroupStat, ItemTotals, SourceAppStat,
     },
     ops::{PreferenceDirectory, StorageOverview},
     settings::StorageLimitAction,
@@ -79,7 +78,7 @@ impl Preferences {
         let history = &overview.history;
         let compact = self.compact_page(window);
         let category_rows = self.category_rows(&history.categories, cx);
-        let source_rows = self.source_rows(&history.source_apps, window, cx);
+        let source_rows = self.source_rows(&history.source_apps, category_rows.len(), window, cx);
         div()
             .flex()
             .flex_col()
@@ -102,14 +101,12 @@ impl Preferences {
                         PrefIcon::Shapes,
                         i18n::t("preferences:overview.categories.title"),
                         category_rows,
-                        None,
                         tokens,
                     ))
                     .child(ranking_card(
                         PrefIcon::AppWindow,
                         i18n::t("preferences:overview.sources.title"),
                         source_rows,
-                        others_note(&history.other_source_apps),
                         tokens,
                     )),
             )
@@ -321,79 +318,155 @@ impl Preferences {
     }
 
     /// 来源应用排行：应用图标、名称和条数，同一应用的不同版本已在 core 里合并。
+    ///
+    /// 行数与左侧内容构成对齐：前几行是条数最高的已知来源，倒数第二行汇总其余来源，
+    /// 最后一行固定为未知来源；没有未知来源时由其余来源汇总收尾。
     fn source_rows(
         &self,
         apps: &[SourceAppStat],
+        target_rows: usize,
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let tokens = theme::semantic(cx);
-        let max = apps.iter().map(|stat| stat.count).max().unwrap_or(0);
+        let known: Vec<&SourceAppStat> = apps
+            .iter()
+            .filter(|stat| stat.app_id.is_some() && stat.count > 0)
+            .collect();
+        let unknown = apps
+            .iter()
+            .find(|stat| stat.app_id.is_none() && stat.count > 0);
+        if target_rows == 0 || (known.is_empty() && unknown.is_none()) {
+            return Vec::new();
+        }
 
-        let mut rows = Vec::with_capacity(apps.len());
-        for (index, stat) in apps.iter().enumerate() {
-            let name: SharedString = stat
-                .name
-                .clone()
-                .filter(|name| !name.is_empty())
-                .map(SharedString::from)
-                .unwrap_or_else(|| i18n::t("preferences:overview.sources.unknown"));
-            let icon = match stat.app_id {
-                Some(_) => self.cached_app_icon(
-                    stat.icon_path.as_deref(),
-                    stat.app_id.as_deref().unwrap_or_default(),
-                    rems(1.25),
-                    tokens,
-                    window,
-                    cx,
-                ),
-                None => div()
-                    .flex()
-                    .flex_none()
-                    .size(rems(1.25))
-                    .items_center()
-                    .justify_center()
-                    .child(PrefIcon::CircleHelp.view(rems(1.), tokens.text.muted))
-                    .into_any_element(),
-            };
-            let tooltip = i18n::t_count(
-                "preferences:overview.sources.tooltip",
-                count_arg(stat.count),
+        let max = apps.iter().map(|stat| stat.count).max().unwrap_or(0);
+        let unknown_slot = usize::from(unknown.is_some());
+        let slots = target_rows.saturating_sub(unknown_slot);
+        let (individual, rest) = if slots == 0 {
+            (0, &known[..0])
+        } else if known.len() > slots {
+            (slots - 1, &known[slots - 1..])
+        } else {
+            (known.len(), &known[known.len()..])
+        };
+
+        let mut rows = Vec::with_capacity(target_rows);
+        for (index, stat) in known.iter().take(individual).enumerate() {
+            rows.push(self.source_row(
+                format!("overview-source-{index}"),
+                format!("storage-source-{index}"),
+                stat,
+                max,
+                window,
+                cx,
+            ));
+        }
+
+        if !rest.is_empty() {
+            let apps_count = rest.len() as u64;
+            let count: u64 = rest.iter().map(|stat| stat.count).sum();
+            let name = i18n::t_args(
+                "preferences:overview.sources.othersRow",
+                &[("apps", &format_count(apps_count))],
+            );
+            let tooltip = i18n::t_args(
+                "preferences:overview.sources.others",
                 &[
-                    ("name", name.as_ref()),
-                    ("value", &format_count(stat.count)),
-                    ("size", &format_bytes(stat.bytes)),
+                    ("apps", &format_count(apps_count)),
+                    ("value", &format_count(count)),
                 ],
             );
-            let scope = match stat.app_id {
-                Some(_) => ClearScope::SourceApp {
-                    app_ids: stat.app_ids.clone(),
-                },
-                None => ClearScope::UnknownSource,
-            };
-            let clear = self.clear_button(
-                format!("storage-source-{index}"),
-                scope,
-                i18n::t_args(
-                    "preferences:overview.clear.sourceAppTitle",
-                    &[("name", name.as_ref())],
-                ),
-                stat.count,
-                stat.removable,
-                cx,
-            );
             rows.push(ranking_row(
-                format!("overview-source-{index}"),
-                icon,
+                "overview-source-others".to_owned(),
+                PrefIcon::Layers
+                    .view(rems(1.), tokens.text.secondary)
+                    .into_any_element(),
                 name,
-                stat.count,
+                count,
                 max,
                 tooltip,
-                clear,
+                div().flex_none().size(rems(1.5)).into_any_element(),
                 tokens,
             ));
         }
+
+        if let Some(stat) = unknown {
+            let index = known.len().min(individual);
+            rows.push(self.source_row(
+                "overview-source-unknown".to_owned(),
+                format!("storage-source-unknown-{index}"),
+                stat,
+                max,
+                window,
+                cx,
+            ));
+        }
+
         rows
+    }
+
+    fn source_row(
+        &self,
+        row_id: String,
+        clear_id: String,
+        stat: &SourceAppStat,
+        max: u64,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tokens = theme::semantic(cx);
+        let name: SharedString = stat
+            .name
+            .clone()
+            .filter(|name| !name.is_empty())
+            .map(SharedString::from)
+            .unwrap_or_else(|| i18n::t("preferences:overview.sources.unknown"));
+        let icon = match stat.app_id {
+            Some(_) => self.cached_app_icon(
+                stat.icon_path.as_deref(),
+                stat.app_id.as_deref().unwrap_or_default(),
+                rems(1.25),
+                tokens,
+                window,
+                cx,
+            ),
+            None => div()
+                .flex()
+                .flex_none()
+                .size(rems(1.25))
+                .items_center()
+                .justify_center()
+                .child(PrefIcon::CircleHelp.view(rems(1.), tokens.text.muted))
+                .into_any_element(),
+        };
+        let tooltip = i18n::t_count(
+            "preferences:overview.sources.tooltip",
+            count_arg(stat.count),
+            &[
+                ("name", name.as_ref()),
+                ("value", &format_count(stat.count)),
+                ("size", &format_bytes(stat.bytes)),
+            ],
+        );
+        let scope = match stat.app_id {
+            Some(_) => ClearScope::SourceApp {
+                app_ids: stat.app_ids.clone(),
+            },
+            None => ClearScope::UnknownSource,
+        };
+        let clear = self.clear_button(
+            clear_id,
+            scope,
+            i18n::t_args(
+                "preferences:overview.clear.sourceAppTitle",
+                &[("name", name.as_ref())],
+            ),
+            stat.count,
+            stat.removable,
+            cx,
+        );
+        ranking_row(row_id, icon, name, stat.count, max, tooltip, clear, tokens)
     }
 
     /// 排行行尾的清理按钮：全是收藏或置顶时禁用，提示里说明原因。
@@ -1019,7 +1092,6 @@ fn ranking_card(
     icon: PrefIcon,
     title: SharedString,
     rows: Vec<AnyElement>,
-    footer: Option<SharedString>,
     tokens: &SemanticTokens,
 ) -> AnyElement {
     let empty = rows.is_empty();
@@ -1045,14 +1117,6 @@ fn ranking_card(
                 })
                 .children(rows),
         )
-        .children(footer.map(|footer| {
-            div()
-                .mt_auto()
-                .pt(space(3.))
-                .kp_text(TextSize::Xs)
-                .text_color(tokens.text.muted)
-                .child(footer)
-        }))
         .into_any_element()
 }
 
@@ -1182,18 +1246,6 @@ fn column_title(title: SharedString, tokens: &SemanticTokens) -> gpui::Div {
         .text_color(tokens.text.muted)
         .pb(space(1.))
         .child(title)
-}
-
-fn others_note(others: &OtherSourceApps) -> Option<SharedString> {
-    (others.apps > 0).then(|| {
-        i18n::t_args(
-            "preferences:overview.sources.others",
-            &[
-                ("apps", &format_count(others.apps)),
-                ("value", &format_count(others.count)),
-            ],
-        )
-    })
 }
 
 fn category_icon(category: ContentCategory) -> PrefIcon {

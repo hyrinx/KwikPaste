@@ -603,6 +603,7 @@
     "retry": "Retry",
     "sources": {
       "others": "{{apps}} more apps with {{value}} records",
+      "othersRow": "{{apps}} other apps",
       "title": "Source Apps",
       "tooltip_one": "{{name}} · {{value}} record · {{size}}",
       "tooltip_other": "{{name}} · {{value}} records · {{size}}",
@@ -1887,7 +1888,7 @@
     "requiresBackend": "Pending"
   },
   "sourceAppMerge": {
-    "description": "All sources are grouped automatically by name, ignoring case, extra spaces, and trailing version/platform/architecture suffixes (for example BongoCat-1.16.2-windows-x64 and BongoCat count as the same name). By default the same name is enough to merge, regardless of icon; results are laid out in two columns, with each row showing its item count and source count. If the automatic result is wrong, adjust it manually: expand a group to see its paths, drag a path onto another group to move just that source, drag it onto empty list space or click the × on its row to split it out; drop onto a path to move it into that group. Drag a group header onto another group to merge the whole group. Right-click a group to choose which member supplies its displayed name and icon, or restore automatic selection.",
+    "description": "All sources are grouped automatically by name, ignoring case, extra spaces, and trailing version/platform/architecture suffixes (for example BongoCat-1.16.2-windows-x64 and BongoCat count as the same name). By default the same name is enough to merge, regardless of icon; results are laid out in two columns, with each row showing its item count and source count. If the automatic result is wrong, adjust it manually: expand a group to see its paths, drag a path onto another group to move just that source, drag it onto empty list space or click the × on its row to split it out; drop onto a path to move it into that group. Drag a group header onto another group to merge the whole group. Right-click a group to choose which member supplies its displayed name and icon; the source is chosen automatically when a group first appears and keeps your choices afterwards.",
     "detachAction": "Split into its own group",
     "groupDisplayIconMenu": "Show icon from",
     "groupDisplayNameMenu": "Show name from",
@@ -1902,7 +1903,6 @@
     "purgeGroupContent": "This permanently deletes all data for the {{sources}} sources in \"{{name}}\": {{items}} history items (including favorites and pinned), image and thumbnail files, source records, and icons no longer used by other apps. This cannot be undone.",
     "purgeGroupTitle": "Delete all data for this group?",
     "purgeTitle": "Delete all data for this source?",
-    "restoreAutoDisplay": "Restore automatic display",
     "sources": "sources"
   },
   "storage": {

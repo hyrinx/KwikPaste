@@ -6,6 +6,7 @@
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
+use kwikpaste_core::db::apps::GroupDisplayField;
 use kwikpaste_core::ops::ClipboardAppView;
 use kwikpaste_ui::{ConfirmSpec, MenuEntry, MenuItem, Submenu, context_menu};
 
@@ -186,12 +187,12 @@ impl Preferences {
         .detach();
     }
 
-    /// 把某组的显示名称 / 图标指定为某个成员提供；`None` 恢复自动选择。
+    /// 把某组显示名称或图标指定为某个成员提供。
     fn set_source_app_group_display(
         &mut self,
         group_id: String,
-        name_source_id: Option<String>,
-        icon_source_id: Option<String>,
+        field: GroupDisplayField,
+        source_id: String,
         cx: &mut Context<Self>,
     ) {
         let Some(core) = core_host::core(cx).cloned() else {
@@ -199,7 +200,7 @@ impl Preferences {
         };
         cx.spawn(async move |this, cx| {
             if let Err(error) = core
-                .set_source_app_group_display(group_id, name_source_id, icon_source_id)
+                .set_source_app_group_display(group_id, field, source_id)
                 .await
             {
                 log::warn!("could not set source app group display: {error:#}");
@@ -628,9 +629,6 @@ impl Preferences {
                 let menu_group_id = group.id.clone();
                 let menu_name_source = group.name_source_id.clone();
                 let menu_icon_source = group.icon_source_id.clone();
-                let menu_icon_source_opt = Some(group.icon_source_id.clone());
-                let menu_name_source_opt = Some(group.name_source_id.clone());
-                let menu_has_override = group.has_display_override;
                 let mut member_names: Vec<(
                     String,
                     String,
@@ -698,23 +696,20 @@ impl Preferences {
                             .map(|(id, name, _)| {
                                 let entity = menu_entity.clone();
                                 let group_id = menu_group_id.clone();
-                                let icon_source = menu_icon_source_opt.clone();
                                 let source_id = id.clone();
                                 let checked = *id == menu_name_source;
                                 MenuItem::new(truncate(name), move |_, cx| {
+                                    if checked {
+                                        return;
+                                    }
                                     let Some(entity) = entity.upgrade() else {
                                         return;
-                                    };
-                                    let name_source = if checked {
-                                        None
-                                    } else {
-                                        Some(source_id.clone())
                                     };
                                     entity.update(cx, |this, cx| {
                                         this.set_source_app_group_display(
                                             group_id.clone(),
-                                            name_source.clone(),
-                                            icon_source.clone(),
+                                            GroupDisplayField::Name,
+                                            source_id.clone(),
                                             cx,
                                         );
                                     });
@@ -737,23 +732,20 @@ impl Preferences {
                             .map(|(id, name, image)| {
                                 let entity = menu_entity.clone();
                                 let group_id = menu_group_id.clone();
-                                let name_source = menu_name_source_opt.clone();
                                 let source_id = id.clone();
                                 let checked = *id == menu_icon_source;
                                 MenuItem::new(truncate(name), move |_, cx| {
+                                    if checked {
+                                        return;
+                                    }
                                     let Some(entity) = entity.upgrade() else {
                                         return;
-                                    };
-                                    let icon_source = if checked {
-                                        None
-                                    } else {
-                                        Some(source_id.clone())
                                     };
                                     entity.update(cx, |this, cx| {
                                         this.set_source_app_group_display(
                                             group_id.clone(),
-                                            name_source.clone(),
-                                            icon_source.clone(),
+                                            GroupDisplayField::Icon,
+                                            source_id.clone(),
                                             cx,
                                         );
                                     });
@@ -768,29 +760,6 @@ impl Preferences {
                             Submenu::new(
                                 i18n::t("preferences:sourceAppMerge.groupDisplayIconMenu"),
                                 icon_entries,
-                            )
-                            .into(),
-                        );
-                    }
-                    if menu_has_override {
-                        let entity = menu_entity.clone();
-                        let group_id = menu_group_id.clone();
-                        entries.push(
-                            MenuItem::new(
-                                i18n::t("preferences:sourceAppMerge.restoreAutoDisplay"),
-                                move |_, cx| {
-                                    let Some(entity) = entity.upgrade() else {
-                                        return;
-                                    };
-                                    entity.update(cx, |this, cx| {
-                                        this.set_source_app_group_display(
-                                            group_id.clone(),
-                                            None,
-                                            None,
-                                            cx,
-                                        );
-                                    });
-                                },
                             )
                             .into(),
                         );

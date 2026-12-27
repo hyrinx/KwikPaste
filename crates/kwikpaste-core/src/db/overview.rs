@@ -12,9 +12,6 @@ use crate::db::items::{CleanupOutcome, DeletedRow, absorb_deleted};
 use crate::db::models::{ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
 
-/// 来源应用排行只回传前几名，其余合并成一行，偏好页不需要全量列表。
-const TOP_SOURCE_APPS: usize = 6;
-
 /// 采集趋势覆盖的天数（含今天）。
 pub const DAILY_TREND_DAYS: u32 = 30;
 
@@ -153,14 +150,11 @@ pub struct CategoryStat {
 }
 
 /// 单个来源应用的记录数；`app_id = None` 汇总未取到来源应用的记录。
-/// 同一应用的不同安装版本合并成一项，名称与图标取最近采集过的那个版本。
+/// 同一归并组的各安装版本合并成一项，名称与图标取该组固定的显示来源。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceAppStat {
-    /// 归并归属键，仅用于聚合；`None` 表示未知来源。
-    #[serde(skip)]
-    pub group: Option<String>,
-    /// 最近采集过的那个版本的 id。
+    /// 组显示名称对应版本的 id；未知来源为 `None`。
     pub app_id: Option<String>,
     /// 合并进来的全部版本的 id，清理时整组删除；未知来源为空。
     pub app_ids: Vec<String>,
@@ -172,14 +166,6 @@ pub struct SourceAppStat {
     pub count: u64,
     pub bytes: u64,
     pub removable: u64,
-}
-
-/// 排行之外其余来源应用的合计。
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OtherSourceApps {
-    pub apps: u64,
-    pub count: u64,
 }
 
 /// 单个自定义分组的记录数。
@@ -211,7 +197,6 @@ pub struct HistoryOverview {
     /// 最近 [`DAILY_TREND_DAYS`] 天，按日期升序、缺失日期补 0，最后一项是今天。
     pub daily: Vec<DailyCount>,
     pub source_apps: Vec<SourceAppStat>,
-    pub other_source_apps: OtherSourceApps,
     pub groups: Vec<GroupStat>,
     /// 最早一条记录的本地日期；没有记录时为 `None`。
     pub oldest_date: Option<NaiveDate>,
@@ -226,14 +211,13 @@ pub async fn load_history_overview<Tz: TimeZone>(
 ) -> Result<HistoryOverview> {
     let today = now.with_timezone(tz).date_naive();
     let (totals, oldest) = load_totals(pool).await?;
-    let (source_apps, other_source_apps) = load_source_apps(pool).await?;
+    let source_apps = load_source_apps(pool).await?;
 
     Ok(HistoryOverview {
         totals,
         categories: load_categories(pool).await?,
         daily: load_daily(pool, today, DAILY_TREND_DAYS, tz).await?,
         source_apps,
-        other_source_apps,
         groups: load_groups(pool).await?,
         oldest_date: oldest.map(|created_at| created_at.with_timezone(tz).date_naive()),
     })
@@ -361,86 +345,116 @@ fn empty_category(category: ContentCategory) -> CategoryStat {
     }
 }
 
-type SourceAppRow = (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    i64,
-    i64,
-    i64,
-    Option<String>,
-);
+#[derive(Default)]
+struct SourceAccum {
+    count: u64,
+    bytes: u64,
+    removable: u64,
+    source_ids: Vec<String>,
+}
 
-async fn load_source_apps(pool: &SqlitePool) -> Result<(Vec<SourceAppStat>, OtherSourceApps)> {
-    let rows: Vec<SourceAppRow> = sqlx::query_as(
-        "SELECT COALESCE(NULLIF(clipboard_apps.canonical_id, ''), clipboard_items.source_app_id), \
-                 clipboard_items.source_app_id, clipboard_apps.name, clipboard_apps.icon_file, \
-                 clipboard_apps.platform, \
-                 COUNT(*), \
-                 COALESCE(SUM(COALESCE(clipboard_items.size, 0)), 0), \
-                 COALESCE(SUM(CASE WHEN clipboard_items.is_favorite = 0 \
-                     AND clipboard_items.is_pinned = 0 THEN 1 ELSE 0 END), 0), \
-                 MAX(clipboard_items.created_at) \
-             FROM clipboard_items \
-             LEFT JOIN clipboard_apps ON clipboard_apps.id = clipboard_items.source_app_id \
-             GROUP BY 1",
+/// 来源应用统计按归并组聚合，组名与图标取归并页同一份代表规则与手动显示覆盖。
+async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
+    let rows: Vec<(Option<String>, i64, i64, i64)> = sqlx::query_as(
+        "SELECT source_app_id, COUNT(*), \
+             COALESCE(SUM(COALESCE(size, 0)), 0), \
+             COALESCE(SUM(CASE WHEN is_favorite = 0 AND is_pinned = 0 THEN 1 ELSE 0 END), 0) \
+         FROM clipboard_items \
+         GROUP BY source_app_id",
     )
     .fetch_all(pool)
     .await
     .context("failed to group clipboard items by source app")?;
 
-    let mut apps: Vec<(SourceAppStat, Option<String>)> = Vec::with_capacity(rows.len());
-    for (group, app_id, name, icon_file, _, count, bytes, removable, latest) in rows {
-        if let Some(position) = apps.iter().position(|(stat, _)| stat.group == group) {
-            let (stat, newest) = &mut apps[position];
-            stat.count += non_negative(count);
-            stat.bytes += non_negative(bytes);
-            stat.removable += non_negative(removable);
-            stat.app_ids.extend(app_id.clone());
-            if latest > *newest {
-                stat.app_id = app_id;
-                stat.name = name;
-                stat.icon_file = icon_file;
-                *newest = latest;
-            }
-            continue;
-        }
+    let apps = crate::db::apps::list_all_apps(pool).await?;
+    let mut canonical_by_id: HashMap<String, String> = HashMap::with_capacity(apps.len());
+    let mut members_by_group: HashMap<String, Vec<crate::db::models::ClipboardApp>> =
+        HashMap::new();
+    for app in &apps {
+        let key = effective_canonical(app);
+        canonical_by_id.insert(app.id.clone(), key.clone());
+        members_by_group.entry(key).or_default().push(app.clone());
+    }
+    let displays = crate::db::apps::load_group_display_identities(pool, &apps).await?;
 
-        let stat = SourceAppStat {
-            group,
-            app_id: app_id.clone(),
-            app_ids: app_id.into_iter().collect(),
+    let mut groups: HashMap<String, SourceAccum> = HashMap::new();
+    let mut unknown: Option<(u64, u64, u64)> = None;
+    for (app_id, count, bytes, removable) in rows {
+        let count = non_negative(count);
+        let bytes = non_negative(bytes);
+        let removable = non_negative(removable);
+        let Some(app_id) = app_id else {
+            unknown = Some((count, bytes, removable));
+            continue;
+        };
+        let key = canonical_by_id
+            .get(&app_id)
+            .cloned()
+            .unwrap_or_else(|| app_id.clone());
+        let accum = groups.entry(key).or_default();
+        accum.count += count;
+        accum.bytes += bytes;
+        accum.removable += removable;
+        accum.source_ids.push(app_id);
+    }
+
+    let mut stats = Vec::with_capacity(groups.len() + usize::from(unknown.is_some()));
+    for (key, accum) in groups {
+        let members = members_by_group.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+        let display = displays.get(&key).cloned();
+        let mut app_ids: Vec<String> = members.iter().map(|app| app.id.clone()).collect();
+        for id in accum.source_ids {
+            if !app_ids.iter().any(|existing| existing == &id) {
+                app_ids.push(id);
+            }
+        }
+        let (app_id, name, icon_file) = match display {
+            Some(display) => (
+                Some(display.name_source_id),
+                Some(display.name),
+                display.icon_file,
+            ),
+            None => (app_ids.first().cloned(), None, None),
+        };
+        stats.push(SourceAppStat {
+            app_id,
+            app_ids,
             name,
             icon_file,
             icon_path: None,
-            count: non_negative(count),
-            bytes: non_negative(bytes),
-            removable: non_negative(removable),
-        };
-        apps.push((stat, latest));
+            count: accum.count,
+            bytes: accum.bytes,
+            removable: accum.removable,
+        });
     }
-    apps.sort_by_cached_key(|(stat, _)| {
+    if let Some((count, bytes, removable)) = unknown {
+        stats.push(SourceAppStat {
+            app_id: None,
+            app_ids: Vec::new(),
+            name: None,
+            icon_file: None,
+            icon_path: None,
+            count,
+            bytes,
+            removable,
+        });
+    }
+    stats.sort_by_cached_key(|stat| {
         (
             std::cmp::Reverse(stat.count),
             stat.name.as_deref().unwrap_or_default().to_lowercase(),
         )
     });
 
-    let mut top = Vec::with_capacity(TOP_SOURCE_APPS.min(apps.len()));
-    let mut others = OtherSourceApps::default();
-    for (stat, _) in apps {
-        if top.len() < TOP_SOURCE_APPS {
-            top.push(stat);
-            continue;
-        }
+    Ok(stats)
+}
 
-        others.apps += 1;
-        others.count += stat.count;
+fn effective_canonical(app: &crate::db::models::ClipboardApp) -> String {
+    if app.canonical_id.is_empty() {
+        app.id.clone()
+    } else {
+        app.canonical_id.clone()
     }
-
-    Ok((top, others))
 }
 
 async fn load_groups(pool: &SqlitePool) -> Result<Vec<GroupStat>> {
@@ -695,7 +709,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn overview_ranks_source_apps_and_folds_the_rest() {
+    async fn overview_ranks_all_source_apps() {
         let pool = memory_pool().await;
         for index in 0..8 {
             let app_id = format!("app-{index}");
@@ -717,15 +731,17 @@ mod tests {
         let now = Utc::now();
         let overview = load_history_overview(&pool, now, &Utc).await.unwrap();
 
-        assert_eq!(overview.source_apps.len(), TOP_SOURCE_APPS);
+        assert_eq!(overview.source_apps.len(), 9);
         assert_eq!(overview.source_apps[0].app_id.as_deref(), Some("app-7"));
         assert_eq!(overview.source_apps[0].name.as_deref(), Some("App 7"));
         assert_eq!(overview.source_apps[0].count, 8);
-        // 前六名是 app-7..app-2，剩下 app-1（2 条）、app-0（1 条）和未知来源（1 条）。
-        assert_eq!(
-            overview.other_source_apps,
-            OtherSourceApps { apps: 3, count: 4 }
-        );
+        assert_eq!(overview.source_apps[1].count, 7);
+        let unknown = overview
+            .source_apps
+            .iter()
+            .find(|stat| stat.app_id.is_none())
+            .unwrap();
+        assert_eq!(unknown.count, 1);
     }
 
     #[tokio::test]
@@ -840,8 +856,9 @@ mod tests {
         assert_eq!(overview.source_apps.len(), 2);
         let chatgpt = &overview.source_apps[0];
         assert_eq!(chatgpt.count, 3);
-        assert_eq!(chatgpt.app_id.as_deref(), Some(new));
-        assert_eq!(chatgpt.name.as_deref(), Some("ChatGPT"));
+        // 显示来源在组首次出现时固定，后续加入名称更短的版本不改已固定的名称。
+        assert_eq!(chatgpt.app_id.as_deref(), Some(old));
+        assert_eq!(chatgpt.name.as_deref(), Some("ChatGPT old"));
         let mut ids = chatgpt.app_ids.clone();
         ids.sort();
         assert_eq!(ids, vec![old.to_owned(), new.to_owned()]);

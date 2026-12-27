@@ -71,8 +71,6 @@ pub struct MergeGroup {
     pub name_source_id: String,
     /// 组显示图标当前取自哪个成员。
     pub icon_source_id: String,
-    /// 是否已有用户手动指定的显示名称或图标；此时右键提供「恢复自动选择」。
-    pub has_display_override: bool,
 }
 
 /// 「整理 → 来源归并」页的数据：全部来源自动成组，只列一栏待手动调整。
@@ -289,8 +287,8 @@ impl Core {
                 .await
                 .context("failed to count clipboard items per source app")
             },);
-            let overrides = crate::db::apps::list_group_display_overrides(&pool).await?;
             let (all, counts) = (known?, counts?);
+            let displays = crate::db::apps::load_group_display_identities(&pool, &all).await?;
             let mut history_counts = HashMap::new();
             let mut protected_counts = HashMap::new();
             for (id, total, favorites, pinned) in counts {
@@ -322,31 +320,10 @@ impl Core {
                         .cmp(&history_counts.get(&left.id).copied().unwrap_or_default())
                         .then_with(|| left.id.cmp(&right.id))
                 });
-                let automatic = members
-                    .iter()
-                    .min_by(|left, right| {
-                        left.name
-                            .chars()
-                            .count()
-                            .cmp(&right.name.chars().count())
-                            .then_with(|| right.icon_file.is_some().cmp(&left.icon_file.is_some()))
-                            .then_with(|| left.id.cmp(&right.id))
-                    })
-                    .expect("group has at least one app")
-                    .id
-                    .clone();
-                let override_display = overrides.get(&key);
-                let name_source_id = override_display
-                    .and_then(|display| display.name_source_id.clone())
-                    .filter(|id| members.iter().any(|app| &app.id == id))
-                    .unwrap_or_else(|| automatic.clone());
-                let icon_source_id = override_display
-                    .and_then(|display| display.icon_source_id.clone())
-                    .filter(|id| members.iter().any(|app| &app.id == id))
-                    .unwrap_or_else(|| automatic.clone());
-                let has_display_override = override_display.is_some_and(|display| {
-                    display.name_source_id.is_some() || display.icon_source_id.is_some()
-                });
+                let display = displays
+                    .get(&key)
+                    .cloned()
+                    .expect("group has at least one app");
                 let representative_id = key.clone();
                 let views: Vec<ClipboardAppView> = members
                     .iter()
@@ -365,42 +342,20 @@ impl Core {
                         total.pinned += counts.pinned;
                         total
                     });
-                let name_app = members
-                    .iter()
-                    .find(|app| app.id == name_source_id)
-                    .unwrap_or_else(|| {
-                        members
-                            .iter()
-                            .find(|app| app.id == automatic)
-                            .expect("group has at least one app")
-                    });
-                let icon_app = members
-                    .iter()
-                    .find(|app| app.id == icon_source_id)
-                    .unwrap_or(name_app);
-                let display_name = if name_app.name.is_empty() {
-                    name_app.id.clone()
-                } else {
-                    name_app.name.clone()
-                };
-                let display_icon = icon_app
+                let display_icon_path = display
                     .icon_file
-                    .clone()
-                    .or_else(|| members.iter().find_map(|app| app.icon_file.clone()));
-                let display_icon_path = display_icon
                     .as_deref()
                     .and_then(|name| core.0.app_icons.icon_path(name).to_str().map(str::to_owned));
                 groups.push(MergeGroup {
                     id: representative_id,
-                    name: display_name,
+                    name: display.name,
                     icon_path: display_icon_path,
                     apps: views,
                     history_count,
                     favorite_count: protected_total.favorites,
                     pinned_count: protected_total.pinned,
-                    name_source_id,
-                    icon_source_id,
-                    has_display_override,
+                    name_source_id: display.name_source_id,
+                    icon_source_id: display.icon_source_id,
                 });
             }
             groups.sort_by(|left, right| {
@@ -419,24 +374,18 @@ impl Core {
         .await
     }
 
-    /// 手动指定某个归并组显示的名称或图标取自哪个成员；`None` 表示该项恢复自动选择。
+    /// 手动指定某个归并组的显示名称或图标取自哪个成员。
     /// 组显示只影响归并页展示，不改成员归属或历史记录。
     pub async fn set_source_app_group_display(
         &self,
         group_id: String,
-        name_source_id: Option<String>,
-        icon_source_id: Option<String>,
+        field: crate::db::apps::GroupDisplayField,
+        source_id: String,
     ) -> Result<()> {
         let core = self.clone();
         self.hop(async move {
             let pool = core.0.db.pool().await;
-            crate::db::apps::set_group_display_override(
-                &pool,
-                &group_id,
-                name_source_id.as_deref(),
-                icon_source_id.as_deref(),
-            )
-            .await?;
+            crate::db::apps::set_group_display_source(&pool, &group_id, field, &source_id).await?;
 
             Ok(())
         })
@@ -482,11 +431,37 @@ async fn merge_groups_with_best_representative(
         })
         .map(|app| app.id.clone())
         .collect();
+    let target_group = apps
+        .iter()
+        .find(|app| app.id == target_id)
+        .map(|app| {
+            if app.canonical_id.is_empty() {
+                app.id.clone()
+            } else {
+                app.canonical_id.clone()
+            }
+        })
+        .unwrap_or_else(|| target_id.to_owned());
     let best_id = crate::db::apps::representative_of(&apps, &group_ids)
         .map(|app| app.id.clone())
         .unwrap_or_else(|| target_id.to_owned());
+    let merged_group = apps
+        .iter()
+        .find(|app| app.id == best_id)
+        .map(|app| {
+            if app.canonical_id.is_empty() {
+                app.id.clone()
+            } else {
+                app.canonical_id.clone()
+            }
+        })
+        .unwrap_or_else(|| best_id.clone());
     let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
-    crate::db::apps::merge_into_group(pool, &best_id, &ids).await
+    crate::db::apps::merge_into_group(pool, &best_id, &ids).await?;
+    if target_group != merged_group {
+        crate::db::apps::move_group_display(pool, &target_group, &merged_group).await?;
+    }
+    Ok(())
 }
 
 /// 自测里的来源应用必须不受宿主机当前进程清单影响，截图才能逐像素复现。
