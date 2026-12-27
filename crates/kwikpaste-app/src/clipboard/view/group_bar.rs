@@ -4,6 +4,7 @@
 //! - 双栏拆成两条：左栏是剪贴板（收藏、分类与自定义分组），右栏是工具（表情 / 颜文字切换与当前工具页签）；
 //! - 剪贴板的收藏与分类按偏好 `clipboard.window.groupBar` 显示和排序；收藏是独立开关，可与分类、分组叠加；
 //! - 自定义分组只有剪贴板有，右键可以编辑、隐藏、删除；隐藏的分组不出现在栏上，放不下的收进「更多」菜单；
+//! - 右侧「新增 / 更多」固定在右端，左侧放不下时在按钮前渐隐裁掉，不会把按钮顶出栏外；
 //! - 工具分类页签放不下时横向滚动（滚轮也映射为横向），选中的页签自动滚进可见区。
 
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, Context, EventEmitter, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    div, point, prelude::FluentBuilder as _, px,
+    div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 use kwikpaste_core::settings::{GroupBarEntry, SmoothScroll};
 use kwikpaste_emoji::EmojiCategoryId;
@@ -813,12 +814,38 @@ impl Render for GroupBar {
             self.more_button(overflow, window, cx)
         };
 
-        bar.children(leading)
-            .when(!customs.is_empty(), |bar| {
-                bar.child(separator(cx)).children(customs)
+        // 左侧内容占满剩余宽度并裁切；右端动作按钮固定在槽位里，始终贴右不随左侧内容移动。
+        let content = div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(panel::BAR_GAP)
+            .overflow_hidden()
+            .children(leading)
+            .when(!customs.is_empty(), |row| {
+                row.child(separator(cx)).children(customs)
             })
             .child(drag_area)
-            .child(action)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .w(space(6.))
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(
+                            crate::platform::material::panel_surface(cx).opacity(0.),
+                            0.,
+                        ),
+                        linear_color_stop(crate::platform::material::panel_surface(cx), 1.),
+                    )),
+            );
+
+        bar.child(content).child(action)
     }
 }
 
