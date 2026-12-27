@@ -25,8 +25,8 @@ use super::{probe, window_state};
 
 /// 单栏面板的默认内容区尺寸（逻辑像素）；Windows 上再乘系统「文本大小」。
 pub const PANEL_SIZE: (f64, f64) = (360.0, 600.0);
-/// 单栏面板能缩到的最小内容区尺寸（逻辑像素）。
-const PANEL_MIN_SIZE: (f64, f64) = (280.0, 400.0);
+/// 单栏面板能缩到的最小内容区尺寸（逻辑像素），与默认尺寸一致。
+const PANEL_MIN_SIZE: (f64, f64) = PANEL_SIZE;
 
 /// 当前布局的默认内容区尺寸（逻辑像素，未乘 Windows 文本缩放）：双栏是两个单栏宽。
 pub fn panel_default_size(layout: ListLayout) -> (f64, f64) {
