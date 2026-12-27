@@ -259,6 +259,7 @@ fn load_from_disk(path: &Path) -> Option<(Settings, SettingsLoadReport)> {
                 .add_document_to_released_group_bar();
             settings.clipboard.window.add_cloud_to_released_group_bar();
             settings.clipboard.window.add_email_to_released_group_bar();
+            settings.clipboard.window.normalize_open_selection();
             Some((settings, report))
         }
         Err(err) => {
@@ -301,6 +302,7 @@ pub(crate) fn read_replacement(path: &Path) -> Result<Settings> {
     next.clipboard.window.add_document_to_released_group_bar();
     next.clipboard.window.add_cloud_to_released_group_bar();
     next.clipboard.window.add_email_to_released_group_bar();
+    next.clipboard.window.normalize_open_selection();
 
     validate_settings(&next)?;
     Ok(next)
@@ -798,6 +800,27 @@ mod tests {
         assert_eq!(
             window.select_group_on_open,
             crate::settings::WINDOW_OPEN_SELECTION_PRESERVE
+        );
+    }
+
+    #[test]
+    fn legacy_preserve_open_selection_migrates_to_remember_filter_switch() {
+        let mut window = crate::settings::Window::default();
+        window.select_range_on_open = crate::settings::WindowOpenRangeSelection::Preserve;
+        window.normalize_open_selection();
+
+        assert!(window.remember_filter_on_open);
+        assert_eq!(
+            window.select_range_on_open,
+            crate::settings::WindowOpenRangeSelection::All
+        );
+        assert_eq!(
+            window.select_category_on_open,
+            crate::settings::WindowOpenCategorySelection::All
+        );
+        assert_eq!(
+            window.select_group_on_open,
+            crate::settings::WINDOW_OPEN_SELECTION_ALL
         );
     }
 

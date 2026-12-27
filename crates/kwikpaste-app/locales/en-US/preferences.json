@@ -1746,39 +1746,13 @@
           },
           "title": "Window Position"
         },
+        "rememberFilterOnOpen": {
+          "description": "Keep the last range, category, and group selection on open; off resets to All.",
+          "title": "Remember Last Filter on Open"
+        },
         "scrollToTopOnOpen": {
+          "description": "Scroll to the top on open; off restores the previous scroll position.",
           "title": "Scroll to Top on Open"
-        },
-        "selectCategoryOnOpen": {
-          "options": {
-            "all": "All",
-            "cloud": "Cloud Drives",
-            "document": "Documents",
-            "files": "Files",
-            "image": "Image",
-            "link": "Links",
-            "preserve": "Keep Last Selection",
-            "text": "Text",
-            "video": "Video",
-            "email": "Email"
-          },
-          "title": "Category on Open"
-        },
-        "selectGroupOnOpen": {
-          "options": {
-            "all": "All",
-            "missingGroup": "Deleted Group",
-            "preserve": "Keep Last Selection"
-          },
-          "title": "Group on Open"
-        },
-        "selectRangeOnOpen": {
-          "options": {
-            "all": "All",
-            "favorite": "Favorites",
-            "preserve": "Keep Last Selection"
-          },
-          "title": "Range on Open"
         },
         "smoothScroll": {
           "description": "How the list glides when you turn the mouse wheel; slower feels smoother. Requires interface motion; off when motion is turned off.",

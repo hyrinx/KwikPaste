@@ -145,12 +145,6 @@ pub(in crate::preferences) fn mouse_key_from_value(value: &str) -> MouseKey {
     }
 }
 
-pub(in crate::preferences) fn startup_group_label(value: &str) -> gpui::SharedString {
-    i18n::t(&format!(
-        "preferences:schema.settings.window.selectGroupOnOpen.options.{value}"
-    ))
-}
-
 pub(in crate::preferences) fn retention_unit_from_key(key: &str) -> RetentionUnit {
     match key {
         "minutes" => RetentionUnit::Minutes,

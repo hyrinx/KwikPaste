@@ -156,8 +156,6 @@ pub enum Control {
     GroupBarLayout,
     /// 忽略的应用：一行加「管理」对话框。
     AppExclusion,
-    /// 打开时选中的分组。
-    GroupSelect,
     /// 按钮。
     Action {
         danger: bool,

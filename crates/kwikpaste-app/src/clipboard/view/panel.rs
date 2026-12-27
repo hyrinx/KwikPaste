@@ -12,11 +12,7 @@ use gpui::{
 };
 use kwikpaste_core::{
     CoreEvent,
-    settings::{
-        GroupBarEntry, ListLayout, Settings, SmoothScroll, WINDOW_OPEN_GROUP_PREFIX,
-        WINDOW_OPEN_SELECTION_ALL, WindowOpenCategorySelection, WindowOpenRangeSelection,
-        paths::LAYOUT,
-    },
+    settings::{GroupBarEntry, ListLayout, Settings, SmoothScroll, paths::LAYOUT},
 };
 use kwikpaste_emoji::{EmojiEvent, EmojiLayout, EmojiPaths, EmojiView, data::EmojiCategoryId};
 use kwikpaste_kaomoji::{
@@ -103,7 +99,6 @@ pub struct ClipboardPanel {
     header: Entity<Header>,
     groups: Entity<GroupBar>,
     group_list: Vec<Group>,
-    groups_loaded: bool,
     key_hints: bool,
     /// 单栏当前展示的页面：剪贴板列表、表情或颜文字。
     page: PanelPage,
@@ -185,7 +180,6 @@ impl ClipboardPanel {
             header,
             groups,
             group_list: Vec::new(),
-            groups_loaded: false,
             key_hints: false,
             page: PanelPage::Clipboard,
             tool_page: PanelPage::Emoji,
@@ -604,7 +598,6 @@ impl ClipboardPanel {
         {
             self.update_filter(|filter| filter.group_id = None, cx);
         }
-        self.groups_loaded = true;
         self.group_list = groups.clone();
         self.groups
             .update(cx, |bar, cx| bar.set_groups(groups.clone(), cx));
@@ -1415,12 +1408,7 @@ impl ClipboardPanel {
             self.header
                 .update(cx, |header, cx| header.clear(window, cx));
         }
-        let startup_group = startup_group(
-            &window_settings.select_group_on_open,
-            &self.group_list,
-            self.groups_loaded,
-        );
-        // 「打开时选中」的范围、分类、自定义分组在单双栏都作用于剪贴板列表；窗口显隐不做入场动画。
+        // 记住上次的筛选时保持范围、分类与分组；否则回到全部，避免残留筛选让人以为内容丢失。
         self.suppress_category_slide = true;
         self.update_filter(
             |filter| {
@@ -1428,30 +1416,10 @@ impl ClipboardPanel {
                     filter.keyword = Arc::from("");
                     filter.search = SearchFilters::default();
                 }
-                match window_settings.select_range_on_open {
-                    WindowOpenRangeSelection::Preserve => {}
-                    WindowOpenRangeSelection::All => filter.range = Range::All,
-                    WindowOpenRangeSelection::Favorite => filter.range = Range::Favorite,
-                }
-                match window_settings.select_category_on_open {
-                    WindowOpenCategorySelection::Preserve => {}
-                    WindowOpenCategorySelection::All => filter.category = None,
-                    WindowOpenCategorySelection::Text => filter.category = Some(Category::Text),
-                    WindowOpenCategorySelection::Image => filter.category = Some(Category::Image),
-                    WindowOpenCategorySelection::Files => filter.category = Some(Category::Files),
-                    WindowOpenCategorySelection::Link => filter.category = Some(Category::Link),
-                    WindowOpenCategorySelection::Cloud => filter.category = Some(Category::Cloud),
-                    WindowOpenCategorySelection::Video => filter.category = Some(Category::Video),
-                    WindowOpenCategorySelection::Document => {
-                        filter.category = Some(Category::Document)
-                    }
-                    WindowOpenCategorySelection::Email => filter.category = Some(Category::Email),
-                }
-                let group = window_settings.select_group_on_open.as_str();
-                if group == WINDOW_OPEN_SELECTION_ALL {
+                if !window_settings.remember_filter_on_open {
+                    filter.range = Range::All;
+                    filter.category = None;
                     filter.group_id = None;
-                } else if group.starts_with(WINDOW_OPEN_GROUP_PREFIX) {
-                    filter.group_id = startup_group;
                 }
             },
             cx,
@@ -1853,37 +1821,5 @@ fn set_bar_picker(
             None => bar.set_emoji_mode(None, cx),
         },
         PanelPage::Clipboard => bar.set_emoji_mode(None, cx),
-    }
-}
-
-/// 首次分组加载完成前沿用保存值，加载后只允许仍存在的分组。
-fn startup_group(selection: &str, groups: &[Group], loaded: bool) -> Option<Arc<str>> {
-    let id = selection.strip_prefix(WINDOW_OPEN_GROUP_PREFIX)?;
-    (!loaded || groups.iter().any(|group| group.id.as_ref() == id)).then(|| Arc::from(id))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn startup_group_drops_deleted_ids_after_loading() {
-        let groups = vec![Group {
-            id: Arc::from("kept"),
-            name: Arc::from("Kept"),
-            icon: Arc::from(""),
-            is_hidden: false,
-        }];
-        assert_eq!(
-            startup_group("group:kept", &groups, true).as_deref(),
-            Some("kept")
-        );
-        assert_eq!(startup_group("group:deleted", &groups, true), None);
-        assert_eq!(
-            startup_group("group:kept", &[], false).as_deref(),
-            Some("kept")
-        );
-        assert_eq!(startup_group("all", &groups, true), None);
-        assert_eq!(startup_group("preserve", &groups, true), None);
     }
 }

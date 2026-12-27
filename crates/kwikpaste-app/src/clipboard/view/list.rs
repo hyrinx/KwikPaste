@@ -65,6 +65,7 @@ use crate::{
         model::{
             actions::{DeletePolicy, QuickAction, visible_actions},
             controller::{ListController, ListUpdate, Nav, NavOutcome, UpdateAction},
+            filter::ListFilter,
             freshness::{Activation, Freshness},
             item::{FilesPreview, ItemKind, ListItem, SubKind},
             layout::LayoutSpec,
@@ -279,6 +280,14 @@ struct Rows {
     count: usize,
 }
 
+/// 关闭面板时记下的视口锚点：再打开且筛选条件未变时，按记录 id 找回新行号恢复视口。
+#[derive(Clone, Debug)]
+struct OpenAnchor {
+    id: Arc<str>,
+    offset_in_item: Pixels,
+    filter: ListFilter,
+}
+
 /// 面板内排序的临时状态；拖动期间只记录源、分区、指针和候选锚点，落地仍由 core 校验。
 #[derive(Clone, Debug)]
 struct ReorderDrag {
@@ -328,6 +337,8 @@ pub struct ClipboardList {
     favicons: HashMap<Arc<str>, Favicon>,
     rows: Rows,
     visible: bool,
+    /// 关闭面板时留下、下次打开可用来恢复视口的锚点。
+    open_anchor: Option<OpenAnchor>,
     pub(super) snapshot: Rc<RefCell<Snapshot>>,
     seen_seq: u64,
     /// 上一帧画成骨架的列表行。
@@ -441,6 +452,7 @@ impl ClipboardList {
             favicons: HashMap::new(),
             rows: Rows::default(),
             visible: false,
+            open_anchor: None,
             snapshot: Rc::default(),
             seen_seq: 0,
             placeholders: Rc::default(),
@@ -677,19 +689,24 @@ impl ClipboardList {
                 self.visible = true;
                 self.category_slide = Default::default();
                 self.row_animations.highlight = None;
-                // `scrollToTopOnOpen` 默认开启：清掉选中、回到顶部，当前项就是第一个可见行；
-                // 光标下的卡片要等指针动过才能抢走当前项。挂起的刷新当场发出。
+                let anchor = self.open_anchor.take();
+                // 清掉显式选中：没有显式选中时当前项是第一个可见行。
                 self.controller.on_shown();
-                self.controller.set_first_visible(0);
                 self.pointer = Pointer::Waiting;
                 self.motion.reveal = None;
                 self.motion.wheel = 0.;
                 self.motion.last_frame = None;
-                self.state.scroll_to(ListOffset {
-                    item_ix: 0,
-                    offset_in_item: px(0.),
-                });
-                let deferred = self.controller.take_reload_at_top(true);
+                let restored = self.restore_open_anchor(anchor);
+                if restored.is_none() {
+                    self.controller.set_first_visible(0);
+                    self.state.scroll_to(ListOffset {
+                        item_ix: 0,
+                        offset_in_item: px(0.),
+                    });
+                }
+                // 恢复视口时不在顶部，挂起的第一页刷新留给回到顶部的那一帧；缺首行数据立即重载。
+                let at_top = restored.is_none();
+                let deferred = at_top && self.controller.take_reload_at_top(true);
                 if self.model.total() > 0 && self.model.get(0).is_none() {
                     // 深滚动可淘汰包括置顶行在内的第一页，Enter 必须等它重新加载。
                     self.freshness.changed();
@@ -736,16 +753,52 @@ impl ClipboardList {
                     close_dialog(window, cx);
                     self.finish_note(false, window, cx);
                 }
-                // 隐藏即释放（附录 B §5.3）：缩略图位图全部还给图集，行缓存只留第一页。
+                // 隐藏即释放（附录 B §5.3）：缩略图位图全部还给图集，行缓存只留第一页和锚点所在页。
                 self.images
                     .update(cx, |images, cx| images.clear(Some(window), cx));
-                self.model.release_rows();
+                let anchor_index = self.capture_open_anchor();
+                self.model.release_rows_keeping(anchor_index);
                 // 缩略图路径只是字符串，留着；封顶 512 条。
                 if self.thumbnails.len() > THUMBNAIL_PATHS_MAX {
                     self.thumbnails.clear();
                 }
             }
         }
+    }
+
+    /// 关闭面板时记下顶行记录、行内偏移和筛选指纹；关闭「打开时回到列表顶部」才需要恢复视口。
+    fn capture_open_anchor(&mut self) -> Option<usize> {
+        self.open_anchor = None;
+        if self.settings.clipboard.window.scroll_to_top_on_open {
+            return None;
+        }
+        let top = self.state.logical_scroll_top();
+        let id = self.model.get(top.item_ix)?.id.clone();
+        let filter = self.controller.filter().clone();
+        self.open_anchor = Some(OpenAnchor {
+            id,
+            offset_in_item: top.offset_in_item,
+            filter,
+        });
+        Some(top.item_ix)
+    }
+
+    /// 按打开面板时留下的锚点恢复视口：筛选条件一致且记录仍在缓存中才恢复，返回新行号。
+    fn restore_open_anchor(&mut self, anchor: Option<OpenAnchor>) -> Option<usize> {
+        if self.settings.clipboard.window.scroll_to_top_on_open {
+            return None;
+        }
+        let anchor = anchor?;
+        if anchor.filter != *self.controller.filter() {
+            return None;
+        }
+        let index = self.model.index_of(&anchor.id)?;
+        self.state.scroll_to(ListOffset {
+            item_ix: index,
+            offset_in_item: anchor.offset_in_item,
+        });
+        self.controller.set_first_visible(index);
+        Some(index)
     }
 
     // ---------------------------------------------------------------- 数据

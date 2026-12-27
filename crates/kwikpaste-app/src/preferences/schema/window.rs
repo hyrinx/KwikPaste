@@ -3,10 +3,6 @@ use kwikpaste_core::settings::{ListDensity, ListStyle, Settings};
 
 use super::*;
 
-const OPEN_RANGES: &[&str] = &["preserve", "all", "favorite"];
-const OPEN_CATEGORIES: &[&str] = &[
-    "preserve", "all", "text", "image", "files", "link", "cloud", "video", "document", "email",
-];
 const HOVER_DELAYS: &[&str] = &["ms300", "ms500", "ms1000"];
 const TEXT_VIEWS: &[&str] = &["plain", "words"];
 /// 预览窗与卡片之间可选的距离（px）。
@@ -30,27 +26,12 @@ pub(super) fn window_sections() -> Vec<Section> {
                 Setting::new("window.position", Control::Tiles(TilesKind::WindowPosition))
                     .path(SettingKey::WindowPosition)
                     .keywords(&["window", "position", "cursor"]),
+                Setting::new("window.rememberFilterOnOpen", Control::Switch)
+                    .path(SettingKey::RememberFilterOnOpen)
+                    .keywords(&["window", "filter", "category", "group", "remember", "open"]),
                 Setting::new("window.scrollToTopOnOpen", Control::Switch)
                     .path(SettingKey::ScrollToTopOnOpen)
                     .keywords(&["window", "scroll", "top", "open"]),
-                Setting::new(
-                    "window.selectRangeOnOpen",
-                    Control::Segmented(Options::Values(OPEN_RANGES)),
-                )
-                .path(SettingKey::SelectRangeOnOpen)
-                .keywords(&["window", "range", "all", "favorite", "open"])
-                .indented(),
-                Setting::new(
-                    "window.selectCategoryOnOpen",
-                    Control::Select(Options::Values(OPEN_CATEGORIES)),
-                )
-                .path(SettingKey::SelectCategoryOnOpen)
-                .keywords(&["window", "category", "kind", "all", "open"])
-                .indented(),
-                Setting::new("window.selectGroupOnOpen", Control::GroupSelect)
-                    .path(SettingKey::SelectGroupOnOpen)
-                    .keywords(&["window", "group", "folder", "all", "open"])
-                    .indented(),
             ],
         },
         Section {

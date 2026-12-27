@@ -1727,39 +1727,13 @@
           },
           "title": "窗口位置"
         },
+        "rememberFilterOnOpen": {
+          "description": "打开时保留上次的范围、分类与分组选择；关闭时回到全部。",
+          "title": "记住上次的筛选"
+        },
         "scrollToTopOnOpen": {
+          "description": "打开时回到列表顶部；关闭时恢复上次浏览的位置。",
           "title": "打开时回到列表顶部"
-        },
-        "selectCategoryOnOpen": {
-          "options": {
-            "all": "全部",
-            "cloud": "网盘",
-            "document": "文档",
-            "files": "文件",
-            "image": "图片",
-            "link": "链接",
-            "preserve": "保持上次选择",
-            "text": "文本",
-            "video": "视频",
-            "email": "邮箱"
-          },
-          "title": "打开时选中的分类"
-        },
-        "selectGroupOnOpen": {
-          "options": {
-            "all": "全部",
-            "missingGroup": "已删除的分组",
-            "preserve": "保持上次选择"
-          },
-          "title": "打开时选中的分组"
-        },
-        "selectRangeOnOpen": {
-          "options": {
-            "all": "全部",
-            "favorite": "收藏",
-            "preserve": "保持上次选择"
-          },
-          "title": "打开时选中的范围"
         },
         "smoothScroll": {
           "description": "鼠标滚轮滚动列表时的过渡，越慢越顺滑。需要开启界面动画；动画关闭时不生效。",

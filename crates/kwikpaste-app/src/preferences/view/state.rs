@@ -145,33 +145,6 @@ impl Preferences {
                             setting_subscriptions.push(subscription);
                             selects.insert(setting.id, state);
                         }
-                        Control::GroupSelect => {
-                            let options = ["all", "preserve"]
-                                .into_iter()
-                                .map(|value| {
-                                    SelectOption::new(
-                                        value,
-                                        i18n::t(&format!(
-                                            "preferences:schema.settings.{}.options.{}",
-                                            setting.id, value
-                                        )),
-                                    )
-                                })
-                                .collect::<Vec<_>>();
-                            let selected = values::get(&settings_json, setting.path_str())
-                                .and_then(serde_json::Value::as_str)
-                                .unwrap_or("all")
-                                .to_owned();
-                            let state = SelectState::new(options, Some(&selected), window, cx);
-                            let path = setting.path;
-                            let subscription = state.on_change(cx, move |this, value, cx| {
-                                if let (Some(path), Some(value)) = (path, value) {
-                                    this.update(path.path(), json!(value.as_ref()), cx);
-                                }
-                            });
-                            setting_subscriptions.push(subscription);
-                            selects.insert(setting.id, state);
-                        }
                         Control::Slider { min, max } => {
                             let value = values::get_u64(&settings_json, setting.path_str())
                                 .clamp(u64::from(min), u64::from(max))
@@ -297,7 +270,7 @@ impl Preferences {
                         event,
                         CoreEvent::GroupsUpdated | CoreEvent::ClipboardReloaded
                     ) {
-                        this.refresh_startup_groups(window, cx);
+                        this.refresh_groups(window, cx);
                     }
                     if matches!(
                         event,
@@ -548,11 +521,32 @@ impl Preferences {
             source_app_merge_visible: false,
             source_app_expanded: Default::default(),
         };
-        preferences.refresh_startup_groups(window, cx);
+        preferences.refresh_groups(window, cx);
         preferences.refresh_auto_group_apps(window, cx);
         preferences.refresh_all_apps(cx);
         preferences.refresh_autostart_state(cx);
         preferences
+    }
+
+    /// 分组增删、改名或导入后刷新分组列表（自动归组规则显示分组名用）。
+    pub(super) fn refresh_groups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(core) = core_host::core(cx).cloned() else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let groups = match core.list_groups().await {
+                Ok(groups) => groups,
+                Err(error) => {
+                    log::warn!("groups could not be loaded: {error:#}");
+                    return;
+                }
+            };
+            let _ = this.update_in(cx, |this, _window, cx| {
+                this.groups = groups;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// 后台读取计划任务状态并刷新两个开关，避免打开偏好页时同步拉起 `schtasks` 卡顿。
@@ -576,28 +570,6 @@ impl Preferences {
         self.auto_start_registered = auto_start;
         self.run_as_admin_registered = run_as_admin;
         cx.refresh_windows();
-    }
-
-    /// 分组增删、改名或导入后刷新分组列表与启动分组；已删除的保存值只作占位显示。
-    pub(super) fn refresh_startup_groups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(core) = core_host::core(cx).cloned() else {
-            return;
-        };
-        cx.spawn_in(window, async move |this, cx| {
-            let groups = match core.list_groups().await {
-                Ok(groups) => groups,
-                Err(error) => {
-                    log::warn!("startup groups could not be loaded: {error:#}");
-                    return;
-                }
-            };
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.groups = groups;
-                this.sync_startup_group_options(window, cx);
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     /// 当前归并归属快照，供偏好页各处应用 id 比较共用。
@@ -638,28 +610,6 @@ impl Preferences {
         .detach();
     }
 
-    /// 启动分组下拉：两个固定项加当前全部分组。
-    pub(super) fn sync_startup_group_options(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(state) = self.selects.get("window.selectGroupOnOpen") else {
-            return;
-        };
-        let mut options = ["all", "preserve"]
-            .into_iter()
-            .map(|value| SelectOption::new(value, startup_group_label(value)))
-            .collect::<Vec<_>>();
-        options.extend(
-            self.groups
-                .iter()
-                .map(|group| SelectOption::new(format!("group:{}", group.id), group.name.clone())),
-        );
-        state.set_options(options, window, cx);
-        state.set_value(
-            &self.settings.clipboard.window.select_group_on_open,
-            window,
-            cx,
-        );
-    }
-
     /// 切换界面语言后，下拉选项与占位文字换成新语言（选中值不变）。
     pub(super) fn relabel_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let language = i18n::language();
@@ -683,7 +633,6 @@ impl Preferences {
         if let Some(state) = self.selects.get("history.retention.unit") {
             state.set_options(retention_unit_options(), window, cx);
         }
-        self.sync_startup_group_options(window, cx);
         self.search
             .set_placeholder(i18n::t("preferences:search.placeholder"), window, cx);
         if let Some(state) = self.number_inputs.get("history.maxCount") {

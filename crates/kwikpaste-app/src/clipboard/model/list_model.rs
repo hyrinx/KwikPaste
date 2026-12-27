@@ -353,9 +353,20 @@ impl ListModel {
         true
     }
 
-    /// 面板隐藏时只留第一页：再显示时会回到顶部，其余行按需重拉（附录 B §5.3 第 8 条“隐藏即释放”）。
-    pub fn release_rows(&mut self) {
-        self.items.retain(|index, _| *index < PAGE_SIZE);
+    /// 面板隐藏时只留第一页和锚点所在页（其余行仍按需重拉）；`anchor_index` 为空时只留第一页。
+    /// 保留锚点页是为了再显示时按记录 id 找回行号恢复视口，不必新增查询。
+    pub fn release_rows_keeping(&mut self, anchor_index: Option<usize>) {
+        let anchor_page = anchor_index
+            .map(|index| index / PAGE_SIZE)
+            .filter(|page| *page > 0)
+            .map(|page| page * PAGE_SIZE..(page + 1) * PAGE_SIZE);
+
+        self.items.retain(|index, _| {
+            *index < PAGE_SIZE
+                || anchor_page
+                    .as_ref()
+                    .is_some_and(|page| page.contains(index))
+        });
     }
 
     fn first_page(&mut self) -> FetchRequest {
@@ -838,8 +849,32 @@ mod tests {
         let request = model.load_range(200..210).expect("needs rows");
         load(&mut model, &ids, 0, &request);
 
-        model.release_rows();
+        model.release_rows_keeping(None);
         assert_eq!(model.cached_rows(), 30);
         assert_eq!(model.total(), 500);
+        assert!(model.get(200).is_none());
+    }
+
+    #[test]
+    fn release_rows_keeps_the_anchor_page_for_restoring_the_viewport() {
+        let ids = backend(500);
+        let mut model = ListModel::new();
+        let first = model.reset_and_reload();
+        load(&mut model, &ids, 0, &first);
+        let request = model.load_range(200..210).expect("needs rows");
+        load(&mut model, &ids, 0, &request);
+        assert_eq!(model.index_of("r205"), Some(205));
+
+        model.release_rows_keeping(Some(205));
+        assert_eq!(model.cached_rows(), 60);
+        assert_eq!(model.index_of("r205"), Some(205));
+        assert!(model.get(0).is_some());
+        assert!(model.get(150).is_none(), "rows outside the anchor page");
+        assert!(model.get(180).is_some() && model.get(209).is_some());
+
+        // 锚点在第一页时不额外保留其他页。
+        model.release_rows_keeping(Some(12));
+        assert_eq!(model.cached_rows(), 30);
+        assert!(model.index_of("r205").is_none());
     }
 }

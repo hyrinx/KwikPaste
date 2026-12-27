@@ -1224,8 +1224,10 @@ impl Default for Search {
 #[serde(default, rename_all = "camelCase")]
 pub struct Window {
     pub position: WindowPosition,
-    /// 打开剪贴板窗口时把历史列表回到顶部。
+    /// 打开剪贴板窗口时把历史列表回到顶部；关闭时按实体锚点恢复上次视口。
     pub scroll_to_top_on_open: bool,
+    /// 打开剪贴板窗口时保持上次的范围、分类与分组选择；关闭时回到全部。
+    pub remember_filter_on_open: bool,
     /// 鼠标滚轮滚动列表时的平滑过渡速度；旧配置没有这个字段，按「标准」读取。
     pub smooth_scroll: SmoothScroll,
     /// 打开剪贴板窗口时切换到指定范围；`Preserve` 表示保持上次状态。
@@ -1268,6 +1270,7 @@ impl Default for Window {
         Self {
             position: WindowPosition::FollowCursor,
             scroll_to_top_on_open: true,
+            remember_filter_on_open: false,
             smooth_scroll: SmoothScroll::Standard,
             select_range_on_open: WindowOpenRangeSelection::All,
             select_category_on_open: WindowOpenCategorySelection::All,
@@ -1285,6 +1288,22 @@ impl Default for Window {
 }
 
 impl Window {
+    /// 旧版「打开时选中」的 `preserve` 收敛为「记住上次的筛选」开关，并清掉旧值，
+    /// 避免下次读盘时再次把用户手动关掉的开关打开。
+    pub(crate) fn normalize_open_selection(&mut self) {
+        let preserved = self.select_range_on_open == WindowOpenRangeSelection::Preserve
+            || self.select_category_on_open == WindowOpenCategorySelection::Preserve
+            || self.select_group_on_open == WINDOW_OPEN_SELECTION_PRESERVE;
+        if !preserved {
+            return;
+        }
+
+        self.remember_filter_on_open = true;
+        self.select_range_on_open = WindowOpenRangeSelection::All;
+        self.select_category_on_open = WindowOpenCategorySelection::All;
+        self.select_group_on_open = WINDOW_OPEN_SELECTION_ALL.to_owned();
+    }
+
     /// 2.0.9 保存的分组栏还没有「链接」：列表仍是当时的默认时补到末尾，改过的留给用户在外观页勾选。
     /// 只补这一次，之后用户隐藏链接不会再补回来。
     pub(crate) fn add_link_to_released_group_bar(&mut self) {

@@ -901,12 +901,9 @@ impl Preferences {
                 self.choice_handler(path, false, cx),
                 cx,
             ),
-            Control::Select(_) | Control::GroupSelect => {
+            Control::Select(_) => {
                 if let Some(state) = self.selects.get(setting.id) {
                     Select::new(state)
-                        .when(matches!(setting.control, Control::GroupSelect), |select| {
-                            select.placeholder(startup_group_label("missingGroup"))
-                        })
                         .width(shortcut_select_width(setting.id))
                         .disabled(disabled)
                         .accessibility_label(title.clone())

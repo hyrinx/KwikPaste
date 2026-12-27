@@ -31,6 +31,8 @@ pub const QUICK_SNIPPET_COLORS: &str = "clipboard.display.quickSnippetColors";
 pub const CATEGORY_TAGS: &str = "clipboard.categoryTags";
 /// 打开剪贴板窗口时回到列表顶部（`Window::scroll_to_top_on_open`）。
 pub const SCROLL_TO_TOP_ON_OPEN: &str = "clipboard.window.scrollToTopOnOpen";
+/// 打开剪贴板窗口时保持上次的范围、分类与分组选择（`Window::remember_filter_on_open`）。
+pub const REMEMBER_FILTER_ON_OPEN: &str = "clipboard.window.rememberFilterOnOpen";
 /// 界面动画总开关（`Appearance::motion`）。
 pub const MOTION: &str = "appearance.motion";
 /// 鼠标键位到动作的统一绑定表（`Content::mouse_bindings`）。
@@ -274,6 +276,7 @@ pub enum SettingKey {
     QuickSnippets,
     QuickSnippetColors,
     RedactSecrets,
+    RememberFilterOnOpen,
     RestoreLastOnEmpty,
     Retention,
     ScreenshotOcr,
@@ -367,6 +370,7 @@ impl SettingKey {
         Self::QuickSnippets,
         Self::QuickSnippetColors,
         Self::RedactSecrets,
+        Self::RememberFilterOnOpen,
         Self::RestoreLastOnEmpty,
         Self::Retention,
         Self::ScreenshotOcr,
@@ -462,6 +466,7 @@ impl SettingKey {
             Self::QuickSnippets => QUICK_SNIPPETS,
             Self::QuickSnippetColors => QUICK_SNIPPET_COLORS,
             Self::RedactSecrets => REDACT_SECRETS,
+            Self::RememberFilterOnOpen => REMEMBER_FILTER_ON_OPEN,
             Self::RestoreLastOnEmpty => RESTORE_LAST_ON_EMPTY,
             Self::Retention => RETENTION,
             Self::ScreenshotOcr => SCREENSHOT_OCR,
@@ -528,6 +533,7 @@ mod tests {
         QUICK_SNIPPETS,
         CATEGORY_TAGS,
         SCROLL_TO_TOP_ON_OPEN,
+        REMEMBER_FILTER_ON_OPEN,
         MOTION,
         MOUSE_BINDINGS,
         SORT,

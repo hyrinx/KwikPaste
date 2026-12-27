@@ -206,7 +206,7 @@ struct Preferences {
     /// 同步页顶部的切换和远程同步的控件。
     remote: remote_sync::RemoteControls,
     icons: gpui::Entity<KpImageCache>,
-    /// 全部分组：启动分组下拉与自动归组规则共用，分组变化时刷新。
+    /// 全部分组：自动归组规则显示分组名用，分组变化时刷新。
     groups: Vec<kwikpaste_core::presenter::ClipboardGroup>,
     /// 自动归组规则行显示应用名用；有规则时打开窗口取一次，编辑规则时更新。
     auto_group_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
