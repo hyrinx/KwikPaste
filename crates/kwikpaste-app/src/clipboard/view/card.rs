@@ -575,32 +575,6 @@ fn hinted_icon(
         .into_any_element()
 }
 
-fn sub_kind_tag(kind: SubKind) -> Option<TagKind> {
-    Some(match kind {
-        SubKind::Cloud => TagKind::Cloud,
-        SubKind::Url => TagKind::Link,
-        SubKind::Email => TagKind::Email,
-        SubKind::Color => TagKind::Color,
-        SubKind::Path => TagKind::Path,
-        SubKind::Image => TagKind::Image,
-        SubKind::Video => TagKind::Video,
-        SubKind::Audio => TagKind::Audio,
-        SubKind::Document => TagKind::Document,
-        SubKind::Archive => TagKind::Archive,
-        SubKind::Code => TagKind::Code,
-        SubKind::Executable => TagKind::Executable,
-        SubKind::Font => TagKind::Font,
-        SubKind::Design => TagKind::Design,
-        SubKind::Files => TagKind::Files,
-        SubKind::Directory => TagKind::Directory,
-    })
-}
-
-/// 行内徽标只给非图片文件分类使用：图片走缩略图，多文件与目录已有明确图标。
-fn is_file_tag_icon_only(kind: TagKind) -> bool {
-    !is_file_tag(kind) || matches!(kind, TagKind::Image | TagKind::Files | TagKind::Directory)
-}
-
 /// 卡片标签对应的分类键；纯文本 / HTML / RTF 没有语义标签。
 fn tag_kind(key: TypeKey) -> Option<TagKind> {
     Some(match key {
@@ -622,14 +596,6 @@ fn tag_kind(key: TypeKey) -> Option<TagKind> {
         TypeKey::Files => TagKind::Files,
         TypeKey::Text | TypeKey::Html | TypeKey::Rtf => return None,
     })
-}
-
-/// 文件分类标签在卡片上只显示表情，避免一行出现太多文字标签。
-fn is_file_tag(kind: TagKind) -> bool {
-    !matches!(
-        kind,
-        TagKind::Link | TagKind::Cloud | TagKind::Email | TagKind::Color | TagKind::Path
-    )
 }
 
 /// 分类标签在设置页等处用来做视觉区分的小表情。
@@ -940,7 +906,7 @@ fn content(
         ItemKind::Files if item.files_preview_kind == Some(FilesPreview::ImagePreview) => {
             image_body(env, item, index, image, image_opacity)
         }
-        ItemKind::Files => files_body(env, item, item.file_rows(), file_icons),
+        ItemKind::Files => files_body(env, item.file_rows(), file_icons),
     }
 }
 
@@ -1279,18 +1245,8 @@ fn image_text_line(env: &CardEnv<'_>, snippet: &TextSnippet) -> AnyElement {
         .into_any_element()
 }
 
-fn files_body(
-    env: &CardEnv<'_>,
-    item: &ListItem,
-    rows: &[FileRow],
-    file_icons: &[Option<Visual>],
-) -> AnyElement {
+fn files_body(env: &CardEnv<'_>, rows: &[FileRow], file_icons: &[Option<Visual>]) -> AnyElement {
     let tokens = env.tokens;
-    // 单文件记录的类型标签直接取入库时的 sub_kind。
-    let badge = (rows.len() == 1)
-        .then(|| item.sub_kind.and_then(sub_kind_tag))
-        .flatten()
-        .filter(|kind| !is_file_tag_icon_only(*kind));
 
     div()
         .flex()
@@ -1325,10 +1281,6 @@ fn files_body(
                         })
                         .child(shared(&row.name)),
                 )
-                // 非图片分类的文件在文件名后带一个彩色文字标签，和「图片」卡片一眼区分。
-                .when_some(badge, |line, kind| {
-                    line.child(tag_capsule(env, kind).kp_text(TextSize::Xs))
-                })
         }))
         .into_any_element()
 }
@@ -1535,7 +1487,7 @@ fn status_marks(
 mod tests {
     use kwikpaste_core::clipboard::SnippetKind;
 
-    use super::{image_size_label, note_line, snippet_open_url, sub_kind_tag, tag_kind};
+    use super::{image_size_label, note_line, snippet_open_url, tag_kind};
     use crate::clipboard::model::item::{ListItem, SubKind, TypeKey};
     use kwikpaste_core::clipboard::TagKind;
 
@@ -1639,8 +1591,6 @@ mod tests {
 
     #[test]
     fn cloud_drive_items_show_the_cloud_tag() {
-        assert_eq!(sub_kind_tag(SubKind::Cloud), Some(TagKind::Cloud));
-        assert_eq!(sub_kind_tag(SubKind::Url), Some(TagKind::Link));
         assert_eq!(tag_kind(TypeKey::Cloud), Some(TagKind::Cloud));
         assert_eq!(tag_kind(TypeKey::Url), Some(TagKind::Link));
     }
