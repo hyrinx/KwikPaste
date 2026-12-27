@@ -494,7 +494,8 @@
       "capture": "收录大小与换行处理",
       "window": "打开时的默认范围"
     },
-    "rules": "{{count}} 条规则"
+    "rules": "{{count}} 条规则",
+    "search": "搜索"
   },
   "ocrEngine": {
     "chooseModel": "选择模型",
@@ -973,9 +974,6 @@
       },
       "retention": {
         "title": "保留策略"
-      },
-      "search": {
-        "title": "搜索"
       },
       "sensitive": {
         "title": "隐私保护"

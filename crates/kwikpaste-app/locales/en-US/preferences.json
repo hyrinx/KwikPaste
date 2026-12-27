@@ -502,7 +502,8 @@
       "capture": "Size limits and line breaks",
       "window": "Default scope on open"
     },
-    "rules": "{{count}} rules"
+    "rules": "{{count}} rules",
+    "search": "Search"
   },
   "ocrEngine": {
     "chooseModel": "Choose model",
@@ -991,9 +992,6 @@
       },
       "retention": {
         "title": "Retention"
-      },
-      "search": {
-        "title": "Search"
       },
       "sensitive": {
         "title": "Privacy"

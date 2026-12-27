@@ -17,7 +17,7 @@ fn not_custom_density(settings: &Settings) -> bool {
     settings.clipboard.display.density != ListDensity::Custom
 }
 
-/// 「窗口与卡片」页：窗口行为、搜索、预览、布局、卡片内容与分类标签。
+/// 「窗口与卡片」页：窗口行为（含搜索）、预览、布局、卡片内容与分类标签。
 pub(super) fn window_sections() -> Vec<Section> {
     vec![
         Section {
@@ -32,11 +32,6 @@ pub(super) fn window_sections() -> Vec<Section> {
                 Setting::new("window.scrollToTopOnOpen", Control::Switch)
                     .path(SettingKey::ScrollToTopOnOpen)
                     .keywords(&["window", "scroll", "top", "open"]),
-            ],
-        },
-        Section {
-            id: "search",
-            settings: vec![
                 Setting::new("search.defaultFocus", Control::Switch)
                     .path(SettingKey::SearchDefaultFocus)
                     .keywords(&["search", "focus", "open"]),

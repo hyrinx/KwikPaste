@@ -131,7 +131,7 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
     );
     assert_eq!(
         find("search.defaultFocus"),
-        (TabId::Window, "search", false)
+        (TabId::Window, "window", false)
     );
     assert_eq!(
         find("appearance.showOriginalPreview"),
@@ -213,14 +213,7 @@ fn merged_pages_and_shortcuts_sections_have_tabs_without_advanced_rows() {
         ),
         (
             window_sections(),
-            &[
-                "window",
-                "search",
-                "preview",
-                "layout",
-                "cards",
-                "categoryTags",
-            ][..],
+            &["window", "preview", "layout", "cards", "categoryTags"][..],
         ),
         (
             shortcut_sections(),

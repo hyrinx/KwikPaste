@@ -514,6 +514,7 @@ impl Preferences {
         for setting in visible {
             // 同一页签里进入下一组时先收束上一张卡片，再用组名作新卡片标题。
             let group = match setting.id {
+                "search.defaultFocus" => Some(i18n::t("preferences:navigation.search")),
                 "appearance.textMaxLines" => Some(i18n::t("preferences:navigation.cardLimits")),
                 "shortcuts.screenshot" => Some(extensions::name("screenshot")),
                 "history.retention" => Some(i18n::t("preferences:navigation.dataGroups.retention")),
