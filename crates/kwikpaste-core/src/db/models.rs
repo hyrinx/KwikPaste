@@ -167,9 +167,21 @@ pub struct ClipboardApp {
     pub name: String,
     /// `app-icons/<hash>.ico` 形式的文件名（无分片目录前缀）；无图标则 `None`。
     pub icon_file: Option<String>,
-    /// 所属归并组的代表 id（默认等于自身）；只改判定归属，不改历史记录的 `source_app_id`。
-    pub canonical_id: String,
+    /// 所属来源归并组的独立 id；有成员成组时生成，组空即删除组行。
+    pub group_id: String,
     pub platform: Platform,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// 来源归并组：成员应用通过 `ClipboardApp::group_id` 指向它。
+/// 显示名称与图标在成组时快照固定，之后只有用户手动修改才变化。
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardAppGroup {
+    pub id: String,
+    pub name: String,
+    pub icon_file: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

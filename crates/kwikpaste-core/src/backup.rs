@@ -607,7 +607,8 @@ async fn stage_scoped_source(
         .await
         .context("failed to read partial backup images")?;
         let app_icons = sqlx::query_scalar::<_, String>(
-            "SELECT icon_file FROM clipboard_apps WHERE icon_file IS NOT NULL",
+            "SELECT icon_file FROM clipboard_apps WHERE icon_file IS NOT NULL \
+             UNION SELECT icon_file FROM clipboard_app_groups WHERE icon_file IS NOT NULL",
         )
         .fetch_all(&copy)
         .await
@@ -700,6 +701,8 @@ async fn prune_to_scope(pool: &SqlitePool, scope: &BackupScope) -> Result<()> {
          (SELECT group_id FROM clipboard_items WHERE group_id IS NOT NULL)",
         "DELETE FROM clipboard_apps WHERE id NOT IN \
          (SELECT source_app_id FROM clipboard_items WHERE source_app_id IS NOT NULL)",
+        "DELETE FROM clipboard_app_groups WHERE id NOT IN \
+         (SELECT group_id FROM clipboard_apps WHERE group_id <> '')",
         "DELETE FROM file_type_icons",
         "INSERT INTO clipboard_items_fts(clipboard_items_fts) VALUES ('rebuild')",
         "VACUUM",
@@ -1526,12 +1529,13 @@ async fn open_backup_db(path: &Path) -> Result<SqlitePool> {
 async fn merge_history(current: &SqlitePool, backup: &SqlitePool) -> Result<MergeOutcome> {
     let mut tx = current.begin().await.context("failed to begin import")?;
     merge_groups(&mut tx, backup).await?;
+    merge_app_groups(&mut tx, backup).await?;
     merge_apps(&mut tx, backup).await?;
     merge_file_type_icons(&mut tx, backup).await?;
     let outcome = merge_items(&mut tx, backup).await?;
     tx.commit().await.context("failed to commit import")?;
-    if let Err(err) = crate::db::apps::backfill_app_canonical_ids(current).await {
-        log::warn!("backup import canonical_id backfill failed: {err}");
+    if let Err(err) = crate::db::apps::backfill_app_groups(current).await {
+        log::warn!("backup import source app group backfill failed: {err}");
     }
 
     Ok(outcome)
@@ -1577,7 +1581,73 @@ async fn merge_groups(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePoo
     Ok(())
 }
 
+/// 备份库是否有某张表（旧备份可能还没有来源组表）。
+async fn backup_has_table(backup: &SqlitePool, table: &str) -> Result<bool> {
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?")
+            .bind(table)
+            .fetch_one(backup)
+            .await
+            .context("failed to inspect backup schema")?;
+    Ok(count > 0)
+}
+
+/// 备份库的表是否有某列（旧备份的 clipboard_apps 没有 group_id）。
+async fn backup_has_column(backup: &SqlitePool, table: &str, column: &str) -> Result<bool> {
+    let count: i64 = match table {
+        "clipboard_apps" => sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('clipboard_apps') WHERE name = ?",
+        )
+        .bind(column)
+        .fetch_one(backup)
+        .await
+        .context("failed to inspect backup table columns")?,
+        _ => 0,
+    };
+    Ok(count > 0)
+}
+
+async fn merge_app_groups(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    backup: &SqlitePool,
+) -> Result<()> {
+    if !backup_has_table(backup, "clipboard_app_groups").await? {
+        return Ok(());
+    }
+    let rows = sqlx::query_as::<_, (String, String, Option<String>, DateTime<Utc>, DateTime<Utc>)>(
+        "SELECT id, name, icon_file, created_at, updated_at FROM clipboard_app_groups",
+    )
+    .fetch_all(backup)
+    .await
+    .context("failed to read backup app groups")?;
+
+    for row in rows {
+        sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_app_groups \
+             (id, name, icon_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(row.0)
+        .bind(row.1)
+        .bind(row.2)
+        .bind(row.3)
+        .bind(row.4)
+        .execute(&mut **tx)
+        .await
+        .context("failed to import app group")?;
+    }
+
+    Ok(())
+}
+
 async fn merge_apps(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool) -> Result<()> {
+    let has_group_id = backup_has_column(backup, "clipboard_apps", "group_id").await?;
+    let query = if has_group_id {
+        "SELECT id, name, icon_file, platform, created_at, updated_at, group_id \
+         FROM clipboard_apps"
+    } else {
+        "SELECT id, name, icon_file, platform, created_at, updated_at, '' AS group_id \
+         FROM clipboard_apps"
+    };
     let rows = sqlx::query_as::<
         _,
         (
@@ -1587,10 +1657,9 @@ async fn merge_apps(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool)
             String,
             DateTime<Utc>,
             DateTime<Utc>,
+            String,
         ),
-    >(
-        "SELECT id, name, icon_file, platform, created_at, updated_at FROM clipboard_apps"
-    )
+    >(query)
     .fetch_all(backup)
     .await
     .context("failed to read backup apps")?;
@@ -1598,7 +1667,8 @@ async fn merge_apps(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool)
     for row in rows {
         sqlx::query(
             "INSERT OR IGNORE INTO clipboard_apps \
-             (id, name, icon_file, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+             (id, name, icon_file, platform, created_at, updated_at, group_id) \
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(row.0)
         .bind(row.1)
@@ -1606,6 +1676,7 @@ async fn merge_apps(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool)
         .bind(row.3)
         .bind(row.4)
         .bind(row.5)
+        .bind(row.6)
         .execute(&mut **tx)
         .await
         .context("failed to import app")?;

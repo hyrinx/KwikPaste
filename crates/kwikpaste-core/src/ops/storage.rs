@@ -571,10 +571,11 @@ async fn referenced_image_files(pool: &SqlitePool) -> Result<HashSet<String>> {
     Ok(rows.into_iter().collect())
 }
 
-/// 查询仍被来源应用引用的应用图标文件名。
+/// 查询仍被来源应用或其归并组显示快照引用的应用图标文件名。
 async fn referenced_app_icon_files(pool: &SqlitePool) -> Result<HashSet<String>> {
     let rows = sqlx::query_scalar::<_, String>(
-        "SELECT DISTINCT icon_file FROM clipboard_apps WHERE icon_file IS NOT NULL",
+        "SELECT icon_file FROM clipboard_apps WHERE icon_file IS NOT NULL \
+         UNION SELECT icon_file FROM clipboard_app_groups WHERE icon_file IS NOT NULL",
     )
     .fetch_all(pool)
     .await

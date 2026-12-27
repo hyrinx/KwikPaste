@@ -30,22 +30,22 @@ pub struct AppsRegistry {
 
 impl AppsRegistry {
     /// 用当前缓存构建只读归属快照，供偏好页与热路径共用。
-    /// 尚未入库、归属未定的运行中应用（`canonical_id` 为空）不进入映射，改为按路径族回退。
+    /// 尚未入库、归属未定的运行中应用（`group_id` 为空）不进入映射，改为按路径族回退。
     pub fn canonical(&self) -> AppCanonical {
         let cache = self.cache.read().expect("apps registry cache poisoned");
         let assigned: Vec<ClipboardApp> = cache
             .values()
-            .filter(|app| !app.canonical_id.is_empty())
+            .filter(|app| !app.group_id.is_empty())
             .cloned()
             .collect();
         AppCanonical::from_apps(&assigned)
     }
 
-    /// 同步新入库应用在缓存里的归并归属。
-    pub fn set_canonical(&self, id: &str, canonical_id: &str) {
+    /// 同步新入库应用在缓存里的所属组。
+    pub fn set_group(&self, id: &str, group_id: &str) {
         let mut cache = self.cache.write().expect("apps registry cache poisoned");
         if let Some(app) = cache.get_mut(id) {
-            app.canonical_id = canonical_id.to_owned();
+            app.group_id = group_id.to_owned();
         }
     }
 
@@ -126,14 +126,29 @@ pub(crate) async fn upgrade_legacy_app_icons(core: &CoreInner) -> Result<()> {
                         .bind(old_file)
                         .execute(&pool)
                         .await
-                        .context("failed to update upgraded app icon reference")?
+                        .context("failed to update upgraded app icon reference")?;
+                    sqlx::query(
+                        "UPDATE clipboard_app_groups SET icon_file = ? WHERE icon_file = ?",
+                    )
+                    .bind(new_file)
+                    .bind(old_file)
+                    .execute(&pool)
+                    .await
+                    .context("failed to update upgraded source group icon reference")?;
                 }
                 None => {
                     sqlx::query("UPDATE clipboard_apps SET icon_file = NULL WHERE icon_file = ?")
                         .bind(old_file)
                         .execute(&pool)
                         .await
-                        .context("failed to clear unreadable legacy app icon")?
+                        .context("failed to clear unreadable legacy app icon")?;
+                    sqlx::query(
+                        "UPDATE clipboard_app_groups SET icon_file = NULL WHERE icon_file = ?",
+                    )
+                    .bind(old_file)
+                    .execute(&pool)
+                    .await
+                    .context("failed to clear unreadable source group icon")?;
                 }
             };
         }
@@ -148,7 +163,7 @@ pub(crate) async fn upgrade_legacy_app_icons(core: &CoreInner) -> Result<()> {
 ///
 /// `registry` 命中缓存时直接复用，不抽图标；缓存未命中才从 `icon_source` 抽一次图标
 /// （抽取 256px PNG、派生多尺寸 ICO 落盘），并把结果回写缓存，让首次见到的应用后续直接命中。
-/// 未入库的应用先留空 `canonical_id`，归属由入库时按路径族/语义规则一次性确定。
+/// 未入库的应用先留空 `group_id`，所属组由入库时按路径族/语义规则一次性确定或新建。
 pub fn materialize_source(
     store: &AppIconStore,
     registry: Option<&AppsRegistry>,
@@ -173,7 +188,7 @@ pub fn materialize_source(
         });
     let now = Utc::now();
     let app = ClipboardApp {
-        canonical_id: String::new(),
+        group_id: String::new(),
         id: src.id,
         name: src.name,
         icon_file,
@@ -235,7 +250,6 @@ pub(crate) async fn delete_unreferenced_apps(
     let deleted = apps::delete_unreferenced_apps(&pool, &ids).await?;
 
     if !deleted.is_empty() {
-        // 删除代表后剩余组员会被改派代表，整体重载缓存避免留下悬空归属。
         core.apps.load_from_db(core).await?;
     }
 
@@ -264,13 +278,13 @@ fn materialize_metas(core: &CoreInner, metas: Vec<ScannedApp>) -> Vec<ClipboardA
                     }
                 }),
         };
-        let canonical_id = core
+        let group_id = core
             .apps
             .get(&meta.id)
-            .map(|existing| existing.canonical_id)
+            .map(|existing| existing.group_id)
             .unwrap_or_default();
         let app = ClipboardApp {
-            canonical_id,
+            group_id,
             id: meta.id,
             name: meta.name,
             icon_file,
@@ -291,8 +305,8 @@ async fn upsert_metas(core: &CoreInner, metas: Vec<ScannedApp>) -> Result<Vec<Cl
     let pool = core.db.pool().await;
 
     for app in &apps {
-        let canonical = apps::upsert_app(&pool, app).await?;
-        core.apps.set_canonical(&app.id, &canonical);
+        let group_id = apps::upsert_app(&pool, app).await?;
+        core.apps.set_group(&app.id, &group_id);
     }
 
     Ok(apps)
@@ -367,7 +381,7 @@ mod tests {
 
     fn app(id: &str, name: &str, icon: Option<&str>) -> ClipboardApp {
         ClipboardApp {
-            canonical_id: id.to_owned(),
+            group_id: id.to_owned(),
             id: id.to_owned(),
             name: name.to_owned(),
             icon_file: icon.map(str::to_owned),
@@ -382,7 +396,7 @@ mod tests {
         let registry = AppsRegistry::default();
         let old = app(r"C:\A\app-1.0\foo.exe", "Foo", Some("foo.ico"));
         let mut running = app(r"C:\A\app-2.0\foo.exe", "Foo", Some("foo.ico"));
-        running.canonical_id.clear();
+        running.group_id.clear();
         registry.insert_into_cache(old.clone());
         registry.insert_into_cache(running.clone());
 

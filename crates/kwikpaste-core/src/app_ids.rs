@@ -3,7 +3,7 @@
 //! 在 `app-1.2.3\` 下，每次升级都会多出一个应用 id。
 //!
 //! 已保存的 `source_app_id` 是发布过的数据契约，原样保留；归属一次确定后落在
-//! `clipboard_apps.canonical_id`（见 [`AppCanonical`]），读取时不再重算归并。
+//! `clipboard_apps.group_id`（见 [`AppCanonical`]），读取时不再重算归并。
 //! 路径族键用于新版本继承归属、以及尚不在 `clipboard_apps` 里的 id 兜底；
 //! 「平台 + 归一化名称 + 图标」用于首次入库时给换目录/换盘符的同一程序找到已有归属。
 
@@ -175,7 +175,7 @@ pub fn app_name_key(platform: Platform, name: &str) -> Option<String> {
     Some(format!("{platform}|{name}"))
 }
 
-/// 已登记 id → 归属组代表 id 的快照；未登记的 id 先按路径族找已有归属，再退化为路径族键。
+/// 已登记 id → 所属组 id 的快照；未登记的 id 先按路径族找已有归属，再退化为路径族键。
 #[derive(Clone, Debug, Default)]
 pub struct AppCanonical {
     map: HashMap<String, String>,
@@ -188,18 +188,22 @@ impl AppCanonical {
         let mut map = HashMap::with_capacity(apps.len() * 2);
         let mut families = HashMap::with_capacity(apps.len());
         for app in apps {
-            let canonical = effective_canonical(app);
-            map.insert(app.id.clone(), canonical.clone());
-            map.entry(canonical.clone()).or_insert(canonical.clone());
-            families.insert(app_family_key(&app.id), canonical);
+            // 尚未入库的应用（group_id 为空）不进入映射，由调用方按路径族兜底。
+            if app.group_id.is_empty() {
+                continue;
+            }
+            let group = app.group_id.clone();
+            map.insert(app.id.clone(), group.clone());
+            map.entry(group.clone()).or_insert(group.clone());
+            families.insert(app_family_key(&app.id), group);
         }
         Self { map, families }
     }
 
     /// 某个 id 的归属组键；未登记的 id 先按路径族继承归属，再退化为路径族键。
     pub fn key(&self, id: &str) -> String {
-        if let Some(canonical) = self.map.get(id) {
-            return canonical.clone();
+        if let Some(group) = self.map.get(id) {
+            return group.clone();
         }
         let family = app_family_key(id);
         self.families.get(&family).cloned().unwrap_or(family)
@@ -341,60 +345,30 @@ impl InitialMergeIndex {
         self.find(&app_family_key(&app.id))
     }
 
-    /// 迁移回填：给每个初始连通分量选字典序最小的 id 作代表，返回 `id -> canonical_id`。
-    pub fn canonical_map(apps: &[ClipboardApp]) -> HashMap<String, String> {
-        Self::new(apps).map_groups(apps)
-    }
-
-    fn map_groups(&self, apps: &[ClipboardApp]) -> HashMap<String, String> {
-        let mut representative: HashMap<String, String> = HashMap::new();
-        for app in apps {
-            let group = self.group_key(app);
-            representative
-                .entry(group)
-                .and_modify(|best| {
-                    if app.id < *best {
-                        *best = app.id.clone();
-                    }
-                })
-                .or_insert_with(|| app.id.clone());
-        }
-        apps.iter()
-            .map(|app| {
-                let group = self.group_key(app);
-                (app.id.clone(), representative[&group].clone())
-            })
-            .collect()
-    }
-
-    /// 新来源入库时的初始归属：先继承同路径族，再继承同「平台 + 归一化名称」的已有归属，
-    /// 都没有则自成一组。
-    pub fn canonical_for_new_app(&self, app: &ClipboardApp, existing: &[ClipboardApp]) -> String {
+    /// 新来源入库时继承的已有组 id：同路径族或同「平台 + 归一化名称 + 图标」的已有成员；
+    /// 都没有则返回 `None`，由调用方为它新建组。
+    pub fn group_for_new_app(
+        &self,
+        app: &ClipboardApp,
+        existing: &[ClipboardApp],
+    ) -> Option<String> {
         let family = app_family_key(&app.id);
         if let Some(found) = existing
             .iter()
-            .find(|other| app_family_key(&other.id) == family)
+            .find(|other| !other.group_id.is_empty() && app_family_key(&other.id) == family)
         {
-            return effective_canonical(found);
+            return Some(found.group_id.clone());
         }
-        let Some(key) = app_name_key(app.platform, &app.name) else {
-            return app.id.clone();
-        };
+        let key = app_name_key(app.platform, &app.name)?;
         existing
             .iter()
             .find(|other| {
-                app_name_key(other.platform, &other.name).as_deref() == Some(key.as_str())
+                !other.group_id.is_empty()
+                    && app_name_key(other.platform, &other.name).as_deref() == Some(key.as_str())
+                    && app.icon_file.is_some()
+                    && other.icon_file == app.icon_file
             })
-            .map(effective_canonical)
-            .unwrap_or_else(|| app.id.clone())
-    }
-}
-
-fn effective_canonical(app: &ClipboardApp) -> String {
-    if app.canonical_id.is_empty() {
-        app.id.clone()
-    } else {
-        app.canonical_id.clone()
+            .map(|other| other.group_id.clone())
     }
 }
 
@@ -428,7 +402,7 @@ mod tests {
             id: id.to_owned(),
             name: name.to_owned(),
             icon_file: icon.map(str::to_owned),
-            canonical_id: id.to_owned(),
+            group_id: id.to_owned(),
             platform,
             created_at: chrono::DateTime::UNIX_EPOCH,
             updated_at: chrono::DateTime::UNIX_EPOCH,
@@ -617,7 +591,7 @@ mod tests {
         let canonical = AppCanonical::from_apps(&[
             app(first, "Foo", Some("icon-a.ico")),
             ClipboardApp {
-                canonical_id: first.to_owned(),
+                group_id: first.to_owned(),
                 ..app(second, "Bar", Some("icon-a.ico"))
             },
         ]);
@@ -636,44 +610,37 @@ mod tests {
     }
 
     #[test]
-    fn new_app_inherits_canonical_from_existing_versions_and_semantic_match() {
+    fn new_app_inherits_group_from_existing_versions_and_semantic_match() {
         let old = app(r"C:\A\app-1.0\foo.exe", "Foo", Some("foo.ico"));
         let moved = app(r"D:\B\foo.exe", "Foo", Some("foo.ico"));
         let unrelated = app(r"E:\C\bar.exe", "Bar", Some("bar.ico"));
         let existing = vec![
             ClipboardApp {
-                canonical_id: old.id.clone(),
+                group_id: "group-1".to_owned(),
                 ..old.clone()
             },
             ClipboardApp {
-                canonical_id: old.id.clone(),
+                group_id: "group-1".to_owned(),
                 ..moved.clone()
             },
-            unrelated.clone(),
+            ClipboardApp {
+                group_id: "group-2".to_owned(),
+                ..unrelated.clone()
+            },
         ];
         let index = InitialMergeIndex::new(&existing);
 
         let upgraded = app(r"C:\A\app-2.0\FOO.exe", "Foo 2", Some("new.ico"));
         let relocated = app(r"F:\G\foo.exe", " foo ", Some("foo.ico"));
-        assert_eq!(index.canonical_for_new_app(&upgraded, &existing), old.id);
-        assert_eq!(index.canonical_for_new_app(&relocated, &existing), old.id);
+        let fresh = app(r"F:\G\other.exe", "Other", Some("other.ico"));
         assert_eq!(
-            index.canonical_for_new_app(&unrelated, &existing),
-            unrelated.id
+            index.group_for_new_app(&upgraded, &existing),
+            Some("group-1".to_owned())
         );
-    }
-
-    #[test]
-    fn canonical_map_uses_smallest_id_per_initial_group() {
-        let apps = vec![
-            app(r"D:\B\foo.exe", "Foo", Some("foo.ico")),
-            app(r"C:\A\foo.exe", "Foo", Some("foo.ico")),
-            app(r"E:\C\bar.exe", "Bar", Some("bar.ico")),
-        ];
-        let map = InitialMergeIndex::canonical_map(&apps);
-
-        assert_eq!(map[&apps[0].id], apps[1].id);
-        assert_eq!(map[&apps[1].id], apps[1].id);
-        assert_eq!(map[&apps[2].id], apps[2].id);
+        assert_eq!(
+            index.group_for_new_app(&relocated, &existing),
+            Some("group-1".to_owned())
+        );
+        assert_eq!(index.group_for_new_app(&fresh, &existing), None);
     }
 }

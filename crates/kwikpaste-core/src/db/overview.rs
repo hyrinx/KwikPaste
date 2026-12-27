@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use crate::db::items::{CleanupOutcome, DeletedRow, absorb_deleted};
-use crate::db::models::{ClipboardKind, ClipboardSubKind};
+use crate::db::models::{ClipboardApp, ClipboardKind, ClipboardSubKind};
 use crate::error::Result;
 
 /// 采集趋势覆盖的天数（含今天）。
@@ -149,13 +149,13 @@ pub struct CategoryStat {
     pub removable: u64,
 }
 
-/// 单个来源应用的记录数；`app_id = None` 汇总未取到来源应用的记录。
-/// 同一归并组的各安装版本合并成一项，名称与图标取该组固定的显示来源。
+/// 单个来源组的记录数；`group_id = None` 汇总未取到来源应用的记录。
+/// 同一归并组的各安装版本合并成一项，名称与图标取该组固定的显示快照。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceAppStat {
-    /// 组显示名称对应版本的 id；未知来源为 `None`。
-    pub app_id: Option<String>,
+    /// 来源组 id；未知来源为 `None`。
+    pub group_id: Option<String>,
     /// 合并进来的全部版本的 id，清理时整组删除；未知来源为空。
     pub app_ids: Vec<String>,
     pub name: Option<String>,
@@ -203,7 +203,7 @@ pub struct HistoryOverview {
 }
 
 /// 汇总历史记录的全部统计维度；日期按 `tz` 所在时区的自然日划分。
-/// 来源应用按 `clipboard_apps.canonical_id` 聚合，与归并页口径一致。
+/// 来源应用按 `clipboard_apps.group_id` 聚合，显示取组表固定的名称与图标快照。
 pub async fn load_history_overview<Tz: TimeZone>(
     pool: &SqlitePool,
     now: DateTime<Utc>,
@@ -353,7 +353,7 @@ struct SourceAccum {
     source_ids: Vec<String>,
 }
 
-/// 来源应用统计按归并组聚合，组名与图标取归并页同一份代表规则与手动显示覆盖。
+/// 来源应用统计按归并组聚合，组名与图标取组表固定的显示快照。
 async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
     let rows: Vec<(Option<String>, i64, i64, i64)> = sqlx::query_as(
         "SELECT source_app_id, COUNT(*), \
@@ -367,17 +367,24 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
     .context("failed to group clipboard items by source app")?;
 
     let apps = crate::db::apps::list_all_apps(pool).await?;
-    let mut canonical_by_id: HashMap<String, String> = HashMap::with_capacity(apps.len());
-    let mut members_by_group: HashMap<String, Vec<crate::db::models::ClipboardApp>> =
-        HashMap::new();
+    let groups = crate::db::apps::list_all_app_groups(pool).await?;
+    let groups_by_id: HashMap<String, crate::db::models::ClipboardAppGroup> = groups
+        .into_iter()
+        .map(|group| (group.id.clone(), group))
+        .collect();
+    let mut group_by_app: HashMap<String, String> = HashMap::with_capacity(apps.len());
+    let mut members_by_group: HashMap<String, Vec<ClipboardApp>> = HashMap::new();
     for app in &apps {
-        let key = effective_canonical(app);
-        canonical_by_id.insert(app.id.clone(), key.clone());
+        let key = if app.group_id.is_empty() {
+            app.id.clone()
+        } else {
+            app.group_id.clone()
+        };
+        group_by_app.insert(app.id.clone(), key.clone());
         members_by_group.entry(key).or_default().push(app.clone());
     }
-    let displays = crate::db::apps::load_group_display_identities(pool, &apps).await?;
 
-    let mut groups: HashMap<String, SourceAccum> = HashMap::new();
+    let mut grouped: HashMap<String, SourceAccum> = HashMap::new();
     let mut unknown: Option<(u64, u64, u64)> = None;
     for (app_id, count, bytes, removable) in rows {
         let count = non_negative(count);
@@ -387,37 +394,44 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
             unknown = Some((count, bytes, removable));
             continue;
         };
-        let key = canonical_by_id
+        let key = group_by_app
             .get(&app_id)
             .cloned()
             .unwrap_or_else(|| app_id.clone());
-        let accum = groups.entry(key).or_default();
+        let accum = grouped.entry(key).or_default();
         accum.count += count;
         accum.bytes += bytes;
         accum.removable += removable;
         accum.source_ids.push(app_id);
     }
 
-    let mut stats = Vec::with_capacity(groups.len() + usize::from(unknown.is_some()));
-    for (key, accum) in groups {
-        let members = members_by_group.get(&key).map(Vec::as_slice).unwrap_or(&[]);
-        let display = displays.get(&key).cloned();
-        let mut app_ids: Vec<String> = members.iter().map(|app| app.id.clone()).collect();
+    let mut stats = Vec::with_capacity(grouped.len() + usize::from(unknown.is_some()));
+    for (key, accum) in grouped {
+        let members = members_by_group.get(&key);
+        let mut app_ids: Vec<String> = members
+            .map(|members| members.iter().map(|app| app.id.clone()).collect())
+            .unwrap_or_default();
         for id in accum.source_ids {
             if !app_ids.iter().any(|existing| existing == &id) {
                 app_ids.push(id);
             }
         }
-        let (app_id, name, icon_file) = match display {
-            Some(display) => (
-                Some(display.name_source_id),
-                Some(display.name),
-                display.icon_file,
-            ),
-            None => (app_ids.first().cloned(), None, None),
+        let (name, icon_file) = match groups_by_id.get(&key) {
+            Some(group) => (Some(group.name.clone()), group.icon_file.clone()),
+            None => members
+                .and_then(|members| members.first())
+                .map(|app| {
+                    let name = if app.name.is_empty() {
+                        app.id.clone()
+                    } else {
+                        app.name.clone()
+                    };
+                    (Some(name), app.icon_file.clone())
+                })
+                .unwrap_or((None, None)),
         };
         stats.push(SourceAppStat {
-            app_id,
+            group_id: Some(key),
             app_ids,
             name,
             icon_file,
@@ -429,7 +443,7 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
     }
     if let Some((count, bytes, removable)) = unknown {
         stats.push(SourceAppStat {
-            app_id: None,
+            group_id: None,
             app_ids: Vec::new(),
             name: None,
             icon_file: None,
@@ -447,14 +461,6 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
     });
 
     Ok(stats)
-}
-
-fn effective_canonical(app: &crate::db::models::ClipboardApp) -> String {
-    if app.canonical_id.is_empty() {
-        app.id.clone()
-    } else {
-        app.canonical_id.clone()
-    }
 }
 
 async fn load_groups(pool: &SqlitePool) -> Result<Vec<GroupStat>> {
@@ -599,8 +605,8 @@ mod tests {
         let ts = DateTime::UNIX_EPOCH;
         crate::db::apps::upsert_app(
             pool,
-            &crate::db::models::ClipboardApp {
-                canonical_id: id.to_owned(),
+            &ClipboardApp {
+                group_id: String::new(),
                 id: id.to_owned(),
                 name: name.to_owned(),
                 icon_file: None,
@@ -732,14 +738,15 @@ mod tests {
         let overview = load_history_overview(&pool, now, &Utc).await.unwrap();
 
         assert_eq!(overview.source_apps.len(), 9);
-        assert_eq!(overview.source_apps[0].app_id.as_deref(), Some("app-7"));
+        assert!(overview.source_apps[0].group_id.is_some());
+        assert_eq!(overview.source_apps[0].app_ids, vec!["app-7"]);
         assert_eq!(overview.source_apps[0].name.as_deref(), Some("App 7"));
         assert_eq!(overview.source_apps[0].count, 8);
         assert_eq!(overview.source_apps[1].count, 7);
         let unknown = overview
             .source_apps
             .iter()
-            .find(|stat| stat.app_id.is_none())
+            .find(|stat| stat.group_id.is_none())
             .unwrap();
         assert_eq!(unknown.count, 1);
     }
@@ -856,8 +863,8 @@ mod tests {
         assert_eq!(overview.source_apps.len(), 2);
         let chatgpt = &overview.source_apps[0];
         assert_eq!(chatgpt.count, 3);
-        // 显示来源在组首次出现时固定，后续加入名称更短的版本不改已固定的名称。
-        assert_eq!(chatgpt.app_id.as_deref(), Some(old));
+        // 组显示在首次成组时固定，后续加入名称更短的版本不改已固定的名称。
+        assert!(chatgpt.group_id.is_some());
         assert_eq!(chatgpt.name.as_deref(), Some("ChatGPT old"));
         let mut ids = chatgpt.app_ids.clone();
         ids.sort();

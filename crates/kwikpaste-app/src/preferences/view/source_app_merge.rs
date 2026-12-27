@@ -1,7 +1,7 @@
 //! 「整理 → 来源归并」页签：全部来源按规则自动成组，只展示一栏最终归并结果
 //! （默认收起，点箭头展开组内路径）。自动归并不对时再手动调整：展开组内路径把某个来源拖到
 //! 另一组即可移入该组，把组内路径拖到空白处即拆出自成一组；拖动组标题到另一组则整组合并。
-//! 只改 `canonical_id`，不改历史记录。
+//! 只改 `group_id` 与组显示快照，不改历史记录。
 
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
@@ -627,8 +627,12 @@ impl Preferences {
                 let purge_pinned = group.pinned_count;
                 let menu_entity = cx.entity().downgrade();
                 let menu_group_id = group.id.clone();
-                let menu_name_source = group.name_source_id.clone();
-                let menu_icon_source = group.icon_source_id.clone();
+                let menu_group_name = group.name.clone();
+                let icon_checks: Vec<(String, bool)> = group
+                    .apps
+                    .iter()
+                    .map(|app| (app.id.clone(), app.icon_file == group.icon_file))
+                    .collect();
                 let mut member_names: Vec<(
                     String,
                     String,
@@ -663,11 +667,11 @@ impl Preferences {
                 member_names
                     .sort_by(|left, right| left.1.to_lowercase().cmp(&right.1.to_lowercase()));
                 // 子菜单只列出真正可区分的选择：名称子菜单按名称去重，图标子菜单按图标去重；
-                // 当前生效来源保留其 id，避免把「当前生效」判成别的重复项。
+                // 组显示快照与成员当前值相等的那项排在前面并打勾。
                 let name_options = distinct_display_options(
                     &member_names,
                     |(_, name, _)| name.to_lowercase(),
-                    &menu_name_source,
+                    |(_, name, _)| *name == menu_group_name,
                 );
                 let icon_options = distinct_display_options(
                     &member_names,
@@ -679,7 +683,12 @@ impl Preferences {
                             .and_then(|app| app.icon_file.clone())
                             .unwrap_or_default()
                     },
-                    &menu_icon_source,
+                    |(id, _, _)| {
+                        icon_checks
+                            .iter()
+                            .find(|(app_id, _)| app_id == id)
+                            .is_some_and(|(_, checked)| *checked)
+                    },
                 );
                 cards.push(context_menu(row, move |_, _| {
                     let mut entries: Vec<MenuEntry> = Vec::new();
@@ -697,7 +706,7 @@ impl Preferences {
                                 let entity = menu_entity.clone();
                                 let group_id = menu_group_id.clone();
                                 let source_id = id.clone();
-                                let checked = *id == menu_name_source;
+                                let checked = *name == menu_group_name;
                                 MenuItem::new(truncate(name), move |_, cx| {
                                     if checked {
                                         return;
@@ -733,7 +742,10 @@ impl Preferences {
                                 let entity = menu_entity.clone();
                                 let group_id = menu_group_id.clone();
                                 let source_id = id.clone();
-                                let checked = *id == menu_icon_source;
+                                let checked = icon_checks
+                                    .iter()
+                                    .find(|(app_id, _)| app_id == id)
+                                    .is_some_and(|(_, checked)| *checked);
                                 MenuItem::new(truncate(name), move |_, cx| {
                                     if checked {
                                         return;
@@ -869,16 +881,17 @@ impl Preferences {
     }
 }
 
-/// 从组内成员里挑出去重后的可选项：按 `key` 判断重复，重复时优先保留当前生效来源的 id；
+/// 从组内成员里挑出去重后的可选项：按 `key` 判断重复，重复时优先保留与当前组显示快照一致的那项；
 /// 返回的第三项位图原样带出，供图标子菜单显示。
-fn distinct_display_options<I, F>(
+fn distinct_display_options<I, F, P>(
     members: &[(String, String, Option<std::sync::Arc<gpui::RenderImage>>)],
     key: F,
-    current_source: &str,
+    is_current: P,
 ) -> Vec<(String, String, Option<std::sync::Arc<gpui::RenderImage>>)>
 where
     F: Fn(&(String, String, Option<std::sync::Arc<gpui::RenderImage>>)) -> I,
     I: PartialEq,
+    P: Fn(&(String, String, Option<std::sync::Arc<gpui::RenderImage>>)) -> bool,
 {
     let mut seen: Vec<(
         I,
@@ -886,9 +899,8 @@ where
     )> = Vec::new();
     for member in members {
         let next_key = key(member);
-        if let Some((existing_key, existing)) = seen.iter_mut().find(|(k, _)| *k == next_key) {
-            let _ = existing_key;
-            if &existing.0 != current_source && &member.0 == current_source {
+        if let Some((_, existing)) = seen.iter_mut().find(|(k, _)| *k == next_key) {
+            if !is_current(existing) && is_current(member) {
                 *existing = member.clone();
             }
             continue;

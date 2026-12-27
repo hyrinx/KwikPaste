@@ -24,7 +24,7 @@ pub(crate) async fn persist_and_notify(
     let mut item_to_write = item.clone();
     if let Some(src) = source_app {
         match upsert_app(&pool, src).await {
-            Ok(canonical) => core.apps.set_canonical(&src.id, &canonical),
+            Ok(group_id) => core.apps.set_group(&src.id, &group_id),
             Err(err) => {
                 log::warn!("clipboard source app upsert failed ({}): {err}", src.id);
                 item_to_write.source_app_id = None;

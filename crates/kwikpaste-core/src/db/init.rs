@@ -23,7 +23,7 @@ pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 /// 已发布（含 2.0 新增）迁移的 sha384：LF 是 macOS 检出的字节，CRLF 是 Windows 检出的字节。
 /// 用户库的 `_sqlx_migrations` 里存的就是这两种之一，对不上的话存量用户启动即失败；
 /// 跨平台覆盖导入备份时按这张表换算（[`adopt_published_checksums`]）。新增迁移要在这里补上两种值。
-pub(crate) const PUBLISHED: [(i64, &str, &str); 21] = [
+pub(crate) const PUBLISHED: [(i64, &str, &str); 22] = [
     (
         1,
         "bfa656aa68eed66f8dab5bacb9efa4bafeb11713fd417239e05f7b4c5757330fae5eafeeb138771c6d18785670c44b05",
@@ -129,6 +129,11 @@ pub(crate) const PUBLISHED: [(i64, &str, &str); 21] = [
         "518810512bd766233243dee6f69688edf60a12851a22d992254ea052a766d4065e08b2147ced6021e27d6dd4f32ddb47",
         "7bc15dbe68c13a5b1def34de317dfdbcaced1b9c9cfcb10bc20cc2ae5013b0ea37605d98624bcc49b9b8ba709e295961",
     ),
+    (
+        22,
+        "adee19c6445f4311a2816aa1552e2bb0188a28c3c1475726e82b7b37161cbb056e87104beab5e45488ff78ec15cf1992",
+        "65eaea623b61831eda65867cabed9f25607c46f94766b30440bd82f3bd4e5f9e3e3cd0a21818117d845d3147ce3f30bb",
+    ),
 ];
 
 /// 把另一个平台写下的已发布迁移校验和改成本平台的值，返回改了几条。
@@ -225,13 +230,9 @@ pub async fn init(paths: &CorePaths, max_connections: u32) -> Result<SqlitePool>
     if converted > 0 {
         log::info!("converted {converted} legacy sub_kind row(s) to the current format");
     }
-    let backfilled = crate::db::apps::backfill_app_canonical_ids(&pool).await?;
+    let backfilled = crate::db::apps::backfill_app_groups(&pool).await?;
     if backfilled > 0 {
-        log::info!("backfilled canonical_id for {backfilled} existing source app(s)");
-    }
-    let pinned = crate::db::apps::backfill_app_group_identities(&pool).await?;
-    if pinned > 0 {
-        log::info!("pinned display identity for {pinned} existing source app group(s)");
+        log::info!("assigned source app group for {backfilled} existing source app(s)");
     }
 
     log::info!("sqlite pool ready at {path:?}");

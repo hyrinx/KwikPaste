@@ -331,11 +331,11 @@ impl Preferences {
         let tokens = theme::semantic(cx);
         let known: Vec<&SourceAppStat> = apps
             .iter()
-            .filter(|stat| stat.app_id.is_some() && stat.count > 0)
+            .filter(|stat| stat.group_id.is_some() && stat.count > 0)
             .collect();
         let unknown = apps
             .iter()
-            .find(|stat| stat.app_id.is_none() && stat.count > 0);
+            .find(|stat| stat.group_id.is_none() && stat.count > 0);
         if target_rows == 0 || (known.is_empty() && unknown.is_none()) {
             return Vec::new();
         }
@@ -422,10 +422,10 @@ impl Preferences {
             .filter(|name| !name.is_empty())
             .map(SharedString::from)
             .unwrap_or_else(|| i18n::t("preferences:overview.sources.unknown"));
-        let icon = match stat.app_id {
+        let icon = match stat.group_id {
             Some(_) => self.cached_app_icon(
                 stat.icon_path.as_deref(),
-                stat.app_id.as_deref().unwrap_or_default(),
+                stat.group_id.as_deref().unwrap_or_default(),
                 rems(1.25),
                 tokens,
                 window,
@@ -449,7 +449,7 @@ impl Preferences {
                 ("size", &format_bytes(stat.bytes)),
             ],
         );
-        let scope = match stat.app_id {
+        let scope = match stat.group_id {
             Some(_) => ClearScope::SourceApp {
                 app_ids: stat.app_ids.clone(),
             },

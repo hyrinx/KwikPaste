@@ -55,9 +55,12 @@ pub struct ProtectedItemCounts {
 /// 左栏的一个最终归并组：可能同时包含自动归属与用户手动拖入的成员。
 #[derive(Debug, Clone)]
 pub struct MergeGroup {
-    /// 组代表 id（`canonical_id`）。
+    /// 独立来源组 id（`clipboard_app_groups.id`）。
     pub id: String,
+    /// 成组时固定、可手动修改的显示名称快照。
     pub name: String,
+    /// 固定显示图标的文件名快照。
+    pub icon_file: Option<String>,
     pub icon_path: Option<String>,
     /// 组内全部来源路径，按 id 升序；点击箭头展开显示。
     pub apps: Vec<ClipboardAppView>,
@@ -67,10 +70,6 @@ pub struct MergeGroup {
     pub favorite_count: i64,
     /// 组内置顶历史记录总数。
     pub pinned_count: i64,
-    /// 组显示名称当前取自哪个成员（自动选择或用户手动指定）。
-    pub name_source_id: String,
-    /// 组显示图标当前取自哪个成员。
-    pub icon_source_id: String,
 }
 
 /// 「整理 → 来源归并」页的数据：全部来源自动成组，只列一栏待手动调整。
@@ -200,29 +199,30 @@ impl Core {
             .await
     }
 
-    /// 把 `ids` 所在归并组并入 `target_id` 所在组；只改 `canonical_id`，不改历史记录。
-    /// 仅存在于内存缓存、尚未入库的运行中应用先补登记，避免拖入后静默失败。
-    pub async fn merge_source_apps(&self, target_id: String, ids: Vec<String>) -> Result<()> {
+    /// 把 `source_group_ids` 各组的全部成员并入 `target_group_id` 组；只改 `group_id`，
+    /// 保留目标组的固定显示值，源组变空后删除组行。
+    pub async fn merge_source_apps(
+        &self,
+        target_group_id: String,
+        source_group_ids: Vec<String>,
+    ) -> Result<()> {
         let core = self.clone();
         self.hop(async move {
             let pool = core.0.db.pool().await;
-            let mut targets: Vec<&str> = ids.iter().map(String::as_str).collect();
-            targets.push(target_id.as_str());
-            ensure_apps_registered(&core.0, &pool, &targets).await?;
-            merge_groups_with_best_representative(&pool, &target_id, &targets).await?;
+            crate::db::apps::merge_groups(&pool, &target_group_id, &source_group_ids).await?;
             core.0.apps.load_from_db(&core.0).await
         })
         .await
     }
 
-    /// 把单个来源应用移入 `target_id` 所在组，原组其余成员保持原组。
+    /// 把单个来源应用移入 `target_group_id` 组，原组其余成员保持原组。
     /// 与 [`Self::merge_source_apps`] 的差别：后者把来源所在的整组一起并入。
-    pub async fn move_source_app_into(&self, target_id: String, id: String) -> Result<()> {
+    pub async fn move_source_app_into(&self, target_group_id: String, id: String) -> Result<()> {
         let core = self.clone();
         self.hop(async move {
             let pool = core.0.db.pool().await;
-            ensure_apps_registered(&core.0, &pool, &[id.as_str(), target_id.as_str()]).await?;
-            crate::db::apps::move_app_into_group(&pool, &target_id, &id).await?;
+            ensure_apps_registered(&core.0, &pool, &[id.as_str()]).await?;
+            crate::db::apps::move_app_into_group(&pool, &target_group_id, &id).await?;
             core.0.apps.load_from_db(&core.0).await
         })
         .await
@@ -287,31 +287,36 @@ impl Core {
                 .await
                 .context("failed to count clipboard items per source app")
             },);
-            let (all, counts) = (known?, counts?);
-            let displays = crate::db::apps::load_group_display_identities(&pool, &all).await?;
+            let (all, counts, group_rows) = (
+                known?,
+                counts?,
+                crate::db::apps::list_all_app_groups(&pool).await?,
+            );
+            let group_by_id: HashMap<String, crate::db::models::ClipboardAppGroup> = group_rows
+                .into_iter()
+                .map(|group| (group.id.clone(), group))
+                .collect();
             let mut history_counts = HashMap::new();
             let mut protected_counts = HashMap::new();
             for (id, total, favorites, pinned) in counts {
                 history_counts.insert(id.clone(), total);
                 protected_counts.insert(id, ProtectedItemCounts { favorites, pinned });
             }
-            let assigned: Vec<ClipboardApp> = all
-                .iter()
-                .filter(|app| !app.canonical_id.is_empty())
-                .cloned()
-                .collect();
-            let canonical = AppCanonical::from_apps(&assigned);
-
             let mut by_group: HashMap<String, Vec<ClipboardApp>> = HashMap::new();
             for app in &all {
-                by_group
-                    .entry(canonical.key(&app.id))
-                    .or_default()
-                    .push(app.clone());
+                if !app.group_id.is_empty() {
+                    by_group
+                        .entry(app.group_id.clone())
+                        .or_default()
+                        .push(app.clone());
+                }
             }
 
             let mut groups = Vec::new();
-            for (key, mut members) in by_group {
+            for (group_id, mut members) in by_group {
+                let Some(group) = group_by_id.get(&group_id) else {
+                    continue;
+                };
                 members.sort_by(|left, right| {
                     history_counts
                         .get(&right.id)
@@ -320,11 +325,6 @@ impl Core {
                         .cmp(&history_counts.get(&left.id).copied().unwrap_or_default())
                         .then_with(|| left.id.cmp(&right.id))
                 });
-                let display = displays
-                    .get(&key)
-                    .cloned()
-                    .expect("group has at least one app");
-                let representative_id = key.clone();
                 let views: Vec<ClipboardAppView> = members
                     .iter()
                     .cloned()
@@ -342,20 +342,19 @@ impl Core {
                         total.pinned += counts.pinned;
                         total
                     });
-                let display_icon_path = display
+                let display_icon_path = group
                     .icon_file
                     .as_deref()
                     .and_then(|name| core.0.app_icons.icon_path(name).to_str().map(str::to_owned));
                 groups.push(MergeGroup {
-                    id: representative_id,
-                    name: display.name,
+                    id: group_id,
+                    name: group.name.clone(),
+                    icon_file: group.icon_file.clone(),
                     icon_path: display_icon_path,
                     apps: views,
                     history_count,
                     favorite_count: protected_total.favorites,
                     pinned_count: protected_total.pinned,
-                    name_source_id: display.name_source_id,
-                    icon_source_id: display.icon_source_id,
                 });
             }
             groups.sort_by(|left, right| {
@@ -374,8 +373,8 @@ impl Core {
         .await
     }
 
-    /// 手动指定某个归并组的显示名称或图标取自哪个成员。
-    /// 组显示只影响归并页展示，不改成员归属或历史记录。
+    /// 手动指定某个归并组的显示名称或图标取自哪个成员，把该成员的当前值写入组显示快照。
+    /// 组显示只影响归并展示，不改成员归属或历史记录。
     pub async fn set_source_app_group_display(
         &self,
         group_id: String,
@@ -410,56 +409,6 @@ async fn ensure_apps_registered(
         {
             crate::db::apps::upsert_app(pool, &app).await?;
         }
-    }
-    Ok(())
-}
-
-/// 合并两组的代表：在涉及的全部来源里取名称最短者作新代表（与组显示规则一致），
-/// 使组显示名与图标不因拖动方向来回跳动。
-async fn merge_groups_with_best_representative(
-    pool: &sqlx::SqlitePool,
-    target_id: &str,
-    ids: &[&str],
-) -> Result<()> {
-    let apps = crate::db::apps::list_all_apps(pool).await?;
-    let group_ids: Vec<String> = apps
-        .iter()
-        .filter(|app| {
-            app.id == target_id
-                || ids.contains(&app.id.as_str())
-                || ids.contains(&app.canonical_id.as_str())
-        })
-        .map(|app| app.id.clone())
-        .collect();
-    let target_group = apps
-        .iter()
-        .find(|app| app.id == target_id)
-        .map(|app| {
-            if app.canonical_id.is_empty() {
-                app.id.clone()
-            } else {
-                app.canonical_id.clone()
-            }
-        })
-        .unwrap_or_else(|| target_id.to_owned());
-    let best_id = crate::db::apps::representative_of(&apps, &group_ids)
-        .map(|app| app.id.clone())
-        .unwrap_or_else(|| target_id.to_owned());
-    let merged_group = apps
-        .iter()
-        .find(|app| app.id == best_id)
-        .map(|app| {
-            if app.canonical_id.is_empty() {
-                app.id.clone()
-            } else {
-                app.canonical_id.clone()
-            }
-        })
-        .unwrap_or_else(|| best_id.clone());
-    let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
-    crate::db::apps::merge_into_group(pool, &best_id, &ids).await?;
-    if target_group != merged_group {
-        crate::db::apps::move_group_display(pool, &target_group, &merged_group).await?;
     }
     Ok(())
 }
