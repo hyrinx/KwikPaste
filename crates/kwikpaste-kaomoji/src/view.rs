@@ -241,13 +241,7 @@ impl KaomojiView {
     /// 每帧推进平滑滚动：滚轮目标增量按指数衰减逼近，分类定位按补间滑向目标区块。
     fn run_motion(&mut self, window: &mut Window, _cx: &mut Context<Self>) {
         let now = Instant::now();
-        let dt = self
-            .motion
-            .last_frame
-            .map(|last| (now - last).as_secs_f32())
-            .unwrap_or(1. / 60.);
-        self.motion.last_frame = Some(now);
-        self.motion.dt = dt.clamp(0.001, 1. / 60.);
+        self.motion.advance(now);
 
         if self.motion.wheel.abs() > 0.5 {
             self.scroll_to.cancel();

@@ -32,6 +32,23 @@ impl Default for Motion {
     }
 }
 
+impl Motion {
+    /// 推进到 `now`：记录本帧时长（秒，钳在 0.001..=1/60，首帧按 1/60）。
+    pub fn advance(&mut self, now: Instant) -> f32 {
+        self.dt = frame_dt(&mut self.last_frame, now);
+        self.dt
+    }
+}
+
+/// 推进帧时间：把 `last_frame` 更新为 `now`，返回本帧时长（秒，钳在 0.001..=1/60，首帧按 1/60）。
+pub fn frame_dt(last_frame: &mut Option<Instant>, now: Instant) -> f32 {
+    let dt = last_frame
+        .map(|last| (now - last).as_secs_f32())
+        .unwrap_or(1. / 60.);
+    *last_frame = Some(now);
+    dt.clamp(0.001, 1. / 60.)
+}
+
 /// 平滑滚动档位对应的时间常数；关闭时返回 `None`（不拦截滚轮，走原生滚动）。
 pub fn wheel_tau(speed: SmoothScroll) -> Option<f32> {
     match speed {
@@ -163,7 +180,22 @@ fn save_file(path: &Path, json: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+
+    #[test]
+    fn frame_steps_clamp_to_a_60hz_range() {
+        let now = Instant::now();
+        let mut motion = Motion::default();
+        assert_eq!(motion.advance(now), 1. / 60.);
+
+        motion.last_frame = Some(now - Duration::from_secs(1));
+        assert_eq!(motion.advance(now), 1. / 60.);
+
+        motion.last_frame = Some(now);
+        assert_eq!(motion.advance(now), 0.001);
+    }
 
     #[test]
     fn record_and_toggle_deduplicate_and_respect_limit() {

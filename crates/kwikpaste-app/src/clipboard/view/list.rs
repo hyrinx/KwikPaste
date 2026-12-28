@@ -43,7 +43,8 @@ use kwikpaste_core::{
     clipboard::{FileCategory, SnippetKind, email_icon_url, favicon_key},
     events::ItemMetaChange,
     ops::{ReorderAnchor, ReorderSection},
-    settings::{MouseAction, MouseKey, PanelAction, Settings, SmoothScroll, effective_panel_keys},
+    picker::{eased_step, frame_dt, wheel_tau},
+    settings::{MouseAction, MouseKey, PanelAction, Settings, effective_panel_keys},
 };
 use kwikpaste_ui::{
     ListScrollbar, TextAreaInput, close_dialog, context_menu, dismiss_menu,
@@ -1085,13 +1086,8 @@ impl ClipboardList {
     /// 平滑滚轮、平滑 reveal、跑分驱动：按剩余距离 ×(1−e^{−dt/τ}) 逐帧滚动。
     fn run_motion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = Instant::now();
-        let dt = self
-            .motion
-            .last_frame
-            .map(|last| (now - last).as_secs_f32())
-            .unwrap_or(1. / 60.);
-        self.motion.last_frame = Some(now);
-        self.motion.dt = dt.clamp(0.001, 1. / 60.);
+        let dt = frame_dt(&mut self.motion.last_frame, now);
+        self.motion.dt = dt;
         let fraction = 1. - (-self.motion.dt / TAU_S).exp();
 
         if let Some(bench) = self.bench.clone()
@@ -2297,26 +2293,6 @@ impl ClipboardList {
                 .h(current.size.height)
                 .when(!self.layout.seamless, |bg| bg.rounded(theme::radius::LG)),
         )
-    }
-}
-
-/// 滚轮平滑滚动各档的缓动时间常数（秒），约 3τ 走完一格；关闭时为 `None`，每格直接跳到位。
-fn wheel_tau(speed: SmoothScroll) -> Option<f32> {
-    match speed {
-        SmoothScroll::Off => None,
-        SmoothScroll::Fast => Some(0.030),
-        SmoothScroll::Standard => Some(0.070),
-        SmoothScroll::Slow => Some(0.120),
-    }
-}
-
-/// 指数缓动的一步；不足 1 px 时直接走完，免得尾巴拖很久。
-fn eased_step(remaining: f32, fraction: f32) -> f32 {
-    let step = remaining * fraction;
-    if step.abs() < 1. {
-        remaining.signum() * remaining.abs().min(1.)
-    } else {
-        step
     }
 }
 
