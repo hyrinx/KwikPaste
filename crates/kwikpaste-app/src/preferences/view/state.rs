@@ -7,13 +7,6 @@ impl Preferences {
     pub(super) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = core_host::core(cx).map_or_else(Settings::default, |core| core.settings());
         let icons = cx.new(|_| KpImageCache::with_capacity(128));
-        let pause_apps_search = TextInput::new(
-            i18n::t("preferences:shortcutsPage.pauseApps.searchPlaceholder"),
-            window,
-            cx,
-        );
-        let pause_apps_search_subscription =
-            pause_apps_search.on_change(cx, |_, _, cx| cx.notify());
         let search = TextInput::new(i18n::t("preferences:search.placeholder"), window, cx);
         let search_subscription = search.on_event_in(window, cx, |this, event, _, cx| {
             use kwikpaste_ui::TextInputEvent;
@@ -461,8 +454,6 @@ impl Preferences {
             auto_group_apps: Vec::new(),
             all_apps: Vec::new(),
             running_apps: Vec::new(),
-            pause_apps_search,
-            _pause_apps_search_subscription: pause_apps_search_subscription,
             tag_colors,
             group_bar_layout,
             auto_start_registered: false,

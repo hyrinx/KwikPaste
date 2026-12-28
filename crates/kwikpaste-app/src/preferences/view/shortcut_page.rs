@@ -1560,69 +1560,9 @@ impl Preferences {
         )
     }
 
-    /// 应用选择的候选列表：实时检测到的运行中应用，加上设置里已勾选的应用。
-    /// 数据库里其余未勾选的来源不展示，避免历史来源占满列表；已勾选但未运行的应用从已知
-    /// 应用里补名称与图标，查不到时由 id 派生。
-    fn selectable_apps(
-        &self,
-        selected_ids: &[String],
-        cx: &App,
-    ) -> Vec<kwikpaste_core::ops::ClipboardAppView> {
-        use kwikpaste_core::db::models::Platform;
-        use kwikpaste_core::ops::ClipboardAppView;
-
-        let mut apps = self.running_apps.clone();
-        let canonical = self.app_canonical(cx);
-        for id in selected_ids {
-            if apps
-                .iter()
-                .any(|app| app_ids::same_app_with(&canonical, &app.id, id))
-            {
-                continue;
-            }
-            let app = self
-                .all_apps
-                .iter()
-                .find(|app| app.id.as_str() == id.as_str())
-                .or_else(|| {
-                    self.all_apps
-                        .iter()
-                        .find(|app| app_ids::same_app_with(&canonical, &app.id, id))
-                })
-                .cloned()
-                .unwrap_or_else(|| {
-                    let tail = id.rsplit(['/', '\\']).next().unwrap_or(id);
-                    ClipboardAppView {
-                        id: id.clone(),
-                        name: tail
-                            .strip_suffix(".exe")
-                            .or_else(|| tail.strip_suffix(".EXE"))
-                            .unwrap_or(tail)
-                            .to_owned(),
-                        icon_file: None,
-                        icon_path: None,
-                        platform: if cfg!(target_os = "macos") {
-                            Platform::Macos
-                        } else {
-                            Platform::Windows
-                        },
-                        created_at: chrono::DateTime::UNIX_EPOCH,
-                        updated_at: chrono::DateTime::UNIX_EPOCH,
-                    }
-                });
-            apps.push(app);
-        }
-        apps.sort_by(|left, right| {
-            left.name
-                .to_lowercase()
-                .cmp(&right.name.to_lowercase())
-                .then_with(|| left.id.cmp(&right.id))
-        });
-        apps
-    }
-
     /// 内嵌应用选择：把应用列表直接摊在设置页里，勾选或点名称即写回对应的设置路径，
-    /// 不再弹窗。停用快捷键、换行合并、来源排除都只列实时进程与已保存的应用；搜索框按名称或路径过滤。
+    /// 不再弹窗。停用快捷键、换行合并、来源排除都只列实时进程与已保存的选择；
+    /// 「添加应用」按钮放在标题行右侧，见 [`Self::render_inline_apps_add_button`]。
     pub(super) fn render_inline_apps(
         &self,
         setting_id: &'static str,
@@ -1630,20 +1570,14 @@ impl Preferences {
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let tokens = theme::semantic(cx);
-        let adder = cx.entity().downgrade();
-        let query = self.pause_apps_search.value(cx);
         let selected = match setting_id {
             "capture.mergeLinesApps" => &self.settings.clipboard.capture.merge_lines_app_ids,
             "source.excludedApps" => &self.settings.clipboard.filters.excluded_app_ids,
             _ => &self.settings.shortcuts.pause_app_ids,
         };
-        let apps = self.selectable_apps(selected, cx);
-        let filtered: Vec<_> = apps
-            .iter()
-            .filter(|app| app_matches_query(app, &query))
-            .collect();
         let canonical = self.app_canonical(cx);
-        let rows = filtered.iter().enumerate().map(|(index, app)| {
+        let apps = selectable_apps(&self.running_apps, &self.all_apps, selected, &canonical);
+        let rows = apps.iter().enumerate().map(|(index, app)| {
             let id = app.id.clone();
             let name = if app.name.is_empty() {
                 id.clone()
@@ -1745,19 +1679,21 @@ impl Preferences {
                 .text_color(tokens.text.muted)
                 .child(text::words("shortcutsPage", "pauseApps.empty"))
                 .into_any_element()
-        } else if filtered.is_empty() {
-            div()
-                .px(space(3.))
-                .py(space(3.))
-                .kp_text(TextSize::Xs)
-                .text_color(tokens.text.muted)
-                .child(text::words("shortcutsPage", "pauseApps.noMatch"))
-                .into_any_element()
         } else {
             list_tile(tokens).children(rows).into_any_element()
         };
-        let add = Button::new(
-            "pause-apps-add",
+        div().w_full().child(body).into_any_element()
+    }
+
+    /// 内嵌应用列表标题行右侧的「添加应用」：选一个应用文件加入候选并勾选。
+    pub(super) fn render_inline_apps_add_button(
+        &self,
+        setting_id: &'static str,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let adder = cx.entity().downgrade();
+        Button::new(
+            format!("inline-apps-add-{setting_id}"),
             i18n::t("preferences:schema.settings.source.appTransfer.addApp"),
         )
         .small()
@@ -1790,27 +1726,8 @@ impl Preferences {
                 });
             })
             .detach();
-        });
-        div()
-            .flex()
-            .flex_col()
-            .w_full()
-            .gap(space(2.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(space(2.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Input::new(&self.pause_apps_search)),
-                    )
-                    .child(add),
-            )
-            .child(body)
-            .into_any_element()
+        })
+        .into_any_element()
     }
 
     /// 勾选/取消一个应用，写回该设置对应的应用列表；取消是移除该应用的所有安装版本。

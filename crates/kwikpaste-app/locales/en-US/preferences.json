@@ -1842,9 +1842,7 @@
       }
     },
     "pauseApps": {
-      "noMatch": "No matching apps",
-      "empty": "No apps to show",
-      "searchPlaceholder": "Search by app name or path"
+      "empty": "No apps to show"
     },
     "panel": {
       "cardClick": "Mouse clicks on cards are set in “{{tab}}”",

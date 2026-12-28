@@ -975,6 +975,22 @@ impl Preferences {
             control
         };
         if self.settings_detail == Some(setting.id) {
+            if matches!(setting.control, Control::AppExclusion) {
+                return div()
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .gap(space(3.))
+                    .child(
+                        div()
+                            .flex()
+                            .w_full()
+                            .justify_end()
+                            .child(self.render_inline_apps_add_button(setting.id, cx)),
+                    )
+                    .child(control)
+                    .into_any_element();
+            }
             return control;
         }
         let tokens = theme::semantic(cx);
@@ -991,9 +1007,20 @@ impl Preferences {
             Control::SourceAppMerge => true,
             _ => setting.control.full_width(),
         };
-        let label = row_label(title, description, tokens)
-            .when(full_width, |label| label.w_full())
-            .into_any_element();
+        let header = row_label(title, description, tokens).when(full_width, |label| label.w_full());
+        let label = if matches!(setting.control, Control::AppExclusion) {
+            div()
+                .flex()
+                .w_full()
+                .items_start()
+                .justify_between()
+                .gap(space(3.))
+                .child(header)
+                .child(self.render_inline_apps_add_button(setting.id, cx))
+                .into_any_element()
+        } else {
+            header.into_any_element()
+        };
         let row = row_frame(first, tokens)
             .when(full_width, |row| {
                 row.flex_col().items_start().gap(space(3.))

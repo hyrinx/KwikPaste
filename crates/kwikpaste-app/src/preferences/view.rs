@@ -65,8 +65,8 @@ pub(crate) use shortcut_rules::{
     shortcut_conflicts, shortcut_conflicts_with_settings, shortcut_from_keystroke,
     shortcut_recorder_button,
 };
-pub(super) use source_apps::app_matches_query;
 use source_apps::{SourceAppsDialog, add_app_button};
+pub(in crate::preferences) use source_apps::{pick_and_add_app, selectable_apps};
 use widgets::*;
 pub(super) use widgets::{
     double_tap_controls, double_tap_side_dropdown, row_frame, row_label,
@@ -200,8 +200,6 @@ struct Preferences {
     all_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
     /// 实时检测到的运行中应用；渲染停用规则时再并入 settings 中已勾选的项。
     running_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
-    pause_apps_search: TextInput,
-    _pause_apps_search_subscription: Subscription,
     /// 分类标签颜色输入框，按标签种类索引。
     tag_colors: std::collections::HashMap<TagKind, TextInput>,
     /// 「分组」页签的内置与自定义分组双列面板。

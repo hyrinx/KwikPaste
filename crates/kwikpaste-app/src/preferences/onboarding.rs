@@ -12,8 +12,8 @@ use gpui::{
 use kwikpaste_core::app_ids;
 use kwikpaste_core::settings::Settings;
 use kwikpaste_ui::{
-    Button, ButtonSize, Checkbox, Input, KpStyled as _, ScrollArea, Select, SelectOption,
-    SelectState, Switch, TextInput, kinsoku_wrap,
+    Button, ButtonSize, Checkbox, IconName, KpStyled as _, ScrollArea, Select, SelectOption,
+    SelectState, Switch, kinsoku_wrap,
     theme::{self, TextSize, space},
 };
 use serde_json::json;
@@ -80,6 +80,7 @@ struct Onboarding {
     settings: Settings,
     has_permissions: bool,
     source_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
+    running_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
     recording: Option<&'static str>,
     focus: FocusHandle,
     scroll: ScrollHandle,
@@ -94,7 +95,6 @@ struct Onboarding {
     _subscriptions: Vec<Subscription>,
     finishing: bool,
     icons: Entity<KpImageCache>,
-    app_search: TextInput,
 }
 
 impl Onboarding {
@@ -112,14 +112,28 @@ impl Onboarding {
         };
         let entity = cx.entity().downgrade();
         if let Some(core) = core_host::core(cx).cloned() {
-            cx.spawn(async move |_, cx| match core.list_all_apps().await {
-                Ok(source_apps) => {
-                    let _ = entity.update(cx, |this, cx| {
-                        this.source_apps = source_apps;
-                        cx.notify();
-                    });
-                }
-                Err(error) => log::warn!("could not load onboarding source apps: {error:#}"),
+            cx.spawn(async move |_, cx| {
+                let (all, running) =
+                    futures::future::join(core.list_all_apps(), core.list_running_apps()).await;
+                let all = match all {
+                    Ok(apps) => apps,
+                    Err(error) => {
+                        log::warn!("could not load onboarding source apps: {error:#}");
+                        return;
+                    }
+                };
+                let running = match running {
+                    Ok(apps) => apps,
+                    Err(error) => {
+                        log::warn!("could not load onboarding running apps: {error:#}");
+                        return;
+                    }
+                };
+                let _ = entity.update(cx, |this, cx| {
+                    this.source_apps = all;
+                    this.running_apps = running;
+                    cx.notify();
+                });
             })
             .detach();
         }
@@ -169,12 +183,6 @@ impl Onboarding {
         }
         let icons = cx.new(|_| KpImageCache::with_capacity(128));
         subscriptions.push(cx.observe(&icons, |_, _, cx| cx.notify()));
-        let app_search = TextInput::new(
-            i18n::t("preferences:schema.settings.source.appTransfer.searchPlaceholder"),
-            window,
-            cx,
-        );
-        subscriptions.push(app_search.on_change(cx, |_, _, cx| cx.notify()));
         // 录制时按键只送到根节点：切到别的应用或焦点移到别的控件，就结束录制、恢复全局热键。
         let focus = cx.focus_handle();
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
@@ -192,6 +200,7 @@ impl Onboarding {
             settings,
             has_permissions,
             source_apps: Vec::new(),
+            running_apps: Vec::new(),
             recording: None,
             focus,
             scroll: ScrollHandle::new(),
@@ -203,7 +212,6 @@ impl Onboarding {
             _subscriptions: subscriptions,
             finishing: false,
             icons,
-            app_search,
         }
     }
 
@@ -806,17 +814,22 @@ impl Onboarding {
             .into_any_element()
     }
 
-    /// 忽略应用：浅灰列表块里每行一个应用，勾选框、应用图标和应用名，下面一行灰色小字是路径。
+    /// 忽略应用：与偏好页的内嵌应用选择同一逻辑，只列实时运行中的应用与已勾选的应用；
+    /// 浅灰列表块里每行一个应用，勾选框、应用图标和应用名，下面一行灰色小字是路径。
     fn render_ignore_apps(&self, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let entity = cx.entity().downgrade();
         let tokens = theme::semantic(cx);
-        let query = self.app_search.value(cx);
-        let visible_apps: Vec<_> = self
-            .source_apps
-            .iter()
-            .filter(|app| view::app_matches_query(app, &query))
-            .collect();
-        let icon_states: Vec<_> = visible_apps
+        let canonical = core_host::core(cx)
+            .map(|core| core.app_canonical())
+            .unwrap_or_default();
+        let apps = view::selectable_apps(
+            &self.running_apps,
+            &self.source_apps,
+            &self.settings.clipboard.filters.excluded_app_ids,
+            &canonical,
+        );
+        let empty = apps.is_empty();
+        let icon_states: Vec<_> = apps
             .iter()
             .map(|app| {
                 app_icon_element(
@@ -829,99 +842,137 @@ impl Onboarding {
                 )
             })
             .collect();
-        let rows =
-            visible_apps
-                .into_iter()
-                .zip(icon_states)
-                .enumerate()
-                .map(|(index, (app, icon))| {
-                    let id = app.id.clone();
-                    let name = if app.name.is_empty() {
-                        id.clone()
-                    } else {
-                        app.name.clone()
+        let rows = apps
+            .iter()
+            .zip(icon_states)
+            .enumerate()
+            .map(|(index, (app, icon))| {
+                let id = app.id.clone();
+                let name = if app.name.is_empty() {
+                    id.clone()
+                } else {
+                    app.name.clone()
+                };
+                let checked = app_ids::contains_app_with(
+                    &canonical,
+                    &self.settings.clipboard.filters.excluded_app_ids,
+                    &id,
+                );
+                let path = (!app.name.is_empty()).then(|| id.clone());
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(space(0.5))
+                    .px(space(4.))
+                    .py(space(2.5))
+                    .when(index > 0, |row| {
+                        row.border_t_1().border_color(tokens.border.divider)
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(space(2.))
+                            .child(
+                                Checkbox::new(format!("onboarding-ignore-{id}"))
+                                    .accessibility_label(name.clone())
+                                    .checked(checked)
+                                    .on_change({
+                                        let entity = entity.clone();
+                                        let id = id.clone();
+                                        move |checked, _, cx| {
+                                            if let Some(entity) = entity.upgrade() {
+                                                entity.update(cx, |this, cx| {
+                                                    this.set_excluded_app(id.clone(), checked, cx);
+                                                });
+                                            }
+                                        }
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .id(format!("onboarding-ignore-label-{index}"))
+                                    .flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .items_center()
+                                    .gap(space(2.))
+                                    .cursor_pointer()
+                                    .on_click({
+                                        let entity = entity.clone();
+                                        move |_, _, cx| {
+                                            if let Some(entity) = entity.upgrade() {
+                                                entity.update(cx, |this, cx| {
+                                                    this.set_excluded_app(id.clone(), !checked, cx);
+                                                });
+                                            }
+                                        }
+                                    })
+                                    .child(icon)
+                                    .child(div().min_w_0().truncate().child(name)),
+                            ),
+                    )
+                    .children(path.map(|path| {
+                        // 与应用名左对齐（16 px 方框、20 px 图标及其间距）。
+                        div()
+                            .pl(space(13.))
+                            .kp_text(TextSize::Xs)
+                            .text_color(tokens.text.muted)
+                            .truncate()
+                            .child(path)
+                    }))
+                    .into_any_element()
+            });
+        let body = if empty {
+            div()
+                .px(space(4.))
+                .py(space(3.))
+                .kp_text(TextSize::Xs)
+                .text_color(tokens.text.muted)
+                .child(i18n::t("onboarding:ignoreApps.empty"))
+                .into_any_element()
+        } else {
+            self.surface_card(cx).children(rows).into_any_element()
+        };
+        let add_app = Button::new(
+            "onboarding-add-ignored-app",
+            i18n::t("preferences:schema.settings.source.appTransfer.addApp"),
+        )
+        .small()
+        .ghost()
+        .with_icon(IconName::Plus)
+        .on_click({
+            let entity = entity.clone();
+            move |_, window, cx| {
+                let window_handle = window.window_handle();
+                let Some(core) = core_host::core(cx).cloned() else {
+                    return;
+                };
+                let prompt = view::pick_and_add_app(core, window_handle, cx);
+                let entity = entity.clone();
+                cx.spawn(async move |cx| {
+                    let Some(app) = prompt.await else {
+                        return;
                     };
-                    let canonical = core_host::core(cx)
-                        .map(|core| core.app_canonical())
-                        .unwrap_or_default();
-                    let checked = app_ids::contains_app_with(
-                        &canonical,
-                        &self.settings.clipboard.filters.excluded_app_ids,
-                        &id,
-                    );
-                    let path = (!app.name.is_empty()).then(|| id.clone());
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(space(0.5))
-                        .px(space(4.))
-                        .py(space(2.5))
-                        .when(index > 0, |row| {
-                            row.border_t_1().border_color(tokens.border.divider)
-                        })
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(space(2.))
-                                .child(
-                                    Checkbox::new(format!("onboarding-ignore-{id}"))
-                                        .accessibility_label(name.clone())
-                                        .checked(checked)
-                                        .on_change({
-                                            let entity = entity.clone();
-                                            let id = id.clone();
-                                            move |checked, _, cx| {
-                                                if let Some(entity) = entity.upgrade() {
-                                                    entity.update(cx, |this, cx| {
-                                                        this.set_excluded_app(
-                                                            id.clone(),
-                                                            checked,
-                                                            cx,
-                                                        );
-                                                    });
-                                                }
-                                            }
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .id(format!("onboarding-ignore-label-{index}"))
-                                        .flex()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .items_center()
-                                        .gap(space(2.))
-                                        .cursor_pointer()
-                                        .on_click({
-                                            let entity = entity.clone();
-                                            move |_, _, cx| {
-                                                if let Some(entity) = entity.upgrade() {
-                                                    entity.update(cx, |this, cx| {
-                                                        this.set_excluded_app(
-                                                            id.clone(),
-                                                            !checked,
-                                                            cx,
-                                                        );
-                                                    });
-                                                }
-                                            }
-                                        })
-                                        .child(icon)
-                                        .child(div().min_w_0().truncate().child(name)),
-                                ),
-                        )
-                        .children(path.map(|path| {
-                            // 与应用名左对齐（16 px 方框、20 px 图标及其间距）。
-                            div()
-                                .pl(space(13.))
-                                .kp_text(TextSize::Xs)
-                                .text_color(tokens.text.muted)
-                                .truncate()
-                                .child(path)
-                        }))
-                        .into_any_element()
-                });
+                    let _ =
+                        entity.update(cx, |this, cx| {
+                            let canonical = core_host::core(cx)
+                                .map(|core| core.app_canonical())
+                                .unwrap_or_default();
+                            if let Some(known) = this.source_apps.iter_mut().find(|known| {
+                                app_ids::same_app_with(&canonical, &known.id, &app.id)
+                            }) {
+                                *known = app.clone();
+                            } else {
+                                this.source_apps.push(app.clone());
+                            }
+                            this.set_excluded_app(app.id.clone(), true, cx);
+                            cx.notify();
+                        });
+                })
+                .detach();
+            }
+        });
         div()
             .flex()
             .flex_col()
@@ -933,23 +984,29 @@ impl Onboarding {
                     cx,
                 )
                 .child(
-                    div().flex().child(
-                        Button::new(
-                            "onboarding-open-preferences",
-                            i18n::t("onboarding:ignoreApps.manage"),
-                        )
-                        .small()
-                        .link()
-                        .on_click(|_, _, cx| {
-                            if let Err(error) = crate::preferences::open(cx) {
-                                log::warn!("could not open preferences from onboarding: {error:#}");
-                            }
-                        }),
-                    ),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(space(2.))
+                        .child(add_app)
+                        .child(
+                            Button::new(
+                                "onboarding-open-preferences",
+                                i18n::t("onboarding:ignoreApps.manage"),
+                            )
+                            .small()
+                            .link()
+                            .on_click(|_, _, cx| {
+                                if let Err(error) = crate::preferences::open(cx) {
+                                    log::warn!(
+                                        "could not open preferences from onboarding: {error:#}"
+                                    );
+                                }
+                            }),
+                        ),
                 ),
             )
-            .child(Input::new(&self.app_search))
-            .child(self.surface_card(cx).children(rows))
+            .child(body)
             .into_any_element()
     }
 

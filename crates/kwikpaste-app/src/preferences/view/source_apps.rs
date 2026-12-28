@@ -29,6 +29,66 @@ pub(in crate::preferences) fn app_matches_query(
         || app.id.to_lowercase().contains(&query)
 }
 
+/// 内嵌应用列表的候选：实时运行中的应用，加上设置里已勾选的应用（用于取消勾选）。
+/// 数据库里其余未勾选的来源不展示，避免历史来源占满列表；已勾选但未运行的应用从已知
+/// 应用里补名称与图标，查不到时由 id 派生，最后按名称排序。
+pub(in crate::preferences) fn selectable_apps(
+    running: &[kwikpaste_core::ops::ClipboardAppView],
+    known: &[kwikpaste_core::ops::ClipboardAppView],
+    selected_ids: &[String],
+    canonical: &app_ids::AppCanonical,
+) -> Vec<kwikpaste_core::ops::ClipboardAppView> {
+    use kwikpaste_core::db::models::Platform;
+    use kwikpaste_core::ops::ClipboardAppView;
+
+    let mut apps = running.to_vec();
+    for id in selected_ids {
+        if apps
+            .iter()
+            .any(|app| app_ids::same_app_with(canonical, &app.id, id))
+        {
+            continue;
+        }
+        let app = known
+            .iter()
+            .find(|app| app.id.as_str() == id.as_str())
+            .or_else(|| {
+                known
+                    .iter()
+                    .find(|app| app_ids::same_app_with(canonical, &app.id, id))
+            })
+            .cloned()
+            .unwrap_or_else(|| {
+                let tail = id.rsplit(['/', '\\']).next().unwrap_or(id);
+                ClipboardAppView {
+                    id: id.clone(),
+                    name: tail
+                        .strip_suffix(".exe")
+                        .or_else(|| tail.strip_suffix(".EXE"))
+                        .unwrap_or(tail)
+                        .to_owned(),
+                    icon_file: None,
+                    icon_path: None,
+                    platform: if cfg!(target_os = "macos") {
+                        Platform::Macos
+                    } else {
+                        Platform::Windows
+                    },
+                    created_at: chrono::DateTime::UNIX_EPOCH,
+                    updated_at: chrono::DateTime::UNIX_EPOCH,
+                }
+            });
+        apps.push(app);
+    }
+    apps.sort_by(|left, right| {
+        left.name
+            .to_lowercase()
+            .cmp(&right.name.to_lowercase())
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    apps
+}
+
 impl SourceAppsDialog {
     pub(super) fn new(
         apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
@@ -181,7 +241,7 @@ impl Render for SourceAppsDialog {
 }
 
 /// 选一个应用文件并登记到应用列表；取消或不是应用时返回 `None`（失败弹提示）。
-pub(super) fn pick_and_add_app(
+pub(in crate::preferences) fn pick_and_add_app(
     core: kwikpaste_core::Core,
     window_handle: gpui::AnyWindowHandle,
     cx: &mut App,

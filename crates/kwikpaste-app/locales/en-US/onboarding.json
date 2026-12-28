@@ -29,6 +29,7 @@
   },
   "ignoreApps": {
     "description": "Content copied in the checked apps is not recorded. Good for password managers and key tools.",
+    "empty": "No apps to show",
     "manage": "Manage in Preferences",
     "title": "Set Ignored Apps"
   },
