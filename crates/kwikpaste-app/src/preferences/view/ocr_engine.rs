@@ -15,8 +15,8 @@ use kwikpaste_ui::{
 use kwikpaste_updater::extensions::{ExtensionStatus, OperationState};
 
 use super::extensions::{Action, status_text};
-use super::{Preferences, row_frame, text};
-use crate::i18n;
+use super::{Preferences, row_frame};
+use crate::{format::format_bytes, i18n};
 
 /// 从轻到重；顺序就是界面上的顺序。
 pub(super) const TIERS: [&str; 3] = ["ocr-tiny", "ocr-small", "ocr-medium"];
@@ -83,7 +83,7 @@ impl Preferences {
                 (
                     Some(i18n::t_args(
                         "preferences:ocrEngine.download",
-                        &[("size", &text::format_bytes(catalog.size))],
+                        &[("size", &format_bytes(catalog.size))],
                     )),
                     Some(Action::Install),
                 )

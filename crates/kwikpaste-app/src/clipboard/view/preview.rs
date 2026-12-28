@@ -45,12 +45,13 @@ use crate::{
                 SNIPPET_CHIP_PADDING_X, SNIPPET_PART_GAP, SNIPPETS_MAX_HEIGHT, SNIPPETS_PADDING_Y,
                 TEXT_PADDING_X, TEXT_ROW_HEIGHT, TRANSLATION_BAR_HEIGHT,
                 TRANSLATION_BODY_MAX_HEIGHT, TRANSLATION_PADDING_BOTTOM, WORDS_BAR_HEIGHT,
-                WordSelection, format_bytes, utf16_range, wheel_zoom,
+                WordSelection, utf16_range, wheel_zoom,
             },
             translation::{language_name, provider_name},
         },
         source::{Preview, PreviewPayload, PreviewTextView},
     },
+    format::format_bytes,
     i18n::{t, t_args, t_count},
     platform::window_drag::WindowDragArea as _,
 };
@@ -1266,7 +1267,7 @@ impl PreviewPanel {
             .map(|(file, icon_state)| {
                 let size_label = file
                     .size
-                    .map(|size| SharedString::from(format_bytes(size)))
+                    .map(|size| SharedString::from(format_bytes(size.max(0) as u64)))
                     .or_else(|| file.is_dir.then(|| t("preview:file.folder")))
                     .unwrap_or_default();
                 let path = if file.exists {
@@ -1365,7 +1366,7 @@ fn image_meta(payload: &PreviewPayload) -> SharedString {
     };
     let size = payload
         .size
-        .map(|size| format!(" · {}", format_bytes(size)))
+        .map(|size| format!(" · {}", format_bytes(size.max(0) as u64)))
         .unwrap_or_default();
 
     SharedString::from(format!("{dimensions}{size} · {}", t("preview:image.hint")))

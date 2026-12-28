@@ -14,8 +14,8 @@ use kwikpaste_ui::{
 use kwikpaste_updater::extensions::{ExtensionStatus, OperationState};
 
 use super::ocr_engine::{TIERS, busy};
-use super::{PrefIcon, Preferences, TabId, row_frame, section_block, setting_row, text};
-use crate::{i18n, platform::updater};
+use super::{PrefIcon, Preferences, TabId, row_frame, section_block, setting_row};
+use crate::{format::format_bytes, i18n, platform::updater};
 
 #[derive(Clone, Copy)]
 pub(super) enum Action {
@@ -517,7 +517,7 @@ fn metadata(status: &ExtensionStatus) -> Option<SharedString> {
             status
                 .catalog
                 .as_ref()
-                .map(|catalog| text::format_bytes(catalog.size).into())
+                .map(|catalog| format_bytes(catalog.size).into())
         })
 }
 

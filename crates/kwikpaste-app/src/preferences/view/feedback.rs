@@ -18,9 +18,10 @@ use kwikpaste_ui::{
 
 use super::{Preferences, form_field, list_tile};
 use crate::{
-    clipboard, i18n,
+    clipboard,
+    format::format_bytes,
+    i18n,
     platform::feedback::{self, FeedbackDraft, FeedbackError},
-    preferences::text,
 };
 
 /// 「正在发送」提示的 key：发送结束时原地换成结果。
@@ -261,7 +262,7 @@ impl FeedbackDialog {
                             .flex_none()
                             .kp_text(TextSize::Xs)
                             .text_color(tokens.text.secondary)
-                            .child(text::format_bytes(attachment.text.len() as u64)),
+                            .child(format_bytes(attachment.text.len() as u64)),
                     ),
             );
             if let Some(expanded) = expanded {

@@ -1,6 +1,7 @@
 //! 可能减少记录的设置先合并、预演、确认，最后才写入。手动清理与设置保存不能并发。
 
 use super::*;
+use crate::format::format_bytes;
 use kwikpaste_core::{clipboard::CleanupPreview, settings::History};
 use serde_json::Value;
 
@@ -95,7 +96,7 @@ fn cleanup_confirm(preview: &CleanupPreview, save: bool) -> ConfirmSpec {
     .join(" · ");
     let freed = i18n::t_args(
         "preferences:cleanupConfirm.freed",
-        &[("size", &text::format_bytes(preview.freed_bytes))],
+        &[("size", &format_bytes(preview.freed_bytes))],
     );
     let mut protected = i18n::t("preferences:cleanupConfirm.content").to_string();
     if preview.storage_blocked {
@@ -534,7 +535,7 @@ impl Preferences {
                         Ok(Some(Toast::success(i18n::t_count(
                             "preferences:maintenance.cacheDone",
                             report.removed_files as i64,
-                            &[("size", &text::format_bytes(bytes))],
+                            &[("size", &format_bytes(bytes))],
                         ))))
                     }
                     // 失效文件清理依赖本地 core 尚未提供的预览/移除 API，裁剪后降级为空操作。
@@ -565,7 +566,7 @@ impl Preferences {
                         Ok(Some(Toast::success(i18n::t_count(
                             "preferences:maintenance.historyDone",
                             report.removed as i64,
-                            &[("size", &text::format_bytes(report.freed_bytes))],
+                            &[("size", &format_bytes(report.freed_bytes))],
                         ))))
                     }
                     _ => Ok(None),

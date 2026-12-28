@@ -624,22 +624,6 @@ pub fn utf16_range(text: &str, start: u32, end: u32) -> Range<usize> {
     byte_start.min(byte_end)..byte_end
 }
 
-/// 字节数的显示：1024 进位，10 以下保留一位小数。
-pub fn format_bytes(value: i64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut size = value.max(0) as f64;
-    let mut unit = 0;
-    while size >= 1024. && unit < UNITS.len() - 1 {
-        size /= 1024.;
-        unit += 1;
-    }
-    let digits = if unit == 0 || size >= 10. { 0 } else { 1 };
-    format!(
-        "{size:.digits$} {}",
-        UNITS.get(unit).copied().unwrap_or("B")
-    )
-}
-
 /// 选词：按下的词决定这一笔是勾选还是取消，拖过的区间跟着变。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WordSelection {
@@ -1090,13 +1074,6 @@ mod tests {
         assert_eq!(&text[utf16_range(text, 2, 4)], "😀");
         assert_eq!(&text[utf16_range(text, 4, 5)], "b");
         assert_eq!(utf16_range(text, 9, 12), text.len()..text.len());
-    }
-
-    #[test]
-    fn bytes_read_like_1x() {
-        assert_eq!(format_bytes(512), "512 B");
-        assert_eq!(format_bytes(1536), "1.5 KB");
-        assert_eq!(format_bytes(20 * 1024 * 1024), "20 MB");
     }
 
     #[test]

@@ -18,11 +18,7 @@ use kwikpaste_ui::{
 };
 
 use super::{Preferences, category_label};
-use crate::{
-    app_icon::app_icon_element,
-    i18n,
-    preferences::{icons::PrefIcon, text::format_bytes},
-};
+use crate::{app_icon::app_icon_element, format::format_bytes, i18n, preferences::icons::PrefIcon};
 
 /// 排行行的悬停分组名：行内的清理按钮跟着整行显隐。
 const ROW_GROUP: &str = "overview-row";

@@ -1,6 +1,7 @@
 //! 导出弹框：加密备份包与可读导出（Excel / Markdown）共用同一个入口。
 
 use super::*;
+use crate::format::format_bytes;
 
 /// 导出弹框的两种产物：可完整恢复的 `.kwikpastebak` 备份包，或给人看的 Excel / Markdown。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -370,7 +371,7 @@ async fn export_backup_file(
                 "commands:messages.backupExported",
                 &[
                     ("count", &result.item_count.to_string()),
-                    ("size", &text::format_bytes(result.total_bytes)),
+                    ("size", &format_bytes(result.total_bytes)),
                 ],
             ))
         }

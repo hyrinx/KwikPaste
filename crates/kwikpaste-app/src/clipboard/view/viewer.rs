@@ -32,13 +32,13 @@ use super::{
 use crate::{
     clipboard::{
         model::{
-            preview::format_bytes,
             shortcut,
             viewer::{self, Camera, decode_size, decoded_fits, rotated},
             viewer_text::{Placement, Point, TextLayer},
         },
         source::ClipboardSource,
     },
+    format::format_bytes,
     i18n::t,
 };
 
@@ -789,7 +789,7 @@ impl ImageViewer {
             parts.push(extension.to_string_lossy().to_uppercase());
         }
         if let Some(bytes) = original.bytes {
-            parts.push(format_bytes(i64::try_from(bytes).unwrap_or(i64::MAX)));
+            parts.push(format_bytes(bytes));
         }
         if self.images.len() > 1 {
             parts.push(format!("{} / {}", self.index + 1, self.images.len()));

@@ -4,6 +4,7 @@
 mod app_icon;
 mod clipboard;
 mod core_host;
+mod format;
 mod gallery;
 mod health;
 mod i18n;
