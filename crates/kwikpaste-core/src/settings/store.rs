@@ -251,15 +251,7 @@ fn load_from_disk(path: &Path) -> Option<(Settings, SettingsLoadReport)> {
     match fs::read_to_string(path) {
         Ok(content) => {
             let (mut settings, report) = lenient::parse(&content);
-            settings.clipboard.window.add_link_to_released_group_bar();
-            settings.clipboard.window.add_video_to_released_group_bar();
-            settings
-                .clipboard
-                .window
-                .add_document_to_released_group_bar();
-            settings.clipboard.window.add_cloud_to_released_group_bar();
-            settings.clipboard.window.add_email_to_released_group_bar();
-            settings.clipboard.window.normalize_open_selection();
+            settings.clipboard.window.migrate_legacy();
             Some((settings, report))
         }
         Err(err) => {
@@ -295,14 +287,12 @@ fn write_atomic(path: &Path, settings: &impl serde::Serialize) -> Result<()> {
 /// 读一份完整设置文件（覆盖导入用）：整份严格解析并校验，不做逐字段回落。
 pub(crate) fn read_replacement(path: &Path) -> Result<Settings> {
     let content = fs::read_to_string(path).with_context(|| format!("failed to read {path:?}"))?;
-    let mut next: Settings = serde_json::from_str(&content)
+    let mut raw: serde_json::Value = serde_json::from_str(&content)
         .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings file: {err}")))?;
-    next.clipboard.window.add_link_to_released_group_bar();
-    next.clipboard.window.add_video_to_released_group_bar();
-    next.clipboard.window.add_document_to_released_group_bar();
-    next.clipboard.window.add_cloud_to_released_group_bar();
-    next.clipboard.window.add_email_to_released_group_bar();
-    next.clipboard.window.normalize_open_selection();
+    lenient::migrate_group_bar_cursor(&mut raw);
+    let mut next: Settings = serde_json::from_value(raw)
+        .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings file: {err}")))?;
+    next.clipboard.window.migrate_legacy();
 
     validate_settings(&next)?;
     Ok(next)
@@ -643,6 +633,47 @@ mod tests {
             store.snapshot().clipboard.window.group_bar,
             [Text, Favorite]
         );
+        Ok(())
+    }
+
+    // 旧 bool 标记折算成单一游标；推进后保存只写新字段，旧字段不再落盘。
+    #[test]
+    fn group_bar_migration_cursor_replaces_legacy_flags() -> anyhow::Result<()> {
+        use crate::settings::GroupBarEntry::{Email, Image, Link, Text};
+        use crate::settings::GroupBarMigration;
+
+        let fixture = crate::testing::Fixture::new();
+        let config = fixture.paths.config_dir()?;
+        std::fs::create_dir_all(&config)?;
+        let released = serde_json::json!({"clipboard": {"window": {
+            "groupBar": ["favorite", "text", "image", "files", "link"],
+            "groupBarKnowsLink": true
+        }}});
+        std::fs::write(config.join("settings.json"), serde_json::to_vec(&released)?)?;
+
+        let store = SettingsStore::new(&fixture.paths, None)?;
+        assert_eq!(
+            store.snapshot().clipboard.window.group_bar,
+            [Text, Image, Link, Email]
+        );
+        assert_eq!(
+            store.snapshot().clipboard.window.group_bar_migrated,
+            GroupBarMigration::Done
+        );
+        store.update(serde_json::json!({}))?;
+        let disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(config.join("settings.json"))?)?;
+        let window = &disk["clipboard"]["window"];
+        assert_eq!(window["groupBarMigrated"], "done");
+        for key in [
+            "groupBarKnowsLink",
+            "groupBarKnowsVideo",
+            "groupBarKnowsDocument",
+            "groupBarKnowsCloud",
+            "groupBarKnowsEmail",
+        ] {
+            assert!(window.get(key).is_none(), "{key} should not be persisted");
+        }
         Ok(())
     }
 

@@ -1238,26 +1238,9 @@ pub struct Window {
     pub select_group_on_open: String,
     /// 分组栏「全部」之后显示的内置按钮及顺序；不在列表里的不显示。
     pub group_bar: Vec<GroupBarEntry>,
-    /// `group_bar` 由认识「链接」的版本保存过。2.0.9 写的文件没有这个字段，读入时补一次链接，
-    /// 见 [`Window::add_link_to_released_group_bar`]。
-    #[serde(default)]
-    pub group_bar_knows_link: bool,
-    /// `group_bar` 由认识「视频」的版本保存过。2.0.x 写的文件没有这个字段，读入时补一次视频，
-    /// 见 [`Window::add_video_to_released_group_bar`]。
-    #[serde(default)]
-    pub group_bar_knows_video: bool,
-    /// `group_bar` 由认识「文档」的版本保存过。旧版本写的文件没有这个字段，读入时补一次文档，
-    /// 见 [`Window::add_document_to_released_group_bar`]。
-    #[serde(default)]
-    pub group_bar_knows_document: bool,
-    /// `group_bar` 由认识「网盘」的版本保存过。旧版本写的文件没有这个字段，读入时补一次网盘，
-    /// 见 [`Window::add_cloud_to_released_group_bar`]。
-    #[serde(default)]
-    pub group_bar_knows_cloud: bool,
-    /// `group_bar` 由认识「邮箱」且默认精简内置分组的版本保存过；旧文件读入时归一一次，
-    /// 见 [`Window::add_email_to_released_group_bar`]。
-    #[serde(default)]
-    pub group_bar_knows_email: bool,
+    /// 分组栏历史迁移游标：旧版用五个 `groupBarKnows*` 布尔标记进度，读入时折算到这里，
+    /// 保存后只留这一个字段。见 [`Window::migrate_group_bar`]。
+    pub group_bar_migrated: GroupBarMigration,
     /// 隐藏窗口轻量化：剪贴板窗口隐藏后进入 dormant，非剪贴板窗口空闲后释放 WebView。
     pub lightweight_mode: bool,
     /// 非剪贴板窗口隐藏后释放 WebView 的空闲秒数。
@@ -1276,11 +1259,7 @@ impl Default for Window {
             select_category_on_open: WindowOpenCategorySelection::All,
             select_group_on_open: WINDOW_OPEN_SELECTION_ALL.to_owned(),
             group_bar: GroupBarEntry::DEFAULTS.to_vec(),
-            group_bar_knows_link: true,
-            group_bar_knows_video: true,
-            group_bar_knows_document: true,
-            group_bar_knows_cloud: true,
-            group_bar_knows_email: true,
+            group_bar_migrated: GroupBarMigration::Done,
             lightweight_mode: true,
             idle_destroy_seconds: 60,
         }
@@ -1304,79 +1283,88 @@ impl Window {
         self.select_group_on_open = WINDOW_OPEN_SELECTION_ALL.to_owned();
     }
 
-    /// 2.0.9 保存的分组栏还没有「链接」：列表仍是当时的默认时补到末尾，改过的留给用户在外观页勾选。
-    /// 只补这一次，之后用户隐藏链接不会再补回来。
-    pub(crate) fn add_link_to_released_group_bar(&mut self) {
-        if self.group_bar_knows_link {
-            return;
+    /// 按游标顺序推进分组栏历史迁移：列表仍是当时的默认时替换，用户改过的原样保留。
+    pub(crate) fn migrate_group_bar(&mut self) {
+        while self.group_bar_migrated.done_count() < GroupBarMigration::STAGES {
+            let (before, after) = GROUP_BAR_MIGRATIONS[self.group_bar_migrated.done_count()];
+            if self.group_bar == before {
+                self.group_bar = after.to_vec();
+            }
+            self.group_bar_migrated =
+                GroupBarMigration::from_done_count(self.group_bar_migrated.done_count() + 1);
         }
-
-        use GroupBarEntry::{Favorite, Files, Image, Link, Text};
-        if self.group_bar == [Favorite, Text, Image, Files] {
-            self.group_bar.push(Link);
-        }
-        self.group_bar_knows_link = true;
     }
 
-    /// 认识「视频」之前的版本保存的分组栏没有视频：列表仍是当时的默认时补到末尾，改过的留给用户在
-    /// 外观页勾选。只补这一次，之后用户隐藏视频不会再补回来。
-    pub(crate) fn add_video_to_released_group_bar(&mut self) {
-        if self.group_bar_knows_video {
-            return;
-        }
-
-        use GroupBarEntry::{Favorite, Files, Image, Link, Text, Video};
-        if self.group_bar == [Favorite, Text, Image, Files, Link] {
-            self.group_bar.push(Video);
-        }
-        self.group_bar_knows_video = true;
-    }
-
-    /// 认识「文档」之前的版本保存的分组栏没有文档：列表仍是当时的默认时补到末尾，改过的留给用户在
-    /// 外观页勾选。只补这一次，之后用户隐藏文档不会再补回来。
-    pub(crate) fn add_document_to_released_group_bar(&mut self) {
-        if self.group_bar_knows_document {
-            return;
-        }
-
-        use GroupBarEntry::{Document, Favorite, Files, Image, Link, Text, Video};
-        if self.group_bar == [Favorite, Text, Image, Files, Link, Video] {
-            self.group_bar.push(Document);
-        }
-        self.group_bar_knows_document = true;
-    }
-
-    /// 认识「网盘」之前的版本保存的分组栏没有网盘：列表仍是当时的默认时补到末尾，改过的留给用户在
-    /// 外观页勾选。只补这一次，之后用户隐藏网盘不会再补回来。
-    pub(crate) fn add_cloud_to_released_group_bar(&mut self) {
-        if self.group_bar_knows_cloud {
-            return;
-        }
-
-        use GroupBarEntry::{Cloud, Document, Favorite, Files, Image, Link, Text, Video};
-        if self.group_bar == [Favorite, Text, Image, Files, Link, Video, Document] {
-            self.group_bar.push(Cloud);
-        }
-        self.group_bar_knows_cloud = true;
-    }
-
-    /// 旧版本默认把全部内置分组放在分组栏上；从这个版本起默认只显示收藏、文本、图片、链接、邮箱，
-    /// 其余内置分组默认隐藏（偏好设置里仍全部列出）。读到的仍是旧默认（八项全在）时收敛为精简默认；
-    /// 用户改过的配置原样保留。
-    pub(crate) fn add_email_to_released_group_bar(&mut self) {
-        if self.group_bar_knows_email {
-            return;
-        }
-
-        use GroupBarEntry::{Cloud, Document, Favorite, Files, Image, Link, Text, Video};
-        const LEGACY_DEFAULT: [GroupBarEntry; 8] =
-            [Favorite, Text, Image, Files, Link, Video, Document, Cloud];
-        if self.group_bar == LEGACY_DEFAULT {
-            self.group_bar = GroupBarEntry::DEFAULTS.to_vec();
-        }
-        self.group_bar_knows_email = true;
+    /// 读盘后统一归一化旧口径：分组栏历史迁移与打开时选中项收敛。
+    pub(crate) fn migrate_legacy(&mut self) {
+        self.migrate_group_bar();
+        self.normalize_open_selection();
     }
 }
+
+/// 分组栏历史迁移游标：`done_count()` 是已应用的阶段数，`Done` 表示全部完成。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[repr(u8)]
+pub enum GroupBarMigration {
+    Link = 0,
+    Video,
+    Document,
+    Cloud,
+    Email,
+    #[default]
+    Done,
+}
+
+impl GroupBarMigration {
+    /// 历史迁移阶段总数；新增阶段时在末尾追加，并同步 [`GROUP_BAR_MIGRATIONS`]。
+    pub const STAGES: usize = 5;
+
+    /// 已应用的阶段数（0..=5）。
+    pub fn done_count(self) -> usize {
+        self as usize
+    }
+
+    /// 从已应用阶段数还原游标；超出范围视为已完成。
+    pub fn from_done_count(count: usize) -> Self {
+        match count {
+            0 => Self::Link,
+            1 => Self::Video,
+            2 => Self::Document,
+            3 => Self::Cloud,
+            4 => Self::Email,
+            _ => Self::Done,
+        }
+    }
+}
+
+/// 各迁移阶段的（迁移前默认列表，迁移后列表），顺序与 [`GroupBarMigration`] 一致。
+const GROUP_BAR_MIGRATIONS: [(&[GroupBarEntry], &[GroupBarEntry]); GroupBarMigration::STAGES] = {
+    use GroupBarEntry::{Cloud, Document, Favorite, Files, Image, Link, Text, Video};
+
+    [
+        (
+            &[Favorite, Text, Image, Files],
+            &[Favorite, Text, Image, Files, Link],
+        ),
+        (
+            &[Favorite, Text, Image, Files, Link],
+            &[Favorite, Text, Image, Files, Link, Video],
+        ),
+        (
+            &[Favorite, Text, Image, Files, Link, Video],
+            &[Favorite, Text, Image, Files, Link, Video, Document],
+        ),
+        (
+            &[Favorite, Text, Image, Files, Link, Video, Document],
+            &[Favorite, Text, Image, Files, Link, Video, Document, Cloud],
+        ),
+        (
+            &[Favorite, Text, Image, Files, Link, Video, Document, Cloud],
+            &GroupBarEntry::DEFAULTS,
+        ),
+    ]
+};
 
 /// 鼠标滚轮的平滑滚动：关闭时每格直接跳到位，其余档位越慢过渡越长。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]

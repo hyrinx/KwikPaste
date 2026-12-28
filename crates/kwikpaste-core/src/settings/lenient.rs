@@ -49,6 +49,7 @@ pub(super) fn parse(content: &str) -> (Settings, SettingsLoadReport) {
     };
 
     migrate_mouse_bindings(&mut raw);
+    migrate_group_bar_cursor(&mut raw);
 
     let mut custom_fallbacks = Vec::new();
     // 逐条丢弃不可执行规则，避免坏规则重置其他设置或阻止后续无关设置保存。
@@ -198,6 +199,45 @@ fn migrate_mouse_bindings(raw: &mut Value) {
     let bindings = MouseBindings::from_legacy(auto_paste, middle_click, mouse_trigger);
     if let Ok(value) = serde_json::to_value(bindings) {
         content.insert("mouseBindings".to_owned(), value);
+    }
+}
+
+/// 旧版用五个 `groupBarKnows*` 布尔标记分组栏迁移进度；折算成单调游标并从原始 JSON 移除，
+/// 保存时只写新字段。已有新游标的配置直接沿用，不再读旧布尔。
+pub(super) fn migrate_group_bar_cursor(raw: &mut Value) {
+    const LEGACY_FLAGS: [&str; 5] = [
+        "groupBarKnowsLink",
+        "groupBarKnowsVideo",
+        "groupBarKnowsDocument",
+        "groupBarKnowsCloud",
+        "groupBarKnowsEmail",
+    ];
+
+    let Some(window) = raw
+        .get_mut("clipboard")
+        .and_then(Value::as_object_mut)
+        .and_then(|clipboard| clipboard.get_mut("window"))
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    let known = if window.contains_key("groupBarMigrated") {
+        LEGACY_FLAGS.len()
+    } else {
+        LEGACY_FLAGS
+            .iter()
+            .take_while(|key| window.get(**key).and_then(Value::as_bool) == Some(true))
+            .count()
+    };
+    for key in LEGACY_FLAGS {
+        window.remove(key);
+    }
+    if !window.contains_key("groupBarMigrated") {
+        if let Ok(cursor) =
+            serde_json::to_value(super::model::GroupBarMigration::from_done_count(known))
+        {
+            window.insert("groupBarMigrated".to_owned(), cursor);
+        }
     }
 }
 
