@@ -13,7 +13,10 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
     prelude::FluentBuilder as _, px,
 };
-use kwikpaste_core::settings::{AutoPaste, SmoothScroll};
+use kwikpaste_core::{
+    picker::{self, ClickAction, Motion, WHEEL_LINE, eased_step, wheel_tau},
+    settings::{AutoPaste, SmoothScroll},
+};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, MenuEntry, MenuItem, ScrollArea,
     TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
@@ -36,47 +39,6 @@ const SECTION_STRIDE: usize = 1000;
 const DEFAULT_CONTENT_PADDING: f32 = 12.;
 /// 平滑滚动的基准时间常数（秒）：与剪贴板列表、表情视图同一套动画参数。
 const TAU_S: f32 = 0.030;
-/// 滚轮一行的距离（设计 px）：与 Chromium 在 Windows 上相同（100/3 px）。
-const WHEEL_LINE: f32 = 100. / 3.;
-
-/// 平滑滚动的每帧状态：滚轮目标增量的剩余量与上帧时间。
-struct Motion {
-    /// 还没滚完的滚轮增量（px）。
-    wheel: f32,
-    last_frame: Option<Instant>,
-    /// 上一帧的时长（秒），钳到 1/60。
-    dt: f32,
-}
-
-impl Default for Motion {
-    fn default() -> Self {
-        Self {
-            wheel: 0.,
-            last_frame: None,
-            dt: 1. / 60.,
-        }
-    }
-}
-
-/// 平滑滚动档位对应的时间常数；关闭时返回 `None`（不拦截滚轮，走原生滚动）。
-fn wheel_tau(speed: SmoothScroll) -> Option<f32> {
-    match speed {
-        SmoothScroll::Off => None,
-        SmoothScroll::Fast => Some(0.030),
-        SmoothScroll::Standard => Some(0.070),
-        SmoothScroll::Slow => Some(0.120),
-    }
-}
-
-/// 本帧推进剩余增量的比例，剩最后不足 1px 时直接到位。
-fn eased_step(remaining: f32, fraction: f32) -> f32 {
-    let step = remaining * fraction;
-    if step.abs() < 1. {
-        remaining.signum() * remaining.abs().min(1.)
-    } else {
-        step
-    }
-}
 
 /// 颜文字视图发给宿主的事件。
 #[derive(Clone, Debug)]
@@ -138,13 +100,6 @@ impl From<&str> for RuntimeCell {
     fn from(text: &str) -> Self {
         Self::resolve(text)
     }
-}
-
-/// 一次点击要执行的动作。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ClickAction {
-    Paste,
-    Copy,
 }
 
 /// 一个分类区块（或搜索结果区块）。
@@ -342,10 +297,6 @@ impl KaomojiView {
     }
 
     /// 一次点击在当前设置下的动作；`None` 表示这次点击不触发任何动作。
-    fn click_action(&self, click_count: usize) -> Option<ClickAction> {
-        click_action(self.auto_paste, click_count)
-    }
-
     /// 记录一次使用：置顶去重并落盘，然后通知宿主执行粘贴。
     fn pick(&mut self, text: SharedString, cx: &mut Context<Self>) {
         self.recent = recent::record(&self.paths.recent, &text);
@@ -671,23 +622,6 @@ impl KaomojiView {
     }
 }
 
-/// 点击在当前设置下的动作（与剪贴板条目的 [`AutoPaste`] 共用同一份语义）。
-fn click_action(auto_paste: AutoPaste, click_count: usize) -> Option<ClickAction> {
-    let double = click_count >= 2;
-    match auto_paste {
-        AutoPaste::Disabled => None,
-        AutoPaste::SingleClickPaste => Some(ClickAction::Paste),
-        AutoPaste::SingleClickCopy => Some(ClickAction::Copy),
-        AutoPaste::DoubleClickPaste | AutoPaste::DoubleClickView if double => {
-            Some(ClickAction::Paste)
-        }
-        AutoPaste::DoubleClickCopy if double => Some(ClickAction::Copy),
-        AutoPaste::DoubleClickPaste | AutoPaste::DoubleClickView | AutoPaste::DoubleClickCopy => {
-            None
-        }
-    }
-}
-
 /// 搜索匹配：查询词为小写；匹配文本、名称、关键词、分类名与拼音。
 fn matches_query(item: &KaomojiItem, lowered_query: &str) -> bool {
     item.search_text.contains(lowered_query)
@@ -759,7 +693,7 @@ fn chip_element(
                 .border_color(tokens.border.default)
         })
         .on_click(cx.listener(move |view, event: &ClickEvent, _, cx| {
-            let Some(action) = view.click_action(event.click_count()) else {
+            let Some(action) = picker::click_action(view.auto_paste, event.click_count()) else {
                 return;
             };
             match action {
@@ -980,7 +914,9 @@ impl Render for KaomojiView {
 
 #[cfg(test)]
 mod tests {
-    use super::{ClickAction, RuntimeCell, click_action, matches_query};
+    use kwikpaste_core::picker::{ClickAction, click_action};
+
+    use super::{RuntimeCell, matches_query};
     use crate::data::{KaomojiCategoryId, data};
     use kwikpaste_core::settings::AutoPaste;
 

@@ -13,7 +13,10 @@ use gpui::{
     Render, Role, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, canvas, div, list, prelude::FluentBuilder as _, px,
 };
-use kwikpaste_core::settings::{AutoPaste, EmojiCellStroke, SmoothScroll};
+use kwikpaste_core::{
+    picker::{self, ClickAction, Motion, WHEEL_LINE, eased_step, wheel_tau},
+    settings::{AutoPaste, EmojiCellStroke, SmoothScroll},
+};
 use kwikpaste_ui::{
     Glyph, Icon, IconButtonLook as Look, IconName, KpStyled as _, ListScrollbar, MenuEntry,
     MenuItem, TooltipExt as _, context_menu, has_dialog, icon_button, menu_open,
@@ -37,51 +40,10 @@ const CELL_GAP: f32 = 4.;
 const ROW: f32 = 40.;
 /// 平滑滚动的基准时间常数（秒）：与剪贴板列表同一套动画参数。
 const TAU_S: f32 = 0.030;
-/// 滚轮一行的距离（设计 px）：与 Chromium 在 Windows 上相同（100/3 px）。
-const WHEEL_LINE: f32 = 100. / 3.;
 /// 一列占用的步长。
 const CELL_STEP: f32 = CELL + CELL_GAP;
 /// 网格左右内边距默认值：与面板内容列一致（12），宿主按剪贴板列表风格同步。
 const DEFAULT_CONTENT_PADDING: f32 = 12.;
-
-/// 平滑滚动的每帧状态：滚轮目标增量的剩余量与上帧时间（与剪贴板列表同款）。
-struct Motion {
-    /// 还没滚完的滚轮增量（px）。
-    wheel: f32,
-    last_frame: Option<Instant>,
-    /// 上一帧的时长（秒），钳到 1/60。
-    dt: f32,
-}
-
-impl Default for Motion {
-    fn default() -> Self {
-        Self {
-            wheel: 0.,
-            last_frame: None,
-            dt: 1. / 60.,
-        }
-    }
-}
-
-/// 平滑滚动档位对应的时间常数；关闭时返回 `None`（不拦截滚轮，走原生滚动）。
-fn wheel_tau(speed: SmoothScroll) -> Option<f32> {
-    match speed {
-        SmoothScroll::Off => None,
-        SmoothScroll::Fast => Some(0.030),
-        SmoothScroll::Standard => Some(0.070),
-        SmoothScroll::Slow => Some(0.120),
-    }
-}
-
-/// 本帧推进剩余增量的比例，并在剩最后不足 1px 时直接到位。
-fn eased_step(remaining: f32, fraction: f32) -> f32 {
-    let step = remaining * fraction;
-    if step.abs() < 1. {
-        remaining.signum() * remaining.abs().min(1.)
-    } else {
-        step
-    }
-}
 
 /// 表情视图发给宿主的事件。
 #[derive(Clone, Debug)]
@@ -145,13 +107,6 @@ impl From<String> for RuntimeCell {
     fn from(glyph: String) -> Self {
         Self::resolve(&glyph)
     }
-}
-
-/// 一次点击要执行的动作。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ClickAction {
-    Paste,
-    Copy,
 }
 
 /// 整体滚动列表的一行：分类标题或一排格子。
@@ -772,24 +727,6 @@ impl EmojiView {
 
     /// 一次点击在当前设置下的动作；`None` 表示这次点击不触发任何动作。
     ///
-    /// 与剪贴板条目的 [`kwikpaste_core::settings::AutoPaste`] 共用同一份语义：单击 / 双击
-    /// 决定触发时机，「查看」在表情页没有对应窗口，按粘贴处理。
-    fn click_action(&self, click_count: usize) -> Option<ClickAction> {
-        let double = click_count >= 2;
-        match self.auto_paste {
-            AutoPaste::Disabled => None,
-            AutoPaste::SingleClickPaste => Some(ClickAction::Paste),
-            AutoPaste::SingleClickCopy => Some(ClickAction::Copy),
-            AutoPaste::DoubleClickPaste | AutoPaste::DoubleClickView if double => {
-                Some(ClickAction::Paste)
-            }
-            AutoPaste::DoubleClickCopy if double => Some(ClickAction::Copy),
-            AutoPaste::DoubleClickPaste
-            | AutoPaste::DoubleClickView
-            | AutoPaste::DoubleClickCopy => None,
-        }
-    }
-
     /// 把整体列表构建成行：搜索时是单一结果区块，否则是各分类区块连续排列（空区块跳过）。
     fn build_rows(&self, columns: usize, _cx: &App) -> Vec<Row> {
         let texts = texts::texts(_cx);
@@ -1596,7 +1533,7 @@ fn cell_element(
     let element = element
         .on_click(cx.listener(move |view, event: &ClickEvent, _, cx| {
             // 单击 / 双击的时机与动作跟剪贴板条目共用同一份设置。
-            let Some(action) = view.click_action(event.click_count()) else {
+            let Some(action) = picker::click_action(view.auto_paste, event.click_count()) else {
                 return;
             };
             match action {
