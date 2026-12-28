@@ -6,10 +6,6 @@ use kwikpaste_core::{
     settings::{AutoGroupRule, paths::AUTO_GROUP_RULES},
 };
 
-fn words(key: &str) -> gpui::SharedString {
-    i18n::t(&format!("preferences:autoGroup.{key}"))
-}
-
 /// 规则行里的应用名：优先取已知应用的名称，取不到时用 exe 文件名或 bundle id。
 fn app_label(id: &str, apps: &[ClipboardAppView], canonical: &app_ids::AppCanonical) -> String {
     if let Some(app) = apps
@@ -98,7 +94,10 @@ impl Preferences {
                     .groups
                     .iter()
                     .find(|group| group.id == rule.group_id)
-                    .map_or_else(|| words("missingGroup"), |group| group.name.clone().into());
+                    .map_or_else(
+                        || text::words("autoGroup", "missingGroup"),
+                        |group| group.name.clone().into(),
+                    );
                 let hint = i18n::t_args("preferences:autoGroup.claimed", &[("group", &group)]);
                 rule.app_ids
                     .iter()
@@ -126,7 +125,10 @@ impl Preferences {
                     .groups
                     .iter()
                     .find(|group| group.id == rule.group_id)
-                    .map_or_else(|| words("missingGroup"), |group| group.name.clone().into());
+                    .map_or_else(
+                        || text::words("autoGroup", "missingGroup"),
+                        |group| group.name.clone().into(),
+                    );
                 let apps = rule
                     .app_ids
                     .iter()
@@ -173,9 +175,9 @@ impl Preferences {
         let add = entity.clone();
         rule_list::rule_list(
             tokens,
-            words("empty"),
+            text::words("autoGroup", "empty"),
             rows,
-            Button::new("auto-group-add", words("add"))
+            Button::new("auto-group-add", text::words("autoGroup", "add"))
                 .small()
                 .with_icon(IconName::Plus)
                 .on_click(move |_, window, cx| {
@@ -221,7 +223,7 @@ fn open_rule_editor(
     let saved_apps = list;
     rule_list::run_rule_dialog(
         parent,
-        words(if editing { "edit" } else { "add" }),
+        text::words("autoGroup", if editing { "edit" } else { "add" }),
         editor,
         |editor, cx| {
             editor.submitted = true;
@@ -322,13 +324,14 @@ impl Render for RuleEditor {
         let tokens = theme::semantic(cx);
         let entity = cx.entity().downgrade();
         let source = self.source.clone();
-        let error = (self.submitted && !self.is_valid(cx)).then(|| words("required"));
+        let error =
+            (self.submitted && !self.is_valid(cx)).then(|| text::words("autoGroup", "required"));
         div()
             .flex()
             .flex_col()
             .gap(space(3.))
             .child(form_field(
-                words("group"),
+                text::words("autoGroup", "group"),
                 div()
                     .flex()
                     .items_center()
@@ -336,12 +339,12 @@ impl Render for RuleEditor {
                     .child(
                         div().flex_1().min_w_0().child(
                             Select::new(&self.group)
-                                .placeholder(words("pickGroup"))
-                                .accessibility_label(words("group")),
+                                .placeholder(text::words("autoGroup", "pickGroup"))
+                                .accessibility_label(text::words("autoGroup", "group")),
                         ),
                     )
                     .child(
-                        Button::new("auto-group-new-group", words("newGroup"))
+                        Button::new("auto-group-new-group", text::words("autoGroup", "newGroup"))
                             .with_icon(IconName::Plus)
                             .on_click(move |_, window, cx| {
                                 let entity = entity.clone();
@@ -362,7 +365,7 @@ impl Render for RuleEditor {
                 tokens,
             ))
             .child(form_field(
-                words("apps"),
+                text::words("autoGroup", "apps"),
                 self.apps.clone().into_any_element(),
                 tokens,
             ))

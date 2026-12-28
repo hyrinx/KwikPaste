@@ -9,14 +9,6 @@ use kwikpaste_core::settings::{
 };
 use kwikpaste_ui::{MenuEntry, MenuItem, MenuTrigger};
 
-fn words(key: &str) -> gpui::SharedString {
-    i18n::t(&format!("preferences:shortcutsPage.{key}"))
-}
-
-fn words_args(key: &str, args: &[(&str, &str)]) -> gpui::SharedString {
-    i18n::t_args(&format!("preferences:shortcutsPage.{key}"), args)
-}
-
 /// 一个全局功能可以挂的触发方式。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Trigger {
@@ -610,7 +602,11 @@ impl Preferences {
                     };
                 chip(format!("{mods}…0"), look, tokens)
             } else {
-                chip(words("chips.quickPasteOff"), ChipLook::Unset, tokens)
+                chip(
+                    text::words("shortcutsPage", "chips.quickPasteOff"),
+                    ChipLook::Unset,
+                    tokens,
+                )
             };
             return vec![chip.into_any_element()];
         }
@@ -632,7 +628,8 @@ impl Preferences {
                     combo_keys(value, look, tokens)
                 }
                 Trigger::DoubleTap => chip(
-                    words_args(
+                    text::words_args(
+                        "shortcutsPage",
                         "chips.doubleTap",
                         &[("key", &double_tap_key_label(shortcuts.double_tap.key))],
                     ),
@@ -640,7 +637,8 @@ impl Preferences {
                     tokens,
                 ),
                 Trigger::Mouse => chip(
-                    words_args(
+                    text::words_args(
+                        "shortcutsPage",
                         "chips.mouse",
                         &[(
                             "button",
@@ -748,7 +746,7 @@ impl Preferences {
         let setting_key = format!("preferences:schema.settings.{id}");
         let mut lead = text::optional(&format!("{setting_key}.description")).to_string();
         if allowed_triggers(id).len() > 1 {
-            lead = format!("{lead}{}", words("anyTrigger"));
+            lead = format!("{lead}{}", text::words("shortcutsPage", "anyTrigger"));
         }
         let body = if id == "shortcuts.quickPaste" {
             self.render_quick_paste_detail(cx)
@@ -795,9 +793,12 @@ impl Preferences {
             .filter(|trigger| !self.trigger_present(id, *trigger))
             .collect();
         let add = (!missing.is_empty()).then(|| {
-            let button = Button::new("shortcut-add-trigger-button", words("addTrigger"))
-                .with_icon(IconName::Plus)
-                .small();
+            let button = Button::new(
+                "shortcut-add-trigger-button",
+                text::words("shortcutsPage", "addTrigger"),
+            )
+            .with_icon(IconName::Plus)
+            .small();
             if allowed.len() == 1 {
                 return button
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -816,7 +817,10 @@ impl Preferences {
                             let entity = entity.clone();
                             let trigger = *trigger;
                             let added = !missing.contains(&trigger);
-                            let label = words(&format!("kinds.{}.title", trigger.key()));
+                            let label = text::words(
+                                "shortcutsPage",
+                                &format!("kinds.{}.title", trigger.key()),
+                            );
                             MenuEntry::from(
                                 MenuItem::new(label, move |window, cx| {
                                     let _ = entity.update(cx, |this, cx| {
@@ -831,7 +835,7 @@ impl Preferences {
                 })
         });
         section_block(
-            Some(words("triggers")),
+            Some(text::words("shortcutsPage", "triggers")),
             add.map(|button| self.target_row("shortcut.trigger.add", button, cx)),
             rows,
             tokens,
@@ -858,7 +862,7 @@ impl Preferences {
         let remove = Button::icon(
             format!("shortcut-remove-{}", trigger.key()),
             IconName::Close,
-            words("remove"),
+            text::words("shortcutsPage", "remove"),
         )
         .ghost()
         .small()
@@ -867,8 +871,14 @@ impl Preferences {
         let mut notes: Vec<gpui::AnyElement> = Vec::new();
         match trigger {
             Trigger::Combo if recording => {
-                controls
-                    .push(chip(words("recording"), ChipLook::Recording, tokens).into_any_element());
+                controls.push(
+                    chip(
+                        text::words("shortcutsPage", "recording"),
+                        ChipLook::Recording,
+                        tokens,
+                    )
+                    .into_any_element(),
+                );
                 controls.push(
                     Button::new("shortcut-record-cancel", i18n::t("common:actions.cancel"))
                         .small()
@@ -879,7 +889,7 @@ impl Preferences {
                     div()
                         .kp_text(TextSize::Xs)
                         .text_color(tokens.text.muted)
-                        .child(words("recordingHelp"))
+                        .child(text::words("shortcutsPage", "recordingHelp"))
                         .into_any_element(),
                 );
             }
@@ -893,12 +903,15 @@ impl Preferences {
                 };
                 controls.push(combo_keys(value, look, tokens).into_any_element());
                 controls.push(
-                    Button::new("shortcut-record-again", words("rerecord"))
-                        .small()
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.begin_recording(id, window, cx);
-                        }))
-                        .into_any_element(),
+                    Button::new(
+                        "shortcut-record-again",
+                        text::words("shortcutsPage", "rerecord"),
+                    )
+                    .small()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.begin_recording(id, window, cx);
+                    }))
+                    .into_any_element(),
                 );
                 controls.push(remove.into_any_element());
                 if let Some(problem) = problem {
@@ -915,7 +928,7 @@ impl Preferences {
                         div()
                             .kp_text(TextSize::Xs)
                             .text_color(tokens.text.muted)
-                            .child(words("secureInputHint"))
+                            .child(text::words("shortcutsPage", "secureInputHint"))
                             .into_any_element(),
                     );
                 }
@@ -968,8 +981,11 @@ impl Preferences {
                     .gap(space(2.))
                     .child(icon)
                     .child(row_label(
-                        words(&format!("kinds.{}.title", trigger.key())),
-                        words(&format!("kinds.{}.description", trigger.key())),
+                        text::words("shortcutsPage", &format!("kinds.{}.title", trigger.key())),
+                        text::words(
+                            "shortcutsPage",
+                            &format!("kinds.{}.description", trigger.key()),
+                        ),
                         tokens,
                     )),
             )
@@ -1018,9 +1034,17 @@ impl Preferences {
         };
         let name = conflict.user.name();
         let message = if matches!(conflict.user, ShortcutUser::Panel(_)) {
-            words_args("conflictPanel", &[("key", &key), ("name", &name)])
+            text::words_args(
+                "shortcutsPage",
+                "conflictPanel",
+                &[("key", &key), ("name", &name)],
+            )
         } else {
-            words_args("conflict", &[("key", &key), ("name", &name)])
+            text::words_args(
+                "shortcutsPage",
+                "conflict",
+                &[("key", &key), ("name", &name)],
+            )
         };
         let can_take_over = conflict.user.release_patch().is_some();
         div()
@@ -1052,10 +1076,13 @@ impl Preferences {
             )
             .when(can_take_over, |bar| {
                 bar.child(
-                    Button::new("shortcut-conflict-take-over", words("takeOver"))
-                        .small()
-                        .primary()
-                        .on_click(cx.listener(|this, _, _, cx| this.take_over_conflict(cx))),
+                    Button::new(
+                        "shortcut-conflict-take-over",
+                        text::words("shortcutsPage", "takeOver"),
+                    )
+                    .small()
+                    .primary()
+                    .on_click(cx.listener(|this, _, _, cx| this.take_over_conflict(cx))),
                 )
             })
             .into_any_element()
@@ -1110,7 +1137,7 @@ impl Preferences {
                 None,
                 vec![note_row(
                     true,
-                    words("chips.quickPasteOff"),
+                    text::words("shortcutsPage", "chips.quickPasteOff"),
                     tokens.text.muted,
                     tokens,
                 )],
@@ -1141,7 +1168,8 @@ impl Preferences {
                             .kp_text(TextSize::Xs)
                             .text_color(tokens.text.muted)
                             .whitespace_nowrap()
-                            .child(words_args(
+                            .child(text::words_args(
+                                "shortcutsPage",
                                 "quickPaste.nth",
                                 &[("n", &(index + 1).to_string())],
                             )),
@@ -1156,7 +1184,11 @@ impl Preferences {
                     div()
                         .kp_text(TextSize::Sm)
                         .text_color(tokens.text.secondary)
-                        .child(words_args("quickPaste.hold", &[("mods", &mods)])),
+                        .child(text::words_args(
+                            "shortcutsPage",
+                            "quickPaste.hold",
+                            &[("mods", &mods)],
+                        )),
                 )
                 .child(
                     div()
@@ -1233,7 +1265,11 @@ impl Preferences {
     fn warn_invalid_panel_key(&self, window: &mut Window, cx: &mut Context<Self>) {
         let modifier = text::format_shortcut("CmdOrCtrl");
         toast::show(
-            Toast::warning(words_args("panel.invalid", &[("mod", &modifier)])),
+            Toast::warning(text::words_args(
+                "shortcutsPage",
+                "panel.invalid",
+                &[("mod", &modifier)],
+            )),
             window,
             cx,
         );
@@ -1255,7 +1291,10 @@ impl Preferences {
                     })
                     .collect();
                 section_block(
-                    Some(words(&format!("panel.groups.{group}"))),
+                    Some(text::words(
+                        "shortcutsPage",
+                        &format!("panel.groups.{group}"),
+                    )),
                     None,
                     rows,
                     tokens,
@@ -1297,7 +1336,8 @@ impl Preferences {
                     .text_color(tokens.text.link)
                     .cursor_pointer()
                     .hover(|style| style.underline())
-                    .child(words_args(
+                    .child(text::words_args(
+                        "shortcutsPage",
                         "panel.cardClick",
                         &[("tab", &text::tab_title(TabId::Paste))],
                     ))
@@ -1325,10 +1365,15 @@ impl Preferences {
                 .join(" / ");
             chip(label, ChipLook::Fixed, tokens)
                 .id(format!("panel-key-{}", action.id()))
-                .kp_tooltip(words("panel.fixed"))
+                .kp_tooltip(text::words("shortcutsPage", "panel.fixed"))
                 .into_any_element()
         } else if self.recording_panel == Some(action) {
-            chip(words("panel.recording"), ChipLook::Recording, tokens).into_any_element()
+            chip(
+                text::words("shortcutsPage", "panel.recording"),
+                ChipLook::Recording,
+                tokens,
+            )
+            .into_any_element()
         } else if action == PanelAction::PasteNth {
             let current = self
                 .settings
@@ -1380,11 +1425,11 @@ impl Preferences {
             Button::icon(
                 format!("panel-key-reset-{}", action.id()),
                 IconName::Close,
-                words("panel.reset"),
+                text::words("shortcutsPage", "panel.reset"),
             )
             .ghost()
             .xsmall()
-            .tooltip(words("panel.reset"))
+            .tooltip(text::words("shortcutsPage", "panel.reset"))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.apply_patch(panel_patch(action, None), cx);
             }))
@@ -1493,21 +1538,24 @@ impl Preferences {
             return None;
         }
         Some(
-            Button::new("panel-keys-reset-all", words("panel.resetAll"))
-                .link()
-                .xsmall()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let reset: serde_json::Map<String, serde_json::Value> = this
-                        .settings
-                        .shortcuts
-                        .panel
-                        .keys()
-                        .map(|id| (id.clone(), serde_json::Value::Null))
-                        .collect();
-                    this.shortcut_conflict = None;
-                    this.apply_patch(json!({ "shortcuts": { "panel": reset } }), cx);
-                }))
-                .into_any_element(),
+            Button::new(
+                "panel-keys-reset-all",
+                text::words("shortcutsPage", "panel.resetAll"),
+            )
+            .link()
+            .xsmall()
+            .on_click(cx.listener(|this, _, _, cx| {
+                let reset: serde_json::Map<String, serde_json::Value> = this
+                    .settings
+                    .shortcuts
+                    .panel
+                    .keys()
+                    .map(|id| (id.clone(), serde_json::Value::Null))
+                    .collect();
+                this.shortcut_conflict = None;
+                this.apply_patch(json!({ "shortcuts": { "panel": reset } }), cx);
+            }))
+            .into_any_element(),
         )
     }
 
@@ -1694,7 +1742,7 @@ impl Preferences {
                 .py(space(3.))
                 .kp_text(TextSize::Xs)
                 .text_color(tokens.text.muted)
-                .child(words("pauseApps.empty"))
+                .child(text::words("shortcutsPage", "pauseApps.empty"))
                 .into_any_element()
         } else if filtered.is_empty() {
             div()
@@ -1702,7 +1750,7 @@ impl Preferences {
                 .py(space(3.))
                 .kp_text(TextSize::Xs)
                 .text_color(tokens.text.muted)
-                .child(words("pauseApps.noMatch"))
+                .child(text::words("shortcutsPage", "pauseApps.noMatch"))
                 .into_any_element()
         } else {
             list_tile(tokens).children(rows).into_any_element()

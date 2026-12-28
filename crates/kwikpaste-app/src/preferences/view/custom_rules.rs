@@ -5,9 +5,6 @@ use kwikpaste_core::clipboard::rules::{
 };
 use kwikpaste_ui::{TextArea, TextAreaInput};
 
-fn words(key: &str) -> gpui::SharedString {
-    i18n::t(&format!("preferences:customRules.{key}"))
-}
 fn action_key(action: RuleAction) -> &'static str {
     match action {
         RuleAction::Snippet => "snippet",
@@ -44,7 +41,7 @@ impl Preferences {
                 .unwrap_or(("new", RuleAction::Snippet, ""));
             CustomRule {
                 id: String::new(),
-                name: words(&format!("templates.{name}")).to_string(),
+                name: text::words("customRules", &format!("templates.{name}")).to_string(),
                 pattern: pattern.to_owned(),
                 action,
                 enabled: true,
@@ -53,7 +50,7 @@ impl Preferences {
         let editor = cx.new(|cx| RuleEditor::new(base, window, cx));
         rule_list::run_rule_dialog(
             cx.entity().downgrade(),
-            words(if editing { "edit" } else { "add" }),
+            text::words("customRules", if editing { "edit" } else { "add" }),
             editor,
             |editor, cx| editor.validation(cx).is_ok(),
             None,
@@ -87,7 +84,10 @@ impl Preferences {
                     prefix: "custom",
                     index,
                     title: rule.name.clone().into(),
-                    subtitle: words(&format!("actions.{}", action_key(rule.action))),
+                    subtitle: text::words(
+                        "customRules",
+                        &format!("actions.{}", action_key(rule.action)),
+                    ),
                     enabled: rule.enabled,
                     on_toggle: Box::new(move |enabled, cx| {
                         if let Some(entity) = toggle.upgrade() {
@@ -125,7 +125,7 @@ impl Preferences {
             let entity = entity.clone();
             Button::new(
                 format!("custom-template-{index}"),
-                words(&format!("templates.{key}")),
+                text::words("customRules", &format!("templates.{key}")),
             )
             .small()
             .disabled(rules.len() >= MAX_CUSTOM_RULES)
@@ -139,9 +139,9 @@ impl Preferences {
         });
         rule_list::rule_list(
             tokens,
-            words("empty"),
+            text::words("customRules", "empty"),
             rows,
-            Button::new("custom-add", words("add"))
+            Button::new("custom-add", text::words("customRules", "add"))
                 .small()
                 .with_icon(IconName::Plus)
                 .disabled(rules.len() >= MAX_CUSTOM_RULES)
@@ -163,7 +163,7 @@ impl Preferences {
                     div()
                         .kp_text(TextSize::Xs)
                         .text_color(tokens.text.secondary)
-                        .child(words("fromTemplate")),
+                        .child(text::words("customRules", "fromTemplate")),
                 )
                 .children(template_buttons),
         )
@@ -185,9 +185,9 @@ struct RuleEditor {
 }
 impl RuleEditor {
     fn new(base: CustomRule, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let name = TextInput::new(words("name"), window, cx);
+        let name = TextInput::new(text::words("customRules", "name"), window, cx);
         name.set_value(base.name.clone(), window, cx);
-        let pattern = TextInput::new(words("pattern"), window, cx);
+        let pattern = TextInput::new(text::words("customRules", "pattern"), window, cx);
         pattern.set_value(base.pattern.clone(), window, cx);
         let action = SelectState::new(
             [
@@ -199,7 +199,7 @@ impl RuleEditor {
             .map(|action| {
                 SelectOption::new(
                     action_key(action),
-                    words(&format!("actions.{}", action_key(action))),
+                    text::words("customRules", &format!("actions.{}", action_key(action))),
                 )
             })
             .collect(),
@@ -207,7 +207,7 @@ impl RuleEditor {
             window,
             cx,
         );
-        let test = TextAreaInput::new(words("test"), 3, 5, window, cx);
+        let test = TextAreaInput::new(text::words("customRules", "test"), 3, 5, window, cx);
         let subscriptions = vec![
             name.on_change(cx, |_, _, cx| cx.notify()),
             pattern.on_change(cx, |this, _, cx| this.refresh_matches(cx)),
@@ -272,12 +272,12 @@ impl Render for RuleEditor {
             .flex_col()
             .gap(space(3.))
             .child(form_field(
-                words("name"),
+                text::words("customRules", "name"),
                 Input::new(&self.name).into_any_element(),
                 tokens,
             ))
             .child(form_field(
-                words("pattern"),
+                text::words("customRules", "pattern"),
                 Input::new(&self.pattern).into_any_element(),
                 tokens,
             ))
@@ -290,14 +290,14 @@ impl Render for RuleEditor {
                 )
             })
             .child(form_field(
-                words("action"),
+                text::words("customRules", "action"),
                 Select::new(&self.action).into_any_element(),
                 tokens,
             ))
             .child(form_field(
-                words("test"),
+                text::words("customRules", "test"),
                 TextArea::new(&self.test)
-                    .accessibility_label(words("test"))
+                    .accessibility_label(text::words("customRules", "test"))
                     .into_any_element(),
                 tokens,
             ))

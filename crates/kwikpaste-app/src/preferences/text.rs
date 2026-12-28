@@ -4,7 +4,7 @@
 use gpui::SharedString;
 
 use super::schema::{Control, Options, Section, Setting, Tab, TabId};
-use crate::i18n::t;
+use crate::i18n::{t, t_args};
 
 /// 官网与源码仓库：关于页两行的说明直接显示网址。
 pub const WEBSITE_URL: &str = "https://paste.fastthree.com";
@@ -20,6 +20,16 @@ pub fn optional(key: &str) -> SharedString {
     }
 
     text
+}
+
+/// 偏好页某一节的文案，如 `words("autoGroup", "add")`。
+pub fn words(section: &str, key: &str) -> SharedString {
+    t(&format!("preferences:{section}.{key}"))
+}
+
+/// 带占位参数的偏好页分节文案。
+pub fn words_args(section: &str, key: &str, args: &[(&str, &str)]) -> SharedString {
+    t_args(&format!("preferences:{section}.{key}"), args)
 }
 
 pub fn tab_title(id: TabId) -> SharedString {
