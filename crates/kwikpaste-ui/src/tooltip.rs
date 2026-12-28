@@ -7,13 +7,11 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, AnyView, App, AppContext as _, Bounds, Context,
-    ElementId, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, SharedString,
+    AnimationExt as _, AnyElement, AnyView, App, AppContext as _, Bounds, Context, ElementId,
+    IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, SharedString,
     StatefulInteractiveElement, Styled as _, Window, div, rems,
 };
-use gpui_base::{
-    ElementExt as _, Placement, TooltipRequest, TooltipTransition, animation::cubic_bezier,
-};
+use gpui_base::{ElementExt as _, Placement, TooltipRequest, TooltipTransition};
 
 use crate::{
     overlay,
@@ -81,11 +79,10 @@ pub(crate) fn render_tooltip(
         return content.into_any_element();
     }
 
-    let [x1, y1, x2, y2] = motion::EASE_OUT;
     content
         .with_animation(
             ElementId::NamedInteger("kp-tooltip".into(), epoch as u64),
-            Animation::new(motion::MICRO).with_easing(cubic_bezier(x1, y1, x2, y2)),
+            crate::motion::ease_out_animation(motion::MICRO),
             |content, delta| content.opacity(delta),
         )
         .into_any_element()

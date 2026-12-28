@@ -127,6 +127,15 @@ pub mod motion {
     /// toast 停留时长（不是动画时长）。
     pub const TOAST: Duration = Duration::from_secs(3);
 
+    /// 呼吸动画的统一周期（循环播放）。
+    pub const PULSE_PERIOD: Duration = Duration::from_secs(2);
+    /// 循环动画的帧率上限。
+    pub const PULSE_MAX_FPS: f32 = 10.;
+    /// 骨架屏呼吸的最低不透明度（峰值 1）。
+    pub const PULSE_SKELETON_MIN: f32 = 0.5;
+    /// 检查中进度条呼吸的最低不透明度（峰值 1）。
+    pub const PULSE_CHECKING_MIN: f32 = 0.35;
+
     /// 所有入场、颜色过渡与指示器。
     pub const EASE_OUT: CubicBezier = [0.22, 1., 0.36, 1.];
     /// 可逆的几何开合。

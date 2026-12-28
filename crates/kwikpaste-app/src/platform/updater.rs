@@ -14,13 +14,13 @@ use std::time::Duration;
 use async_channel::Sender;
 use futures::channel::oneshot;
 use gpui::{
-    Animation, AnimationExt as _, App, AppContext as _, AsyncApp, Bounds, Context, DisplayId,
-    Entity, Global, ImageSource, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window, WindowBounds,
-    WindowOptions, div, img, prelude::FluentBuilder as _, pulsating_between, px, relative, size,
+    AnimationExt as _, App, AppContext as _, AsyncApp, Bounds, Context, DisplayId, Entity, Global,
+    ImageSource, InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle,
+    StatefulInteractiveElement as _, Styled as _, Window, WindowBounds, WindowOptions, div, img,
+    prelude::FluentBuilder as _, px, relative, size,
 };
 use kwikpaste_ui::theme::TextSize;
-use kwikpaste_ui::{Button, KpStyled as _, theme};
+use kwikpaste_ui::{Button, KpStyled as _, motion, theme};
 use kwikpaste_updater::extensions::{ExtensionManager, ExtensionStatus};
 use kwikpaste_updater::{
     AnnouncementOutcome, AnnouncementPrompt, DownloadProgress, HandoffHost, HostFuture,
@@ -37,8 +37,6 @@ use crate::{
 /// 交接要求的退出码；`main` 在 GPUI 的循环结束后据此退出。
 static EXIT_CODE: AtomicI32 = AtomicI32::new(0);
 
-/// 更新窗「正在检查」进度条一次呼吸的时长。
-const CHECKING_PULSE: Duration = Duration::from_secs(2);
 const UPDATE_WINDOW_COMPACT_HEIGHT: f32 = 230.;
 const UPDATE_WINDOW_NOTES_HEIGHT: f32 = 360.;
 const RELEASE_NOTES_BLOCK_HEIGHT: f32 = 160.;
@@ -1041,9 +1039,7 @@ impl Render for UpdateWindow {
             progress_fill
                 .with_animation(
                     "update-checking",
-                    Animation::new(CHECKING_PULSE)
-                        .repeat()
-                        .with_easing(pulsating_between(0.35, 1.)),
+                    motion::pulse_animation(theme::motion::PULSE_CHECKING_MIN),
                     |fill, delta| fill.opacity(delta),
                 )
                 .into_any_element()

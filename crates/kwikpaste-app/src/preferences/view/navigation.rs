@@ -1,6 +1,7 @@
 //! 偏好窗口的导航、搜索框及页面间跳转。侧栏展开状态持久化，搜索临时展开不改用户偏好。
 use super::*;
 use gpui::{Axis, Corners, fill};
+use kwikpaste_ui::motion::{Transition, ease_in_out};
 
 /// 侧栏展开、收起时的宽度（rem）。
 const SIDEBAR_WIDTH: f32 = 11.875;
@@ -19,9 +20,17 @@ fn hash_label(mut hash: u64, label: &str) -> u64 {
 /// 从点击时的实际宽度和滚动位置继续，途中反向不跳到端点。
 #[derive(Clone, Copy)]
 pub(super) struct SidebarTransition {
-    start: Instant,
-    openness: f32,
+    openness: Transition,
     scroll_y: gpui::Pixels,
+}
+
+impl SidebarTransition {
+    fn new(openness: f32, scroll_y: gpui::Pixels) -> Self {
+        Self {
+            openness: Transition::value(openness, ease_in_out),
+            scroll_y,
+        }
+    }
 }
 
 /// 优先保证父项可见，下面只计入同一屏放得下的子项。
@@ -69,19 +78,25 @@ impl Preferences {
         });
     }
 
-    /// 宽度、文字、收起按钮和溢出滚动共用同一条缓动曲线。
-    fn sidebar_progress(&mut self, window: &mut Window) -> f32 {
-        let Some(transition) = self.sidebar_transition else {
-            return 1.;
+    /// 宽度、文字、收起按钮和溢出滚动共用一条缓动曲线：返回当前展开比例与本次缓动进度。
+    fn sidebar_progress(&mut self, target: f32, window: &mut Window) -> (f32, f32) {
+        let Some(transition) = self.sidebar_transition.as_mut() else {
+            return (target, 1.);
         };
-        let t = transition.start.elapsed().as_secs_f32() / theme::motion::SURFACE.as_secs_f32();
-        if t >= 1. {
+        let now = Instant::now();
+        let sample = transition
+            .openness
+            .sample_value(target, now, theme::motion::SURFACE);
+        let progress = transition
+            .openness
+            .eased_progress(now, theme::motion::SURFACE);
+        if sample.phase >= 1. {
             self.sidebar_transition = None;
-            return 1.;
+            return (sample.value, 1.);
         }
 
         window.request_animation_frame();
-        kwikpaste_ui::motion::ease_in_out(t)
+        (sample.value, progress)
     }
 
     /// 扩展是列表末组。过渡期间保留子项的占位，只平滑补偿收起后超出的滚动量。
@@ -153,11 +168,8 @@ impl Preferences {
         }
         let collapsed = self.using_icon_sidebar(window);
         let searching = !self.search_query.trim().is_empty();
-        let progress = self.sidebar_progress(window);
         let target = if collapsed { 0. } else { 1. };
-        let openness = self.sidebar_transition.map_or(target, |start| {
-            start.openness + (target - start.openness) * progress
-        });
+        let (openness, progress) = self.sidebar_progress(target, window);
         let width = SIDEBAR_COLLAPSED_WIDTH + (SIDEBAR_WIDTH - SIDEBAR_COLLAPSED_WIDTH) * openness;
         let label_opacity = (openness * 2. - 1.).max(0.);
         let show_labels = label_opacity > 0.;
@@ -451,11 +463,8 @@ impl Preferences {
             kwikpaste_ui::IconButtonLook::Text,
         )
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.sidebar_transition = (!cx.reduce_motion()).then(|| SidebarTransition {
-                start: Instant::now(),
-                openness,
-                scroll_y: this.sidebar_scroll.offset().y,
-            });
+            this.sidebar_transition = (!cx.reduce_motion())
+                .then(|| SidebarTransition::new(openness, this.sidebar_scroll.offset().y));
             if this.search_expanded {
                 this.search_expanded = false;
                 this.clear_settings_search(window, cx);

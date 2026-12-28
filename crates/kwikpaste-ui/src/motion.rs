@@ -7,8 +7,8 @@ use std::{
 };
 
 use gpui::{
-    App, Axis, Bounds, Div, ElementId, Hsla, ParentElement as _, Pixels, Rgba, Styled as _, Window,
-    canvas, div, point,
+    Animation, App, Axis, Bounds, Div, ElementId, Hsla, ParentElement as _, Pixels, Rgba,
+    Styled as _, Window, canvas, div, point, pulsating_between,
 };
 use gpui_base::animation::cubic_bezier;
 
@@ -202,6 +202,45 @@ pub fn indicator_with_duration(
     indicator_with_revision(id, duration, Axis::Horizontal, 0, locate, paint)
 }
 
+/// 指示块在元素路径里保存的上一帧位置与结构签名。
+type IndicatorState = Option<(u64, Glide)>;
+
+/// 按本帧的目标矩形推进滑动状态；目标缺失时清空历史，再次出现直接落位。
+fn advance_indicator(
+    id: &ElementId,
+    duration: Duration,
+    axis: Axis,
+    revision: u64,
+    target: Option<(usize, Bounds<Pixels>)>,
+    fill: &Cell<Option<Bounds<Pixels>>>,
+    window: &mut Window,
+    cx: &App,
+) {
+    let Some((index, target)) = target else {
+        window.with_global_id(id.clone(), |id, window| {
+            window.with_element_state(id, |_: Option<IndicatorState>, _| ((), None));
+        });
+        return;
+    };
+
+    let now = Instant::now();
+    let direct = cx.reduce_motion() || window.last_input_was_keyboard() || duration.is_zero();
+    window.with_global_id(id.clone(), |id, window| {
+        window.with_element_state(id, |previous: Option<IndicatorState>, window| {
+            let previous = previous
+                .flatten()
+                .and_then(|(saved, glide)| (saved == revision && !direct).then_some(glide));
+            let state = Glide::follow(previous, index, target, axis, duration, now);
+            let current = state.position(now);
+            if !direct && current != target {
+                window.request_animation_frame();
+            }
+            fill.set(Some(current));
+            ((), Some((revision, state)))
+        })
+    });
+}
+
 /// 完整版本：指定滑动方向与结构签名 `revision`。
 ///
 /// `revision` 对应选项序列的结构（增删、重排）；签名改变时丢弃上一次位置直接落位，
@@ -214,8 +253,6 @@ pub fn indicator_with_revision(
     locate: impl Fn(&[Bounds<Pixels>], &mut Window, &mut App) -> Option<usize> + 'static,
     paint: impl Fn(Bounds<Pixels>, &mut Window, &App) + 'static,
 ) -> Div {
-    type State = Option<(u64, Glide)>;
-
     let id = id.into();
     let fill = Rc::new(Cell::new(None));
     let painted = fill.clone();
@@ -238,32 +275,12 @@ pub fn indicator_with_revision(
             let Some((layer, options)) = children.split_first() else {
                 return;
             };
-            let selected =
-                locate(options, window, cx).and_then(|index| Some((index, *options.get(index)?)));
-            let Some((index, bounds)) = selected else {
-                window.with_global_id(id.clone(), |id, window| {
-                    window.with_element_state(id, |_: Option<State>, _| ((), None));
-                });
-                return;
-            };
-            let target = bounds - layer.origin;
-            let now = Instant::now();
-            let direct =
-                cx.reduce_motion() || window.last_input_was_keyboard() || duration.is_zero();
-            window.with_global_id(id.clone(), |id, window| {
-                window.with_element_state(id, |previous: Option<State>, window| {
-                    let previous = previous
-                        .flatten()
-                        .and_then(|(saved, glide)| (saved == revision && !direct).then_some(glide));
-                    let state = Glide::follow(previous, index, target, axis, duration, now);
-                    let current = state.position(now);
-                    if !direct && current != target {
-                        window.request_animation_frame();
-                    }
-                    fill.set(Some(current));
-                    ((), Some((revision, state)))
-                })
+            let target = locate(options, window, cx).and_then(|index| {
+                options
+                    .get(index)
+                    .map(|bounds| (index, *bounds - layer.origin))
             });
+            advance_indicator(&id, duration, axis, revision, target, &fill, window, cx);
         })
 }
 
@@ -281,42 +298,19 @@ pub fn indicator_with_scroll_bounds(
     selected: Option<usize>,
     paint: impl Fn(Bounds<Pixels>, &mut Window, &App) + 'static,
 ) -> Div {
-    type State = Option<(u64, Glide)>;
-
     let id = id.into();
     let painted = Rc::new(Cell::new(None));
     let fill = Rc::clone(&painted);
     let layer = canvas(
         move |_, window, cx| {
             fill.set(None);
-            let Some((layer_bounds, item_bounds)) = scroll
+            let target = scroll
                 .bounds_for_item(0)
                 .zip(selected.and_then(|index| scroll.bounds_for_item(index + 1)))
-            else {
-                window.with_global_id(id.clone(), |id, window| {
-                    window.with_element_state(id, |_: Option<State>, _| ((), None));
+                .map(|(layer_bounds, item_bounds)| {
+                    (selected.unwrap_or(0), item_bounds - layer_bounds.origin)
                 });
-                return;
-            };
-            let target = item_bounds - layer_bounds.origin;
-            let now = Instant::now();
-            let direct =
-                cx.reduce_motion() || window.last_input_was_keyboard() || duration.is_zero();
-            window.with_global_id(id.clone(), |id, window| {
-                window.with_element_state(id, |previous: Option<State>, window| {
-                    let previous = previous
-                        .flatten()
-                        .and_then(|(saved, glide)| (saved == revision && !direct).then_some(glide));
-                    let state =
-                        Glide::follow(previous, selected.unwrap_or(0), target, axis, duration, now);
-                    let current = state.position(now);
-                    if !direct && current != target {
-                        window.request_animation_frame();
-                    }
-                    fill.set(Some(current));
-                    ((), Some((revision, state)))
-                })
-            });
+            advance_indicator(&id, duration, axis, revision, target, &fill, window, cx);
         },
         move |bounds, _, window, cx| {
             if let Some(current) = painted.get() {
@@ -351,6 +345,20 @@ pub fn ease_in_out(t: f32) -> f32 {
     cubic_bezier(x1, y1, x2, y2)(t)
 }
 
+/// 按主题 `EASE_OUT` 曲线构造单次动画；曲线控制点只在这里解构，调用方只给时长。
+pub fn ease_out_animation(duration: Duration) -> Animation {
+    let [x1, y1, x2, y2] = motion::EASE_OUT;
+    Animation::new(duration).with_easing(cubic_bezier(x1, y1, x2, y2))
+}
+
+/// 循环呼吸动画：按统一周期在 `min_opacity..=1` 之间往复，帧率受限。
+pub fn pulse_animation(min_opacity: f32) -> Animation {
+    Animation::new(motion::PULSE_PERIOD)
+        .repeat()
+        .with_easing(pulsating_between(min_opacity, 1.))
+        .with_max_fps(motion::PULSE_MAX_FPS)
+}
+
 /// 直接插值 sRGB 通道，避免中性色与彩色之间沿色相环绕行。
 pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
     if t <= 0. {
@@ -366,8 +374,9 @@ pub fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
 
 #[derive(Clone, Copy)]
 pub struct Transition {
-    target: bool,
+    target: f32,
     from: f32,
+    easing: fn(f32) -> f32,
     start: Option<Instant>,
 }
 
@@ -381,34 +390,57 @@ pub struct Sample {
 impl Transition {
     /// 首次出现直接取最终状态，不给已选中的按钮或重新进入视口的行补播动画。
     pub fn new(target: bool) -> Self {
+        Self::value(f32::from(target), ease_out)
+    }
+
+    /// 以任意目标值建立并静止在 `target`；`easing` 决定推进曲线。
+    pub fn value(target: f32, easing: fn(f32) -> f32) -> Self {
         Self {
             target,
-            from: f32::from(target),
+            from: target,
+            easing,
             start: None,
         }
     }
 
-    /// 反向时先取旧曲线在同一时刻的值，连点不会跳回端点。
-    pub fn sample(&mut self, target: bool, now: Instant, duration: Duration) -> Sample {
-        let end = f32::from(self.target);
-        let phase = self.start.map_or(1., |start| {
+    fn phase(&self, now: Instant, duration: Duration) -> f32 {
+        self.start.map_or(1., |start| {
+            if duration.is_zero() {
+                return 1.;
+            }
             (now.saturating_duration_since(start).as_secs_f32() / duration.as_secs_f32()).min(1.)
-        });
+        })
+    }
+
+    /// 本次过渡经缓动后的进度：起点为 0、落位为 1，静止时为 1。
+    pub fn eased_progress(&self, now: Instant, duration: Duration) -> f32 {
+        (self.easing)(self.phase(now, duration))
+    }
+
+    /// 采样布尔目标，见 [`toggle`]。
+    pub fn sample(&mut self, target: bool, now: Instant, duration: Duration) -> Sample {
+        self.sample_value(f32::from(target), now, duration)
+    }
+
+    /// 采样任意目标值，反向时先取旧曲线在同一时刻的值，连点不会跳回端点。
+    pub fn sample_value(&mut self, target: f32, now: Instant, duration: Duration) -> Sample {
+        let phase = self.phase(now, duration);
+        let end = self.target;
         let value = if phase >= 1. {
             self.start = None;
             end
         } else {
-            self.from + (end - self.from) * ease_out(phase)
+            self.from + (end - self.from) * (self.easing)(phase)
         };
         if target == self.target {
             return Sample { value, phase };
         }
         self.target = target;
         self.from = value;
-        self.start = (value != f32::from(target) && !duration.is_zero()).then_some(now);
+        self.start = (value != target && !duration.is_zero()).then_some(now);
         if self.start.is_none() {
             return Sample {
-                value: f32::from(target),
+                value: target,
                 phase: 1.,
             };
         }

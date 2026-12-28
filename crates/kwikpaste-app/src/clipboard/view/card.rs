@@ -4,23 +4,23 @@
 //! 交互（悬停、点击）由列表视图挂在返回的元素上；悬停快捷动作、多选复选框这类带回调的部件也由
 //! 列表画好后经 [`CardState`] 交进来，这里只管摆放。
 
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{rc::Rc, sync::Arc};
 
 use chrono::{DateTime, Local};
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Div, ElementId, HighlightStyle, Image,
-    ImageSource, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
-    RenderImage, SharedString, StatefulInteractiveElement as _, Styled, StyledText, Window, div,
-    img, prelude::FluentBuilder as _, pulsating_between, relative,
+    AnimationExt as _, AnyElement, App, Div, ElementId, HighlightStyle, Image, ImageSource,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, RenderImage,
+    SharedString, StatefulInteractiveElement as _, Styled, StyledText, Window, div, img,
+    prelude::FluentBuilder as _, relative,
 };
 use kwikpaste_core::{
     clipboard::{SnippetKind, TagKind},
     settings::CategoryTags,
 };
 use kwikpaste_ui::{
-    Icon, IconName, KeyHint, KpStyled as _, TooltipExt as _,
+    Icon, IconName, KeyHint, KpStyled as _, TooltipExt as _, motion,
     theme::{
-        TextSize,
+        self, TextSize,
         components::{ComponentTokens, KindTag, SnippetTokens},
         css_color, radius,
         semantic::SemanticTokens,
@@ -40,11 +40,6 @@ use crate::{
     clipboard::view::effects::Effects,
     i18n::{t, t_args},
 };
-
-/// 骨架脉动的帧率上限（附录 D §2.1：循环动画限 10 fps）。
-const PULSE_MAX_FPS: f32 = 10.;
-/// Tailwind `animate-pulse` 的周期。
-const PULSE_PERIOD: Duration = Duration::from_secs(2);
 
 /// 渲染卡片需要的环境。
 pub struct CardEnv<'a> {
@@ -1095,10 +1090,7 @@ fn image_body(
                 skeleton
                     .with_animation(
                         ElementId::NamedInteger("thumbnail-pulse".into(), index as u64),
-                        Animation::new(PULSE_PERIOD)
-                            .repeat()
-                            .with_easing(pulsating_between(0.5, 1.))
-                            .with_max_fps(PULSE_MAX_FPS),
+                        motion::pulse_animation(theme::motion::PULSE_SKELETON_MIN),
                         |skeleton, delta| skeleton.opacity(delta),
                     )
                     .into_any_element()

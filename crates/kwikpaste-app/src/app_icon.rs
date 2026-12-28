@@ -3,9 +3,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, Entity, ImageSource,
-    IntoElement as _, ParentElement as _, Rems, RenderImage, SharedString, Styled as _, Window,
-    div, img, rems,
+    AnimationExt as _, AnyElement, App, ElementId, Entity, ImageSource, IntoElement as _,
+    ParentElement as _, Rems, RenderImage, SharedString, Styled as _, Window, div, img, rems,
 };
 use kwikpaste_ui::{
     Icon, IconName,
@@ -74,7 +73,7 @@ fn ready_app_icon(path: &str, key: &str, image: Arc<RenderImage>, size: Rems) ->
         .flex_none()
         .with_animation(
             id,
-            Animation::new(motion::MICRO).with_easing(kwikpaste_ui::motion::ease_out),
+            kwikpaste_ui::motion::ease_out_animation(motion::MICRO),
             |image, delta| image.opacity(delta),
         )
         .into_any_element()

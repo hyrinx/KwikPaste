@@ -6,11 +6,11 @@
 use std::{fmt, rc::Rc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, InteractiveElement as _, IntoElement,
+    AnimationExt as _, AnyElement, App, ElementId, InteractiveElement as _, IntoElement,
     ParentElement as _, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _,
     Window, div, px, rems,
 };
-use gpui_base::{animation::cubic_bezier, h_flex, v_flex};
+use gpui_base::{h_flex, v_flex};
 
 use crate::{
     Icon, IconName, overlay,
@@ -281,7 +281,6 @@ fn animate(capsule: gpui::Div, generation: u64, leaving: bool, reduce_motion: bo
     }
 
     let duration = if leaving { motion::EXIT } else { motion::ENTER };
-    let [x1, y1, x2, y2] = motion::EASE_OUT;
     let id = ElementId::NamedInteger(
         if leaving {
             "kp-toast-leave"
@@ -296,7 +295,7 @@ fn animate(capsule: gpui::Div, generation: u64, leaving: bool, reduce_motion: bo
         .relative()
         .with_animation(
             id,
-            Animation::new(duration).with_easing(cubic_bezier(x1, y1, x2, y2)),
+            crate::motion::ease_out_animation(duration),
             move |capsule, delta| {
                 if leaving {
                     capsule.opacity(1. - delta)
