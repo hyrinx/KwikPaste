@@ -19,10 +19,6 @@ pub fn get(json: &Value, path: impl AsRef<str>) -> Option<&Value> {
         .try_fold(json, |node, key| node.get(key))
 }
 
-pub fn get_bool(json: &Value, path: impl AsRef<str>) -> bool {
-    get(json, path).and_then(Value::as_bool).unwrap_or(false)
-}
-
 pub fn get_u64(json: &Value, path: impl AsRef<str>) -> u64 {
     get(json, path).and_then(Value::as_u64).unwrap_or(0)
 }
@@ -115,7 +111,10 @@ mod tests {
     #[test]
     fn values_are_read_by_path() {
         let json = to_json(&Settings::default());
-        assert!(get_bool(&json, "general.trayIcon"));
+        assert_eq!(
+            get(&json, "general.trayIcon").and_then(Value::as_bool),
+            Some(true)
+        );
         assert_eq!(get_u64(&json, "clipboard.display.textMaxLines"), 3);
         assert_eq!(
             get_choice(&json, "clipboard.display.customLayout.itemGap").as_deref(),

@@ -6,6 +6,8 @@ use std::sync::{LazyLock, Mutex};
 
 use gpui::{Hsla, IntoElement, Rems, SharedString, Styled as _, svg};
 
+/// 偏好窗图标库：部分图标暂未用在当前页签上，供后续新增入口取用。
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PrefIcon {
     Settings,

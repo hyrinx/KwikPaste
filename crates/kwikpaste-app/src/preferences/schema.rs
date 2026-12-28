@@ -257,6 +257,8 @@ impl Setting {
         self
     }
 
+    /// 只缩进、不折叠的展示形态，供后续新增设置项使用。
+    #[allow(dead_code)]
     const fn indented(mut self) -> Self {
         self.indented = true;
         self
@@ -282,7 +284,8 @@ impl Setting {
         self
     }
 
-    /// 只是不可用、不收起（不是父开关的子项）。
+    /// 只是不可用、不收起（不是父开关的子项），供后续新增设置项使用。
+    #[allow(dead_code)]
     const fn disabled_when(mut self, disabled_when: fn(&Settings) -> bool) -> Self {
         self.disabled_when = Some(disabled_when);
         self

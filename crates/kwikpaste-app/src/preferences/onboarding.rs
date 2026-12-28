@@ -37,7 +37,6 @@ const DONE: usize = 4;
 
 struct OnboardingWindow {
     handle: AnyWindowHandle,
-    view: Entity<Onboarding>,
 }
 
 impl Global for OnboardingWindow {}
@@ -65,7 +64,7 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
         view
     })?;
     let owner = view.entity_id();
-    cx.set_global(OnboardingWindow { handle, view });
+    cx.set_global(OnboardingWindow { handle });
     cx.on_window_closed(move |cx, closed_id| {
         if closed_id == handle.window_id() {
             hotkey::resume(owner, cx);

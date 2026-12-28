@@ -16,6 +16,8 @@ enum Route {
 struct SearchResult {
     route: Route,
     tab: TabId,
+    /// 设置项的原始 id（可能与跳转目标 `target` 不同），单测用它精确定位结果。
+    #[allow(dead_code)]
     id: &'static str,
     target: &'static str,
     title: SharedString,

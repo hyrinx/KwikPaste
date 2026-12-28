@@ -173,8 +173,6 @@ struct Preferences {
     storage_migrating: bool,
     lan_state: Option<LanSyncState>,
     lan_ui: lan_sync::LanUi,
-    /// 同一窗口内仅保留一次目录拉取，列表和重试按钮共用加载状态。
-    extensions_refreshing: bool,
     /// 展开的扩展说明或模型列表。
     extensions_expanded: std::collections::HashSet<String>,
     /// 侧栏二级菜单打开的扩展页（扩展 id）；只在扩展分类下有值。

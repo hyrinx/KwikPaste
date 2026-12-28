@@ -4,7 +4,7 @@
 use gpui::SharedString;
 
 use super::schema::{Control, Options, Section, Setting, Tab, TabId};
-use crate::i18n::{t, t_args};
+use crate::i18n::t;
 
 /// 官网与源码仓库：关于页两行的说明直接显示网址。
 pub const WEBSITE_URL: &str = "https://paste.fastthree.com";
@@ -133,10 +133,6 @@ pub fn number_suffix(key: &str) -> SharedString {
     t(&format!("preferences:schema.numberSuffixes.{key}"))
 }
 
-pub fn capture_kind_label(kind: &str) -> SharedString {
-    t(&format!("preferences:schema.captureKinds.{kind}"))
-}
-
 /// 字节数：1024 进制，B / KB / MB / GB / TB；B 或 ≥ 10 时不带小数，否则一位小数。
 pub fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -203,11 +199,6 @@ fn key_display(key: &str) -> String {
     }
 
     key.to_owned()
-}
-
-/// `{{label}}` 一类插值的便捷写法。
-pub fn with_args(key: &str, args: &[(&str, &str)]) -> SharedString {
-    t_args(key, args)
 }
 
 #[cfg(test)]

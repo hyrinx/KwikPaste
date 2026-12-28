@@ -18,7 +18,6 @@ use crate::app_icon::{app_icon_element, app_icon_image};
 struct DraggedSourceApp {
     id: String,
     name: String,
-    icon_path: Option<String>,
     /// `true` 表示拖动的是整组；只有整组拖到另一组才整组合并。
     is_group: bool,
 }
@@ -368,7 +367,6 @@ impl Preferences {
                 let group_dragged = DraggedSourceApp {
                     id: group.id.clone(),
                     name: group.name.clone(),
-                    icon_path: group.icon_path.clone(),
                     is_group: true,
                 };
                 let mut row = div()
@@ -484,7 +482,6 @@ impl Preferences {
                         let dragged = DraggedSourceApp {
                             id: app.id.clone(),
                             name: app_display_name(app),
-                            icon_path: app.icon_path.clone(),
                             is_group: false,
                         };
                         let history_count = view

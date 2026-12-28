@@ -446,7 +446,6 @@ impl Preferences {
             storage_migrating: false,
             lan_state,
             lan_ui: lan_sync::LanUi::default(),
-            extensions_refreshing: false,
             extensions_expanded: Default::default(),
             extension_page: None,
             extension_nav_open: tab == TabId::Extensions,
