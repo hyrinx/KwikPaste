@@ -19,6 +19,7 @@ pub mod host;
 pub(crate) mod image_cache;
 mod list;
 mod panel;
+mod picker;
 pub mod pin;
 mod preview;
 pub(crate) mod screen_pin;
