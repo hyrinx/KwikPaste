@@ -7,8 +7,6 @@
     "add": "Add rule",
     "apps": "Source apps",
     "claimed": "Also in the “{{group}}” rule; the first enabled rule wins",
-    "delete": "Delete",
-    "edit": "Edit rule",
     "empty": "No auto grouping rules yet",
     "group": "Put into group",
     "missingGroup": "Deleted group",
@@ -104,8 +102,6 @@
       "snippet": "Quick snippet"
     },
     "add": "Add rule",
-    "delete": "Delete",
-    "edit": "Edit rule",
     "empty": "No text matching rules yet",
     "fromTemplate": "Add from template",
     "matches": "{{count}} matches",
@@ -879,6 +875,10 @@
       "sensitive": "Sensitive",
       "unused": "Copied only once"
     }
+  },
+  "ruleList": {
+    "delete": "Delete",
+    "edit": "Edit rule"
   },
   "saveError": {
     "full": "The disk is full. Free up some space and try again.",

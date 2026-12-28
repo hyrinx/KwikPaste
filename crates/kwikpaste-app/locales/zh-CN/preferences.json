@@ -7,8 +7,6 @@
     "add": "添加规则",
     "apps": "来源应用",
     "claimed": "也在「{{group}}」的规则里，排在前面的启用规则生效",
-    "delete": "删除",
-    "edit": "编辑规则",
     "empty": "还没有自动分组规则",
     "group": "放入分组",
     "missingGroup": "分组已删除",
@@ -103,8 +101,6 @@
       "snippet": "快捷信息"
     },
     "add": "添加规则",
-    "delete": "删除",
-    "edit": "编辑规则",
     "empty": "还没有文本匹配规则",
     "fromTemplate": "从模板添加",
     "matches": "匹配 {{count}} 处",
@@ -861,6 +857,10 @@
       "sensitive": "敏感内容",
       "unused": "只复制过一次"
     }
+  },
+  "ruleList": {
+    "delete": "删除",
+    "edit": "编辑规则"
   },
   "saveError": {
     "full": "磁盘空间不足。请腾出空间后重试。",

@@ -36,18 +36,14 @@ impl Preferences {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let rules = &self.settings.clipboard.custom_rules;
+        let editing = existing.is_some();
         let base = existing.unwrap_or_else(|| {
-            let id = (1..=rules.len() + 1)
-                .map(|i| format!("text-rule-{i}"))
-                .find(|id| !rules.iter().any(|rule| rule.id == *id))
-                .unwrap_or_else(|| format!("text-rule-{}", rules.len() + 1));
             let (name, action, pattern) = template
                 .and_then(|index| TEMPLATES.get(index))
                 .copied()
                 .unwrap_or(("new", RuleAction::Snippet, ""));
             CustomRule {
-                id,
+                id: String::new(),
                 name: words(&format!("templates.{name}")).to_string(),
                 pattern: pattern.to_owned(),
                 action,
@@ -55,129 +51,75 @@ impl Preferences {
             }
         });
         let editor = cx.new(|cx| RuleEditor::new(base, window, cx));
-        let content = editor.clone();
-        let check = editor.clone();
-        let answer = form_dialog(
-            DialogSpec::new(words("edit"))
-                .ok_text(i18n::t("common:actions.save"))
-                .cancel_text(i18n::t("common:actions.cancel"))
-                .validate(move |_, cx| check.read(cx).validation(cx).is_ok()),
-            move |_, _| content.clone().into_any_element(),
+        rule_list::run_rule_dialog(
+            cx.entity().downgrade(),
+            words(if editing { "edit" } else { "add" }),
+            editor,
+            |editor, cx| editor.validation(cx).is_ok(),
+            None,
+            |editor, cx| editor.to_rule(cx),
+            move |this, rule, cx| {
+                let mut rules = this.settings.clipboard.custom_rules.clone();
+                if rule_list::save_rule(&mut rules, rule, editing, "text-rule-") {
+                    this.update_custom_rules(rules, cx);
+                }
+            },
             window,
             cx,
         );
-        let entity = cx.entity().downgrade();
-        window
-            .spawn(cx, async move |cx| {
-                if !answer.await.unwrap_or(false) {
-                    return;
-                }
-                let Ok(rule) = cx.update(|_, cx| editor.read(cx).to_rule(cx)) else {
-                    return;
-                };
-                let _ = entity.update(cx, |this, cx| {
-                    let mut rules = this.settings.clipboard.custom_rules.clone();
-                    if let Some(current) = rules.iter_mut().find(|current| current.id == rule.id) {
-                        *current = rule;
-                    } else {
-                        rules.push(rule);
-                    }
-                    this.update_custom_rules(rules, cx);
-                });
-            })
-            .detach();
     }
 
     pub(super) fn render_custom_rules(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let tokens = theme::semantic(cx);
         let entity = cx.entity().downgrade();
         let rules = &self.settings.clipboard.custom_rules;
-        let rows = rules.iter().enumerate().map(|(index, rule)| {
-            let toggle = entity.clone();
-            let edit = entity.clone();
-            let remove = entity.clone();
-            let id = rule.id.clone();
-            let delete_id = id.clone();
-            let base = rule.clone();
-            div()
-                .flex()
-                .items_center()
-                .gap(space(2.))
-                .px(space(3.))
-                .py(space(2.))
-                .when(index > 0, |row| {
-                    row.border_t_1().border_color(tokens.border.divider)
-                })
-                .child(
-                    Switch::new(format!("custom-enabled-{index}"))
-                        .small()
-                        .checked(rule.enabled)
-                        .accessibility_label(rule.name.clone())
-                        .on_change(move |enabled, _, cx| {
-                            if let Some(entity) = toggle.upgrade() {
-                                entity.update(cx, |this, cx| {
-                                    let mut rules = this.settings.clipboard.custom_rules.clone();
-                                    if let Some(rule) = rules.iter_mut().find(|rule| rule.id == id)
-                                    {
-                                        rule.enabled = enabled;
-                                    }
+        let rows = rules
+            .iter()
+            .enumerate()
+            .map(|(index, rule)| {
+                let toggle = entity.clone();
+                let edit = entity.clone();
+                let remove = entity.clone();
+                let id = rule.id.clone();
+                let delete_id = rule.id.clone();
+                let base = rule.clone();
+                rule_list::RuleRow {
+                    prefix: "custom",
+                    index,
+                    title: rule.name.clone().into(),
+                    subtitle: words(&format!("actions.{}", action_key(rule.action))),
+                    enabled: rule.enabled,
+                    on_toggle: Box::new(move |enabled, cx| {
+                        if let Some(entity) = toggle.upgrade() {
+                            entity.update(cx, |this, cx| {
+                                let mut rules = this.settings.clipboard.custom_rules.clone();
+                                if rule_list::set_rule_enabled(&mut rules, &id, enabled) {
                                     this.update_custom_rules(rules, cx);
-                                });
-                            }
-                        }),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .kp_text(TextSize::Sm)
-                                .truncate()
-                                .child(rule.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .kp_text(TextSize::Xs)
-                                .text_color(tokens.text.secondary)
-                                .child(words(&format!("actions.{}", action_key(rule.action)))),
-                        ),
-                )
-                .child(
-                    Button::new(format!("custom-edit-{index}"), words("edit"))
-                        .small()
-                        .ghost()
-                        .on_click(move |_, window, cx| {
-                            if let Some(entity) = edit.upgrade() {
-                                entity.update(cx, |this, cx| {
-                                    this.open_custom_rule(Some(base.clone()), None, window, cx)
-                                });
-                            }
-                        }),
-                )
-                .child(
-                    Button::new(format!("custom-delete-{index}"), words("delete"))
-                        .small()
-                        .danger_outline()
-                        .on_click(move |_, _, cx| {
-                            if let Some(entity) = remove.upgrade() {
-                                entity.update(cx, |this, cx| {
-                                    let rules = this
-                                        .settings
-                                        .clipboard
-                                        .custom_rules
-                                        .iter()
-                                        .filter(|rule| rule.id != delete_id)
-                                        .cloned()
-                                        .collect();
+                                }
+                            });
+                        }
+                    }),
+                    on_edit: Box::new(move |window, cx| {
+                        if let Some(entity) = edit.upgrade() {
+                            entity.update(cx, |this, cx| {
+                                this.open_custom_rule(Some(base.clone()), None, window, cx)
+                            });
+                        }
+                    }),
+                    on_delete: Box::new(move |cx| {
+                        if let Some(entity) = remove.upgrade() {
+                            entity.update(cx, |this, cx| {
+                                let mut rules = this.settings.clipboard.custom_rules.clone();
+                                if rule_list::remove_rule(&mut rules, &delete_id) {
                                     this.update_custom_rules(rules, cx);
-                                });
-                            }
-                        }),
-                )
-        });
+                                }
+                            });
+                        }
+                    }),
+                }
+                .render(tokens)
+            })
+            .collect::<Vec<_>>();
         let add = entity.clone();
         let template_buttons = TEMPLATES.iter().enumerate().map(|(index, (key, _, _))| {
             let entity = entity.clone();
@@ -195,48 +137,37 @@ impl Preferences {
                 }
             })
         });
-        div()
-            .flex()
-            .flex_col()
-            .w_full()
-            .gap(space(2.))
-            .child(if rules.is_empty() {
-                empty_tile(words("empty"), tokens)
-            } else {
-                list_tile(tokens).children(rows).into_any_element()
-            })
-            .child(
-                div().flex().child(
-                    Button::new("custom-add", words("add"))
-                        .small()
-                        .with_icon(IconName::Plus)
-                        .disabled(rules.len() >= MAX_CUSTOM_RULES)
-                        .on_click(move |_, window, cx| {
-                            if let Some(entity) = add.upgrade() {
-                                entity.update(cx, |this, cx| {
-                                    this.open_custom_rule(None, None, window, cx)
-                                });
-                            }
-                        }),
-                ),
-            )
-            // 模板是和「添加规则」同款的小按钮，前面一句灰字说明它们是做什么的。
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(space(2.))
-                    .pt(space(1.))
-                    .child(
-                        div()
-                            .kp_text(TextSize::Xs)
-                            .text_color(tokens.text.secondary)
-                            .child(words("fromTemplate")),
-                    )
-                    .children(template_buttons),
-            )
-            .into_any_element()
+        rule_list::rule_list(
+            tokens,
+            words("empty"),
+            rows,
+            Button::new("custom-add", words("add"))
+                .small()
+                .with_icon(IconName::Plus)
+                .disabled(rules.len() >= MAX_CUSTOM_RULES)
+                .on_click(move |_, window, cx| {
+                    if let Some(entity) = add.upgrade() {
+                        entity.update(cx, |this, cx| this.open_custom_rule(None, None, window, cx));
+                    }
+                }),
+        )
+        // 模板是和「添加规则」同款的小按钮，前面一句灰字说明它们是做什么的。
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(space(2.))
+                .pt(space(1.))
+                .child(
+                    div()
+                        .kp_text(TextSize::Xs)
+                        .text_color(tokens.text.secondary)
+                        .child(words("fromTemplate")),
+                )
+                .children(template_buttons),
+        )
+        .into_any_element()
     }
 }
 

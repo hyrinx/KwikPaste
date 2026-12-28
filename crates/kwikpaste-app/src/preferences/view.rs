@@ -94,6 +94,7 @@ mod options;
 mod overview;
 mod remote_sync;
 mod retention_rule;
+mod rule_list;
 mod screenshot;
 mod search;
 mod settings_page;
