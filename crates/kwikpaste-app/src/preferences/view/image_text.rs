@@ -11,7 +11,7 @@ use gpui::{
 };
 use kwikpaste_core::{OcrStatus, OcrSupport};
 use kwikpaste_ui::{
-    Button, DialogSpec, Icon, IconName, KpStyled as _, form_dialog,
+    Button, ConfirmSpec, Icon, IconName, KpStyled as _,
     theme::{self, SemanticTokens, TextSize, space},
     toast::{self, Toast},
 };
@@ -335,16 +335,11 @@ impl Preferences {
             "preferences:imageText.recognizeAll.content",
             &[("count", &count)],
         );
-        let answer = form_dialog(
-            DialogSpec::new(i18n::t("preferences:imageText.recognizeAll.title"))
+        let answer = kwikpaste_ui::confirm(
+            ConfirmSpec::new(i18n::t("preferences:imageText.recognizeAll.title"))
+                .content(content)
                 .ok_text(i18n::t("preferences:imageText.recognizeAll.ok"))
                 .cancel_text(i18n::t("common:actions.cancel")),
-            move |_, _| {
-                div()
-                    .kp_text(TextSize::Sm)
-                    .child(content.clone())
-                    .into_any_element()
-            },
             window,
             cx,
         );

@@ -13,8 +13,8 @@ use gpui::{
 use kwikpaste_core::settings::{Settings, TranslateEngineKind};
 use kwikpaste_core::translate::{self, TranslateAiConfig};
 use kwikpaste_ui::{
-    Button, DialogSpec, Icon, IconName, Input, KpStyled as _, Select, SelectOption, SelectState,
-    TextArea, TextAreaInput, TextInput, form_dialog,
+    Button, ConfirmSpec, Icon, IconName, Input, KpStyled as _, Select, SelectOption, SelectState,
+    TextArea, TextAreaInput, TextInput,
     theme::{self, TextSize, space},
     toast::{self, Toast},
 };
@@ -497,17 +497,12 @@ impl Preferences {
         let Some(core) = core_host::core(cx).cloned() else {
             return;
         };
-        let answer = form_dialog(
-            DialogSpec::new(key("clear"))
+        let answer = kwikpaste_ui::confirm(
+            ConfirmSpec::new(key("clear"))
+                .content(key("clearContent"))
                 .ok_text(key("clearConfirm"))
                 .cancel_text(i18n::t("common:actions.cancel"))
                 .danger(),
-            move |_, _| {
-                div()
-                    .kp_text(TextSize::Sm)
-                    .child(key("clearContent"))
-                    .into_any_element()
-            },
             window,
             cx,
         );

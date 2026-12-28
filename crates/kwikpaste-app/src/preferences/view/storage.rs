@@ -41,17 +41,12 @@ impl Preferences {
             return;
         }
         let entity = cx.entity().downgrade();
-        let answer = form_dialog(
-            DialogSpec::new(title)
+        let answer = kwikpaste_ui::confirm(
+            ConfirmSpec::new(title)
+                .content(content)
                 .ok_text(i18n::t("preferences:overview.clear.confirm"))
-                .danger()
-                .cancel_text(i18n::t("common:actions.cancel")),
-            move |_, _| {
-                div()
-                    .kp_text(TextSize::Sm)
-                    .child(content.clone())
-                    .into_any_element()
-            },
+                .cancel_text(i18n::t("common:actions.cancel"))
+                .danger(),
             window,
             cx,
         );

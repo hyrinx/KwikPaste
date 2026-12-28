@@ -7,7 +7,7 @@ use gpui::{
 };
 use kwikpaste_core::WeTypeState;
 use kwikpaste_ui::{
-    Button, DialogSpec, Input, KpStyled as _, TextInput, form_dialog,
+    Button, ConfirmSpec, DialogSpec, Input, KpStyled as _, TextInput, form_dialog,
     theme::{self, TextSize, space},
     toast::{self, Toast},
 };
@@ -212,20 +212,15 @@ impl Preferences {
             return;
         };
         let WeTypeState { self_name, .. } = core.wetype_state();
-        let answer = form_dialog(
-            DialogSpec::new(i18n::t("preferences:extensions.wetype.unpairTitle"))
+        let answer = kwikpaste_ui::confirm(
+            ConfirmSpec::new(i18n::t("preferences:extensions.wetype.unpairTitle"))
+                .content(i18n::t_args(
+                    "preferences:extensions.wetype.unpairContent",
+                    &[("name", &self_name)],
+                ))
                 .ok_text(i18n::t("preferences:extensions.wetype.unpair"))
                 .cancel_text(i18n::t("common:actions.cancel"))
                 .danger(),
-            move |_, _| {
-                div()
-                    .kp_text(TextSize::Sm)
-                    .child(i18n::t_args(
-                        "preferences:extensions.wetype.unpairContent",
-                        &[("name", &self_name)],
-                    ))
-                    .into_any_element()
-            },
             window,
             cx,
         );
