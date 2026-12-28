@@ -192,16 +192,7 @@ pub fn indicator_duration(animated: bool) -> Duration {
 }
 
 /// 横排控件共用的底层指示器。只在同一行内滑动，滚动、换行和窗口变宽不触发位移。
-/// 绝对定位的画布不参与子项排版、命中测试和键盘顺序。
-pub fn indicator(
-    id: impl Into<ElementId>,
-    locate: impl Fn(&[Bounds<Pixels>], &mut Window, &mut App) -> Option<usize> + 'static,
-    paint: impl Fn(Bounds<Pixels>, &mut Window, &App) + 'static,
-) -> Div {
-    indicator_with_duration(id, motion::MICRO, locate, paint)
-}
-
-/// 与 [`indicator`] 相同，但滑动时长由调用方按全局档位给出；传 [`Duration::ZERO`] 时直接落位。
+/// 绝对定位的画布不参与子项排版、命中测试和键盘顺序；传 [`Duration::ZERO`] 时直接落位。
 pub fn indicator_with_duration(
     id: impl Into<ElementId>,
     duration: Duration,
