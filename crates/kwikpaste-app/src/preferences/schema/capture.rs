@@ -51,6 +51,11 @@ pub(super) fn capture_sections() -> Vec<Section> {
                 )
                 .path(SettingKey::CaptureMaxImageMb)
                 .keywords(&["image", "picture", "size", "limit", "mb"]),
+            ],
+        },
+        Section {
+            id: "mergeLines",
+            settings: vec![
                 Setting::new("capture.mergeLinesApps", Control::AppExclusion)
                     .path(SettingKey::CaptureMergeLinesAppIds)
                     .keywords(&["pdf", "line break", "newline", "换行", "回车", "app"]),

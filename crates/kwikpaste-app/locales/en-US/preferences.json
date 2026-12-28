@@ -925,6 +925,9 @@
       "capture": {
         "title": "Capture"
       },
+      "mergeLines": {
+        "title": "Merge line breaks"
+      },
       "cards": {
         "title": "Cards"
       },

@@ -907,6 +907,9 @@
       "capture": {
         "title": "收录"
       },
+      "mergeLines": {
+        "title": "合并换行"
+      },
       "cards": {
         "title": "卡片内容"
       },
