@@ -1696,8 +1696,6 @@ impl Preferences {
             format!("inline-apps-add-{setting_id}"),
             i18n::t("preferences:schema.settings.source.appTransfer.addApp"),
         )
-        .small()
-        .ghost()
         .with_icon(IconName::Plus)
         .on_click(move |_, window, cx| {
             let window_handle = window.window_handle();

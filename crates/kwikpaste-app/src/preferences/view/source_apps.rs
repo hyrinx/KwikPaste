@@ -278,7 +278,6 @@ pub(super) fn add_app_button(
         i18n::t("preferences:schema.settings.source.appTransfer.addApp"),
     )
     .with_icon(IconName::Plus)
-    .ghost()
     .on_click(move |_, window, cx| {
         let window_handle = window.window_handle();
         let prompt = pick_and_add_app(core.clone(), window_handle, cx);
