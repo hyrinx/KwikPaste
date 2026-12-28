@@ -305,12 +305,12 @@ impl Preferences {
         let (title_key, settings_path, excluded) = match setting_id {
             "capture.mergeLinesApps" => (
                 "preferences:schema.settings.capture.mergeLinesApps.title",
-                "clipboard.capture.mergeLinesAppIds",
+                paths::CAPTURE_MERGE_LINES_APP_IDS,
                 self.settings.clipboard.capture.merge_lines_app_ids.clone(),
             ),
             _ => (
                 "preferences:schema.settings.source.excludedApps.title",
-                "clipboard.filters.excludedAppIds",
+                paths::EXCLUDED_APP_IDS,
                 self.settings.clipboard.filters.excluded_app_ids.clone(),
             ),
         };

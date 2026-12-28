@@ -558,9 +558,7 @@ impl Preferences {
             i18n::t("preferences:navigation.customDensity"),
         )
         .link()
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.update("clipboard.display.density", json!("custom"), cx)
-        }));
+        .on_click(cx.listener(|this, _, _, cx| this.update(paths::DENSITY, json!("custom"), cx)));
         setting_row(
             true,
             text::setting_title(setting),

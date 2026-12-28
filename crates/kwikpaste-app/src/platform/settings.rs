@@ -6,7 +6,7 @@
 use async_channel::Receiver;
 use gpui::{App, AppContext as _, Entity, EventEmitter, Global};
 use kwikpaste_core::CoreEvent;
-use kwikpaste_core::settings::Theme;
+use kwikpaste_core::settings::{Theme, paths};
 
 use super::panel::{Panel, PanelCommand};
 use super::{hotkey, material, mouse, screenshot, tray, trigger_pause};
@@ -81,59 +81,59 @@ pub fn follow(cx: &mut App) {
             }
             return;
         };
-        if delta.touches("shortcuts.panel") {
+        if delta.touches(paths::SHORTCUTS_PANEL) {
             crate::clipboard::view::rebind(&settings.shortcuts, cx);
         }
-        if delta.touches(kwikpaste_core::settings::paths::LAYOUT)
+        if delta.touches(paths::LAYOUT)
             && let Some(panel) = cx.try_global::<Panel>()
         {
             panel.request(PanelCommand::SetLayout(settings.clipboard.display.layout));
         }
-        if delta.touches("shortcuts.openClipboard")
-            || delta.touches("shortcuts.openPreference")
-            || delta.touches("shortcuts.pastePlain")
-            || delta.touches("shortcuts.screenshotOcr")
-            || delta.touches("shortcuts.screenshotTranslate")
-            || delta.touches("shortcuts.quickPaste")
+        if delta.touches(paths::OPEN_CLIPBOARD)
+            || delta.touches(paths::OPEN_PREFERENCE)
+            || delta.touches(paths::SHORTCUTS_PASTE_PLAIN)
+            || delta.touches(paths::SCREENSHOT_OCR)
+            || delta.touches(paths::SCREENSHOT_TRANSLATE)
+            || delta.touches(paths::QUICK_PASTE)
         {
             hotkey::apply(&settings.shortcuts, cx);
         }
-        if delta.touches("shortcuts.pauseInFullscreen") || delta.touches("shortcuts.pauseAppIds") {
+        if delta.touches(paths::PAUSE_IN_FULLSCREEN) || delta.touches(paths::PAUSE_APP_IDS) {
             trigger_pause::apply(&settings.shortcuts, cx);
         }
-        let language_changed = delta.touches("appearance.language");
+        let language_changed = delta.touches(paths::LANGUAGE);
         if language_changed {
             apply_language(cx);
         }
-        if delta.touches("appearance.theme") {
+        if delta.touches(paths::THEME) {
             apply_appearance_value(settings.appearance.theme, cx);
         }
-        if delta.touches("appearance.textSize") {
+        if delta.touches(paths::TEXT_SIZE) {
             let scale = super::system::apply_text_size(settings.appearance.text_size, cx);
             if let Some(panel) = cx.try_global::<Panel>() {
                 panel.request(PanelCommand::SetTextScale(scale));
             }
         }
-        if delta.touches(kwikpaste_core::settings::paths::MOTION) {
+        if delta.touches(paths::MOTION) {
             super::system::apply_motion(cx);
         }
-        if language_changed || delta.touches("general.trayIcon") {
+        if language_changed || delta.touches(paths::TRAY_ICON) {
             tray::apply(settings, cx);
         }
         #[cfg(target_os = "macos")]
-        if delta.touches("general.dockIcon")
+        if delta.touches(paths::DOCK_ICON)
             && let Err(err) =
                 kwikpaste_os::mac::panel::set_dock_icon_visible(settings.general.dock_icon)
         {
             log::warn!("could not update Dock icon visibility: {err}");
         }
-        if delta.touches("shortcuts.winV")
-            || delta.touches("clipboard.content.mouseBindings")
-            || delta.touches("shortcuts.doubleTap")
+        if delta.touches(paths::WIN_V)
+            || delta.touches(paths::MOUSE_BINDINGS)
+            || delta.touches(paths::DOUBLE_TAP)
         {
             mouse::apply(settings);
         }
-        if delta.touches("appearance.material") || delta.touches("appearance.theme") {
+        if delta.touches(paths::MATERIAL) || delta.touches(paths::THEME) {
             material::apply(cx);
         }
     })

@@ -57,7 +57,7 @@ impl Preferences {
         );
         let language_sub = language.on_change(cx, |this, value, cx| {
             if let Some(value) = value {
-                this.update("appearance.language", json!(value.as_ref()), cx);
+                this.update(paths::LANGUAGE, json!(value.as_ref()), cx);
             }
         });
         let lan_name = TextInput::new(
@@ -632,7 +632,7 @@ impl Preferences {
                 state.set_value(values::get_u64(&settings, path).min(100) as u8, window, cx);
             }
         }
-        if delta.touches("clipboard.content.mouseBindings") {
+        if delta.touches(paths::MOUSE_BINDINGS) {
             for setting in schema::tabs()
                 .iter()
                 .flat_map(|tab| &tab.sections)
@@ -648,7 +648,7 @@ impl Preferences {
                 }
             }
         }
-        if let Some(value) = values::get_choice(&settings, "appearance.language") {
+        if let Some(value) = values::get_choice(&settings, paths::LANGUAGE) {
             self.language.set_value(&value, window, cx);
         }
         // 输入框里还没提交的内容只在这次改到它时才被覆盖。
@@ -666,10 +666,10 @@ impl Preferences {
             );
         }
         self.sidebar_collapsed = self.settings.appearance.preferences_sidebar_collapsed;
-        if delta.touches("clipboard.history.retention") {
+        if delta.touches(paths::RETENTION) {
             self.sync_retention(window, cx);
         }
-        if delta.touches("clipboard.categoryTags") {
+        if delta.touches(paths::CATEGORY_TAGS) {
             for (kind, input) in &self.tag_colors {
                 input.set_value(
                     self.settings
@@ -709,10 +709,10 @@ impl Preferences {
         cx: &mut Context<Self>,
     ) {
         if let Some(value) = value {
-            self.update("clipboard.history.retention.value", json!(value), cx);
+            self.update(paths::RETENTION_VALUE, json!(value), cx);
         }
         if let Some(unit) = unit {
-            self.update("clipboard.history.retention.unit", json!(unit), cx);
+            self.update(paths::RETENTION_UNIT, json!(unit), cx);
         }
     }
 
@@ -723,7 +723,7 @@ impl Preferences {
         cx: &mut Context<Self>,
     ) {
         let mut patch = values::patch(path, value.clone());
-        if path == "clipboard.display.density"
+        if path == paths::DENSITY
             && value == "custom"
             && let Some(seed) = values::custom_density_seed(&self.settings)
         {

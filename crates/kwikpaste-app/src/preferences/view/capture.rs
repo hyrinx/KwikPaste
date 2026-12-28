@@ -15,7 +15,7 @@ impl Preferences {
             return;
         }
         match serde_json::to_value(order) {
-            Ok(value) => self.update("clipboard.capture.order", value, cx),
+            Ok(value) => self.update(paths::CAPTURE_ORDER, value, cx),
             Err(error) => log::warn!("could not encode capture order: {error}"),
         }
     }
@@ -32,8 +32,8 @@ impl Preferences {
             content.item_actions.clone(),
             |order, enabled| {
                 values::merge(
-                    values::patch("clipboard.content.itemActionOrder", json!(order)),
-                    values::patch("clipboard.content.itemActions", json!(enabled)),
+                    values::patch(paths::ITEM_ACTION_ORDER, json!(order)),
+                    values::patch(paths::ITEM_ACTIONS, json!(enabled)),
                 )
             },
             window,
@@ -66,7 +66,7 @@ impl Preferences {
         cx: &mut Context<Self>,
     ) {
         match serde_json::to_value(rules) {
-            Ok(value) => self.update("clipboard.history.rules", value, cx),
+            Ok(value) => self.update(paths::HISTORY_RULES, value, cx),
             Err(error) => log::warn!("could not encode retention rules: {error}"),
         }
     }

@@ -2,19 +2,19 @@
 
 use super::*;
 use crate::format::format_bytes;
-use kwikpaste_core::{clipboard::CleanupPreview, settings::History};
+use kwikpaste_core::{
+    clipboard::CleanupPreview,
+    settings::{History, paths},
+};
 use serde_json::Value;
 
 const HISTORY: &str = "clipboard.history";
 const HISTORY_FIELDS: [(&str, &str); 5] = [
-    ("history.retention", "clipboard.history.retention"),
-    ("history.maxCount", "clipboard.history.maxCount"),
-    ("localData.storageLimit", "clipboard.history.storageLimitMb"),
-    (
-        "localData.storageLimitAction",
-        "clipboard.history.storageLimitAction",
-    ),
-    ("history.rules", "clipboard.history.rules"),
+    ("history.retention", paths::RETENTION),
+    ("history.maxCount", paths::HISTORY_MAX_COUNT),
+    ("localData.storageLimit", paths::STORAGE_LIMIT_MB),
+    ("localData.storageLimitAction", paths::STORAGE_LIMIT_ACTION),
+    ("history.rules", paths::HISTORY_RULES),
 ];
 
 #[derive(Default)]
@@ -600,7 +600,7 @@ mod tests {
     fn combine_history_edits_before_preview_without_resetting_other_limits() {
         let initial = History::default();
         let patch = values::merge(
-            values::patch("clipboard.history.maxCount", json!(100)),
+            values::patch(paths::HISTORY_MAX_COUNT, json!(100)),
             json!({"clipboard":{"history":{"storageLimitMb":256,"storageLimitAction":"cleanup","retention":{"value":2,"unit":"days"}}}}),
         );
         let candidate = candidate_history(&initial, &patch).unwrap();
@@ -615,11 +615,11 @@ mod tests {
         assert_eq!(candidate.rules, initial.rules);
         assert!(overlaps(
             &patch,
-            &values::patch("clipboard.history.retention.value", json!(3))
+            &values::patch(paths::RETENTION_VALUE, json!(3))
         ));
         assert!(!overlaps(
             &patch,
-            &values::patch("clipboard.history.rules", json!([]))
+            &values::patch(paths::HISTORY_RULES, json!([]))
         ));
     }
 }

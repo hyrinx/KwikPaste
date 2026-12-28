@@ -13,7 +13,7 @@ use kwikpaste_core::{
     ops::{PreferenceDirectory, StorageOverview},
     readable_export::{ExportFormat, ExportOptions, ExportPreview},
     settings::Settings,
-    settings::paths::SettingKey,
+    settings::paths::{self, SettingKey},
     settings::{
         CaptureKind, Content, CopySoundTone, GroupBarEntry, ItemAction, MouseAction, MouseKey,
         RetentionRule, RetentionUnit, SettingsDelta, SmoothScroll,

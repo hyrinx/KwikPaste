@@ -29,6 +29,10 @@ pub const QUICK_SNIPPETS: &str = "clipboard.display.quickSnippets";
 pub const QUICK_SNIPPET_COLORS: &str = "clipboard.display.quickSnippetColors";
 /// 卡片分类标签的显隐与自定义颜色（`Clipboard::category_tags`）。
 pub const CATEGORY_TAGS: &str = "clipboard.categoryTags";
+/// 分类标签的自定义颜色（`CategoryTags::colors`）。
+pub const CATEGORY_TAGS_COLORS: &str = "clipboard.categoryTags.colors";
+/// 分类标签不使用底色的集合（`CategoryTags::plain`）。
+pub const CATEGORY_TAGS_PLAIN: &str = "clipboard.categoryTags.plain";
 /// 打开剪贴板窗口时回到列表顶部（`Window::scroll_to_top_on_open`）。
 pub const SCROLL_TO_TOP_ON_OPEN: &str = "clipboard.window.scrollToTopOnOpen";
 /// 打开剪贴板窗口时保持上次的范围、分类与分组选择（`Window::remember_filter_on_open`）。
@@ -51,8 +55,12 @@ pub const TRAY_CLICK: &str = "general.trayClick";
 pub const DOCK_ICON: &str = "general.dockIcon";
 
 /// 快捷键。
+/// 面板内的按键覆盖（`Shortcuts::panel`）。
+pub const SHORTCUTS_PANEL: &str = "shortcuts.panel";
 /// 唤起剪贴板窗口（`Shortcuts::open_clipboard`）。
 pub const OPEN_CLIPBOARD: &str = "shortcuts.openClipboard";
+/// 双击修饰键配置（`DoubleTap`）。
+pub const DOUBLE_TAP: &str = "shortcuts.doubleTap";
 /// 双击修饰键（`DoubleTap::key`）。
 pub const DOUBLE_TAP_KEY: &str = "shortcuts.doubleTap.key";
 /// 双击鼠标侧键（`DoubleTap::side`）。
@@ -65,6 +73,8 @@ pub const SHORTCUTS_PASTE_PLAIN: &str = "shortcuts.pastePlain";
 pub const SCREENSHOT_OCR: &str = "shortcuts.screenshotOcr";
 /// 截图翻译快捷键（`Shortcuts::screenshot_translate`）。
 pub const SCREENSHOT_TRANSLATE: &str = "shortcuts.screenshotTranslate";
+/// 数字快速粘贴（`QuickPaste`）。
+pub const QUICK_PASTE: &str = "shortcuts.quickPaste";
 /// 数字快速粘贴修饰键（`QuickPaste::modifiers`）。
 pub const QUICK_PASTE_MODIFIERS: &str = "shortcuts.quickPaste.modifiers";
 /// 打开偏好设置快捷键（`Shortcuts::open_preference`）。
@@ -109,8 +119,12 @@ pub const CUSTOM_LAYOUT_HEADER_ROW: &str = "clipboard.display.customLayout.heade
 /// 内容与鼠标绑定。
 /// 卡片悬停快捷动作（`Content::item_actions`）。
 pub const ITEM_ACTIONS: &str = "clipboard.content.itemActions";
+/// 悬停快捷动作的顺序（`Content::item_action_order`）。
+pub const ITEM_ACTION_ORDER: &str = "clipboard.content.itemActionOrder";
 /// 复制动作的鼠标键位（`Content::mouse_bindings.copy`）。
 pub const MOUSE_BINDING_COPY: &str = "clipboard.content.mouseBindings.copy";
+/// 唤起面板动作的鼠标键位（`Content::mouse_bindings.open_clipboard`）。
+pub const MOUSE_BINDING_OPEN_CLIPBOARD: &str = "clipboard.content.mouseBindings.openClipboard";
 /// 粘贴动作的鼠标键位（`Content::mouse_bindings.paste`）。
 pub const MOUSE_BINDING_PASTE: &str = "clipboard.content.mouseBindings.paste";
 /// 复制时默认仅纯文本（`Content::copy_plain`）。
@@ -200,6 +214,10 @@ pub const REDACT_SECRETS: &str = "clipboard.sensitive.redactSecrets";
 pub const AUTO_GROUP_RULES: &str = "clipboard.autoGroupRules";
 /// 历史保留时长（`History::retention`）。
 pub const RETENTION: &str = "clipboard.history.retention";
+/// 历史保留时长的数量（`Retention::value`）。
+pub const RETENTION_VALUE: &str = "clipboard.history.retention.value";
+/// 历史保留时长的单位（`Retention::unit`）。
+pub const RETENTION_UNIT: &str = "clipboard.history.retention.unit";
 /// 历史最大条数（`History::max_count`）。
 pub const HISTORY_MAX_COUNT: &str = "clipboard.history.maxCount";
 /// 按内容类型清理的规则（`History::rules`）。

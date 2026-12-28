@@ -526,11 +526,7 @@ impl Preferences {
             }
             return;
         }
-        self.update(
-            "clipboard.content.mouseBindings.openClipboard",
-            json!(value),
-            cx,
-        );
+        self.update(paths::MOUSE_BINDING_OPEN_CLIPBOARD, json!(value), cx);
     }
 
     fn trigger_present(&self, id: &'static str, trigger: Trigger) -> bool {
@@ -561,7 +557,7 @@ impl Preferences {
     ) {
         match trigger {
             Trigger::Combo => self.begin_recording(id, window, cx),
-            Trigger::DoubleTap => self.update("shortcuts.doubleTap.key", json!("control"), cx),
+            Trigger::DoubleTap => self.update(paths::DOUBLE_TAP_KEY, json!("control"), cx),
             Trigger::Mouse => {
                 let bindings = &self.settings.clipboard.content.mouse_bindings;
                 if let Some(key) = [MouseKey::Middle, MouseKey::Side1, MouseKey::Side2]
@@ -569,13 +565,13 @@ impl Preferences {
                     .find(|key| bindings.action_for(*key).is_none())
                 {
                     self.update(
-                        "clipboard.content.mouseBindings.openClipboard",
+                        paths::MOUSE_BINDING_OPEN_CLIPBOARD,
                         json!(mouse_value(key)),
                         cx,
                     );
                 }
             }
-            Trigger::WinV => self.update("shortcuts.winV", json!(true), cx),
+            Trigger::WinV => self.update(paths::WIN_V, json!(true), cx),
         }
     }
 
@@ -586,13 +582,11 @@ impl Preferences {
                     self.update(path, json!(""), cx);
                 }
             }
-            Trigger::DoubleTap => self.update("shortcuts.doubleTap.key", json!("disabled"), cx),
-            Trigger::Mouse => self.update(
-                "clipboard.content.mouseBindings.openClipboard",
-                json!("disabled"),
-                cx,
-            ),
-            Trigger::WinV => self.update("shortcuts.winV", json!(false), cx),
+            Trigger::DoubleTap => self.update(paths::DOUBLE_TAP_KEY, json!("disabled"), cx),
+            Trigger::Mouse => {
+                self.update(paths::MOUSE_BINDING_OPEN_CLIPBOARD, json!("disabled"), cx)
+            }
+            Trigger::WinV => self.update(paths::WIN_V, json!(false), cx),
         }
     }
 
@@ -1805,15 +1799,15 @@ impl Preferences {
         let (ids, path) = match setting_id {
             "capture.mergeLinesApps" => (
                 &mut self.settings.clipboard.capture.merge_lines_app_ids,
-                "clipboard.capture.mergeLinesAppIds",
+                paths::CAPTURE_MERGE_LINES_APP_IDS,
             ),
             "source.excludedApps" => (
                 &mut self.settings.clipboard.filters.excluded_app_ids,
-                "clipboard.filters.excludedAppIds",
+                paths::EXCLUDED_APP_IDS,
             ),
             _ => (
                 &mut self.settings.shortcuts.pause_app_ids,
-                "shortcuts.pauseAppIds",
+                paths::PAUSE_APP_IDS,
             ),
         };
         app_ids::set_app_listed_with(&canonical, ids, id, listed);

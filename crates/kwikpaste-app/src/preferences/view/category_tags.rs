@@ -20,7 +20,7 @@ impl Preferences {
         if normalized.is_empty() {
             if current.is_some() {
                 let patch = values::patch(
-                    "clipboard.categoryTags.colors",
+                    paths::CATEGORY_TAGS_COLORS,
                     json!({ kind.as_str(): serde_json::Value::Null }),
                 );
                 self.apply_patch(patch, cx);
@@ -38,7 +38,7 @@ impl Preferences {
             return;
         }
         let patch = values::patch(
-            "clipboard.categoryTags.colors",
+            paths::CATEGORY_TAGS_COLORS,
             json!({ kind.as_str(): normalized }),
         );
         self.apply_patch(patch, cx);
@@ -54,7 +54,7 @@ impl Preferences {
         } else {
             plain_tags.retain(|entry| entry != key);
         }
-        self.update("clipboard.categoryTags.plain", json!(plain_tags), cx);
+        self.update(paths::CATEGORY_TAGS_PLAIN, json!(plain_tags), cx);
     }
 
     pub(super) fn render_category_tags(
