@@ -663,7 +663,6 @@ impl Preferences {
                         | Control::PanelShortcuts
                         | Control::AutoGroupRules
                         | Control::CustomRules
-                        | Control::CaptureOrder
                         | Control::RetentionRules
                 ) && id != "ocr.status"
                 {

@@ -162,7 +162,6 @@ fn search_results(
                     match setting.control {
                         Control::AutoGroupRules
                         | Control::CustomRules
-                        | Control::CaptureOrder
                         | Control::RetentionRules => Route::Detail,
                         _ => Route::Setting,
                     }
