@@ -222,28 +222,6 @@ pub(in crate::preferences) fn platform_label(
     }
 }
 
-/// 分类标签在剪贴板文案里的类型键（链接与网盘各有独立文案）。
-pub(in crate::preferences) fn tag_type_key(kind: TagKind) -> &'static str {
-    match kind {
-        TagKind::Link => "url",
-        TagKind::Cloud => "cloud",
-        TagKind::Email => "email",
-        TagKind::Color => "color",
-        TagKind::Path => "path",
-        TagKind::Image => "image",
-        TagKind::Video => "video",
-        TagKind::Audio => "audio",
-        TagKind::Document => "document",
-        TagKind::Archive => "archive",
-        TagKind::Code => "code",
-        TagKind::Executable => "executable",
-        TagKind::Font => "font",
-        TagKind::Design => "design",
-        TagKind::Files => "files",
-        TagKind::Directory => "directory",
-    }
-}
-
 pub(in crate::preferences) fn is_hex_color(value: &str) -> bool {
     value.len() == 7
         && value.starts_with('#')

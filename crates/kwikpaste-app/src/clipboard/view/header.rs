@@ -26,7 +26,11 @@ use kwikpaste_ui::{
     theme::{self, TextSize, space},
 };
 
-use super::{SEARCH_CONTEXT, card::tag_emoji, image_cache::KpImageCache};
+use super::{
+    SEARCH_CONTEXT,
+    image_cache::KpImageCache,
+    tags::{tag_default_palette, tag_emoji},
+};
 use crate::{
     app_icon::{app_icon_image, app_icon_key},
     clipboard::model::filter::{FilterType, Period, SearchFilters, SourceApp},
@@ -268,29 +272,7 @@ fn period_label(period: &Period) -> SharedString {
 
 /// 类型标签里的文字，与卡片分类标签同源（`clipboard:types.*`）。
 fn type_label(kind: FilterType) -> SharedString {
-    t(&format!("clipboard:types.{}", type_key(kind)))
-}
-
-/// [`FilterType`] 在 `clipboard:types` 文案里的键：链接与网盘各有独立文案。
-fn type_key(kind: FilterType) -> &'static str {
-    match kind {
-        FilterType::Link => "url",
-        FilterType::Cloud => "cloud",
-        FilterType::Email => "email",
-        FilterType::Color => "color",
-        FilterType::Path => "path",
-        FilterType::Image => "image",
-        FilterType::Video => "video",
-        FilterType::Audio => "audio",
-        FilterType::Document => "document",
-        FilterType::Archive => "archive",
-        FilterType::Code => "code",
-        FilterType::Executable => "executable",
-        FilterType::Font => "font",
-        FilterType::Design => "design",
-        FilterType::Files => "files",
-        FilterType::Directory => "directory",
-    }
+    t(&format!("clipboard:types.{}", kind.meta().type_key()))
 }
 
 /// 类型的分类标签颜色（前景、淡色底）：用户自定义色优先，否则取主题默认。
@@ -299,25 +281,7 @@ fn type_palette(
     kind: FilterType,
     settings: &kwikpaste_core::settings::CategoryTags,
 ) -> (gpui::Hsla, gpui::Hsla) {
-    let components = theme::components(cx);
-    let default = match kind {
-        FilterType::Link => components.kind_tag.link,
-        FilterType::Cloud => components.kind_tag.cloud,
-        FilterType::Email => components.kind_tag.email,
-        FilterType::Color => components.kind_tag.color,
-        FilterType::Path => components.kind_tag.path,
-        FilterType::Image => components.kind_tag.image,
-        FilterType::Video => components.kind_tag.video,
-        FilterType::Audio => components.kind_tag.audio,
-        FilterType::Document => components.kind_tag.document,
-        FilterType::Archive => components.kind_tag.archive,
-        FilterType::Code => components.kind_tag.code,
-        FilterType::Executable => components.kind_tag.executable,
-        FilterType::Font => components.kind_tag.font,
-        FilterType::Design => components.kind_tag.design,
-        FilterType::Files => components.kind_tag.files,
-        FilterType::Directory => components.kind_tag.directory,
-    };
+    let default = tag_default_palette(theme::components(cx), kind);
     if let Some(custom) = settings.color(kind).and_then(theme::css_color) {
         return (custom.opacity(0.12), custom);
     }
@@ -1111,7 +1075,7 @@ impl Header {
             let (background, foreground) = type_palette(cx, kind, &category_tags);
             let plain = category_tags.is_plain(kind);
             let selected = self.filters.types.contains(&kind);
-            let emoji = tag_emoji(kind).unwrap_or("");
+            let emoji = tag_emoji(kind);
             let label = type_label(kind);
             let slot = tile_bounds.clone();
 

@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use kwikpaste_core::clipboard::{FileCategory, QuickSnippet};
+use kwikpaste_core::clipboard::{FileCategory, QuickSnippet, TagKind};
 pub use kwikpaste_core::presenter::{
     ClipboardAction as ItemAction, ClipboardKind as ItemKind, ClipboardSubKind as SubKind,
     FilesPreviewKind as FilesPreview, Platform,
@@ -137,30 +137,24 @@ impl ListItem {
         }
     }
 
-    /// 头部类型标签用的类型：语义子类型优先，否则按格式。
-    pub fn type_key(&self) -> TypeKey {
-        match (self.sub_kind, self.kind) {
-            (Some(SubKind::Cloud), _) => TypeKey::Cloud,
-            (Some(SubKind::Url), _) => TypeKey::Url,
-            (Some(SubKind::Email), _) => TypeKey::Email,
-            (Some(SubKind::Color), _) => TypeKey::Color,
-            (Some(SubKind::Path), _) => TypeKey::Path,
-            (Some(SubKind::Image), _) => TypeKey::Image,
-            (Some(SubKind::Video), _) => TypeKey::Video,
-            (Some(SubKind::Audio), _) => TypeKey::Audio,
-            (Some(SubKind::Document), _) => TypeKey::Document,
-            (Some(SubKind::Archive), _) => TypeKey::Archive,
-            (Some(SubKind::Code), _) => TypeKey::Code,
-            (Some(SubKind::Executable), _) => TypeKey::Executable,
-            (Some(SubKind::Font), _) => TypeKey::Font,
-            (Some(SubKind::Design), _) => TypeKey::Design,
-            (Some(SubKind::Files), _) => TypeKey::Files,
-            (Some(SubKind::Directory), _) => TypeKey::Directory,
-            (None, ItemKind::Text) => TypeKey::Text,
-            (None, ItemKind::Html) => TypeKey::Html,
-            (None, ItemKind::Rtf) => TypeKey::Rtf,
-            (None, ItemKind::Image) => TypeKey::Image,
-            (None, ItemKind::Files) => TypeKey::Files,
+    /// 卡片头部的彩色分类标签：语义子类型优先，旧记录缺失时按格式兜底。
+    pub fn tag_kind(&self) -> Option<TagKind> {
+        if let Some(sub_kind) = self.sub_kind {
+            return Some(TagKind::from_sub_kind(sub_kind));
+        }
+        match self.kind {
+            ItemKind::Image => Some(TagKind::Image),
+            ItemKind::Files => Some(TagKind::Files),
+            _ => None,
+        }
+    }
+
+    /// 无彩色分类标签时的文本格式标签（纯文本 / HTML / RTF 都是 `kind` 维度）。
+    pub fn format_key(&self) -> FormatKey {
+        match self.kind {
+            ItemKind::Html => FormatKey::Html,
+            ItemKind::Rtf => FormatKey::Rtf,
+            _ => FormatKey::Text,
         }
     }
 
@@ -201,29 +195,12 @@ impl ItemRef {
     }
 }
 
-/// 卡片头部的类型标签。
+/// 无语义子类型时的卡片格式标签；语义分类统一由 [`TagKind`] 表示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TypeKey {
+pub enum FormatKey {
     Text,
     Html,
     Rtf,
-    Url,
-    Cloud,
-    Email,
-    Color,
-    Path,
-    Image,
-    Video,
-    Audio,
-    Document,
-    Archive,
-    Code,
-    Executable,
-    Font,
-    Design,
-    /// 单个目录文件记录。
-    Directory,
-    Files,
 }
 
 #[cfg(test)]
@@ -242,7 +219,7 @@ mod tests {
         let item: ListItem = serde_json::from_str(json).expect("parses");
 
         assert_eq!(&*item.id, "a1");
-        assert_eq!(item.type_key(), TypeKey::Url);
+        assert_eq!(item.tag_kind(), Some(TagKind::Link));
         assert!(item.is_pinned);
         assert_eq!(
             item.available_actions,
@@ -286,24 +263,25 @@ mod tests {
         .expect("parses");
 
         for (kind, format_label) in [
-            (ItemKind::Html, TypeKey::Html),
-            (ItemKind::Rtf, TypeKey::Rtf),
+            (ItemKind::Html, FormatKey::Html),
+            (ItemKind::Rtf, FormatKey::Rtf),
         ] {
             item.kind = kind;
             item.sub_kind = None;
-            assert_eq!(item.type_key(), format_label);
+            assert_eq!(item.tag_kind(), None);
+            assert_eq!(item.format_key(), format_label);
             assert_eq!(item.link_sub_kind(), None);
 
             item.sub_kind = Some(SubKind::Url);
-            assert_eq!(item.type_key(), TypeKey::Url);
+            assert_eq!(item.tag_kind(), Some(TagKind::Link));
             assert_eq!(item.link_sub_kind(), Some(SubKind::Url));
 
             item.sub_kind = Some(SubKind::Email);
-            assert_eq!(item.type_key(), TypeKey::Email);
+            assert_eq!(item.tag_kind(), Some(TagKind::Email));
             assert_eq!(item.link_sub_kind(), Some(SubKind::Email));
 
             item.sub_kind = Some(SubKind::Cloud);
-            assert_eq!(item.type_key(), TypeKey::Cloud);
+            assert_eq!(item.tag_kind(), Some(TagKind::Cloud));
             assert_eq!(item.link_sub_kind(), Some(SubKind::Cloud));
         }
     }

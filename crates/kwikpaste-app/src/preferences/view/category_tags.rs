@@ -67,24 +67,7 @@ impl Preferences {
         let columns = if self.compact_page(window) { 1 } else { 2 };
         let mut cells = Vec::with_capacity(TagKind::ALL.len());
         for kind in TagKind::ALL {
-            let default = match kind {
-                TagKind::Link => components.kind_tag.link,
-                TagKind::Cloud => components.kind_tag.cloud,
-                TagKind::Email => components.kind_tag.email,
-                TagKind::Color => components.kind_tag.color,
-                TagKind::Path => components.kind_tag.path,
-                TagKind::Image => components.kind_tag.image,
-                TagKind::Video => components.kind_tag.video,
-                TagKind::Audio => components.kind_tag.audio,
-                TagKind::Document => components.kind_tag.document,
-                TagKind::Archive => components.kind_tag.archive,
-                TagKind::Code => components.kind_tag.code,
-                TagKind::Executable => components.kind_tag.executable,
-                TagKind::Font => components.kind_tag.font,
-                TagKind::Design => components.kind_tag.design,
-                TagKind::Files => components.kind_tag.files,
-                TagKind::Directory => components.kind_tag.directory,
-            };
+            let default = crate::clipboard::view::tags::tag_default_palette(components, kind);
             let plain = self.settings.clipboard.category_tags.is_plain(kind);
             let (bg, fg) = match self
                 .settings
@@ -97,8 +80,8 @@ impl Preferences {
                 None => (default.background, default.foreground),
             };
             let bg = if plain { theme::transparent() } else { bg };
-            let label = i18n::t(&format!("clipboard:types.{}", tag_type_key(kind)));
-            let emoji = crate::clipboard::view::tag_emoji(kind).unwrap_or("");
+            let label = i18n::t(&format!("clipboard:types.{}", kind.meta().type_key()));
+            let emoji = crate::clipboard::view::tag_emoji(kind);
             let entity = cx.entity().downgrade();
             let row_id = format!("category-tag-{}", kind.as_str());
             let switch_id = format!("category-tag-visible-{}", kind.as_str());

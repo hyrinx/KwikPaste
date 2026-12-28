@@ -74,9 +74,7 @@ impl Category {
     /// 夹具数据源用的归类，与 core 的查询一致（单个图片 / 视频 / 文档文件按扩展名归类）。
     fn contains(self, item: &ListItem) -> bool {
         match self {
-            Self::Link => item
-                .sub_kind
-                .is_some_and(|sub| filter_sub_kinds(FilterType::Link).contains(&sub)),
+            Self::Link => item.sub_kind == Some(SubKind::Url),
             Self::Cloud => item.sub_kind == Some(SubKind::Cloud),
             Self::Email => item.sub_kind == Some(SubKind::Email),
             Self::Image => item.sub_kind == Some(SubKind::Image),
@@ -172,27 +170,9 @@ fn local_midnight(day: NaiveDate) -> DateTime<Utc> {
 /// 颜色都按它查，因此这里不再维护另一套类型枚举。
 pub type FilterType = TagKind;
 
-/// 选这一项时匹配的子类型（与 `sub_kind` 列比较）。`TagKind` 定义在 core，不能在本 crate
-/// 给它写 inherent impl，所以用自由函数承载筛选语义。
-pub fn filter_sub_kinds(kind: FilterType) -> &'static [SubKind] {
-    match kind {
-        TagKind::Link => &[SubKind::Url],
-        TagKind::Cloud => &[SubKind::Cloud],
-        TagKind::Email => &[SubKind::Email],
-        TagKind::Color => &[SubKind::Color],
-        TagKind::Path => &[SubKind::Path],
-        TagKind::Image => &[SubKind::Image],
-        TagKind::Video => &[SubKind::Video],
-        TagKind::Audio => &[SubKind::Audio],
-        TagKind::Document => &[SubKind::Document],
-        TagKind::Archive => &[SubKind::Archive],
-        TagKind::Code => &[SubKind::Code],
-        TagKind::Executable => &[SubKind::Executable],
-        TagKind::Font => &[SubKind::Font],
-        TagKind::Design => &[SubKind::Design],
-        TagKind::Files => &[SubKind::Files],
-        TagKind::Directory => &[SubKind::Directory],
-    }
+/// 选这一项时匹配的子类型（与 `sub_kind` 列比较），直接取 [`TagKind::meta`]。
+pub fn filter_sub_kind(kind: FilterType) -> SubKind {
+    kind.meta().sub_kind
 }
 
 /// 某一类筛选对应的查询条件：语义子类型走 `sub_kind`。
@@ -205,10 +185,9 @@ pub struct TypeQuery {
 pub fn type_query(types: &[FilterType]) -> TypeQuery {
     let mut query = TypeQuery::default();
     for &kind in types {
-        for sub_kind in filter_sub_kinds(kind) {
-            if !query.sub_kinds.contains(sub_kind) {
-                query.sub_kinds.push(*sub_kind);
-            }
+        let sub_kind = filter_sub_kind(kind);
+        if !query.sub_kinds.contains(&sub_kind) {
+            query.sub_kinds.push(sub_kind);
         }
     }
     query
@@ -286,10 +265,10 @@ impl SearchFilters {
         }
 
         self.types.is_empty()
-            || self.types.iter().any(|kind| {
-                item.sub_kind
-                    .is_some_and(|sub| filter_sub_kinds(*kind).contains(&sub))
-            })
+            || self
+                .types
+                .iter()
+                .any(|kind| item.sub_kind == Some(filter_sub_kind(*kind)))
     }
 }
 

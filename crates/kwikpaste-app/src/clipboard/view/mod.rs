@@ -7,7 +7,6 @@
 
 pub mod bench;
 mod card;
-pub use card::tag_emoji;
 mod editing;
 mod editor;
 mod effects;
@@ -25,6 +24,8 @@ mod preview;
 pub(crate) mod screen_pin;
 pub mod selftest;
 mod shortcuts;
+pub(crate) mod tags;
+pub use tags::tag_emoji;
 mod viewer;
 
 use gpui::{

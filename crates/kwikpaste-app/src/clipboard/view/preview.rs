@@ -19,7 +19,7 @@ use gpui::{
     px, size, uniform_list,
 };
 use kwikpaste_core::{
-    clipboard::{SnippetKind, WordSpan},
+    clipboard::{SnippetKind, TagKind, WordSpan},
     presenter::{
         ClipboardKind, ClipboardSubKind, PreviewBlock, PreviewDocument, PreviewInline,
         is_armored_block,
@@ -603,7 +603,10 @@ impl PreviewPanel {
                                     .flex_none()
                                     .kp_text(TextSize::Xs)
                                     .text_color(tokens.text.muted)
-                                    .child(t(type_key(payload.kind, payload.sub_kind))),
+                                    .child(t(&format!(
+                                        "clipboard:types.{}",
+                                        type_key(payload.kind, payload.sub_kind)
+                                    ))),
                             )
                         }),
                 )
@@ -1596,28 +1599,15 @@ fn document_runs(runs: &[PreviewInline], cx: &App) -> StyledText {
 }
 
 fn type_key(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> &'static str {
-    match (sub_kind, kind) {
-        (Some(ClipboardSubKind::Cloud), _) => "clipboard:types.cloud",
-        (Some(ClipboardSubKind::Url), _) => "clipboard:types.url",
-        (Some(ClipboardSubKind::Email), _) => "clipboard:types.email",
-        (Some(ClipboardSubKind::Color), _) => "clipboard:types.color",
-        (Some(ClipboardSubKind::Path), _) => "clipboard:types.path",
-        (Some(ClipboardSubKind::Image), _) => "clipboard:types.image",
-        (_, ClipboardKind::Image) => "clipboard:types.image",
-        (Some(ClipboardSubKind::Files), _) => "clipboard:types.files",
-        (Some(ClipboardSubKind::Directory), _) => "clipboard:types.directory",
-        (Some(ClipboardSubKind::Video), _) => "clipboard:types.video",
-        (Some(ClipboardSubKind::Audio), _) => "clipboard:types.audio",
-        (Some(ClipboardSubKind::Document), _) => "clipboard:types.document",
-        (Some(ClipboardSubKind::Archive), _) => "clipboard:types.archive",
-        (Some(ClipboardSubKind::Code), _) => "clipboard:types.code",
-        (Some(ClipboardSubKind::Executable), _) => "clipboard:types.executable",
-        (Some(ClipboardSubKind::Font), _) => "clipboard:types.font",
-        (Some(ClipboardSubKind::Design), _) => "clipboard:types.design",
-        (_, ClipboardKind::Files) => "clipboard:types.files",
-        (_, ClipboardKind::Text) => "clipboard:types.text",
-        (_, ClipboardKind::Html) => "clipboard:types.html",
-        (_, ClipboardKind::Rtf) => "clipboard:types.rtf",
+    if let Some(sub_kind) = sub_kind {
+        return TagKind::from_sub_kind(sub_kind).meta().type_key();
+    }
+    match kind {
+        ClipboardKind::Image => TagKind::Image.meta().type_key(),
+        ClipboardKind::Files => TagKind::Files.meta().type_key(),
+        ClipboardKind::Text => "text",
+        ClipboardKind::Html => "html",
+        ClipboardKind::Rtf => "rtf",
     }
 }
 

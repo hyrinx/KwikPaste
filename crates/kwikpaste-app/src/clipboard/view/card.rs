@@ -28,10 +28,11 @@ use kwikpaste_ui::{
     },
 };
 
+use super::tags::{tag_default_palette, tag_label};
 use crate::{
     clipboard::model::{
         item::{
-            FileRow, FilesPreview, ItemKind, ListItem, Platform, SubKind, TextSnippet, TypeKey,
+            FileRow, FilesPreview, FormatKey, ItemKind, ListItem, Platform, SubKind, TextSnippet,
         },
         layout::{ImageBox, LayoutSpec, predict_image_box},
         time_label::time_label,
@@ -508,7 +509,7 @@ fn meta(
                     app_icon_state,
                     app_icon_opacity,
                 ))
-                .child(type_tag(env, item.type_key()))
+                .child(type_tag(env, item))
                 .children(image_size_label(item).map(|label| {
                     div()
                         .flex_none()
@@ -575,73 +576,10 @@ fn hinted_icon(
         .into_any_element()
 }
 
-/// 卡片标签对应的分类键；纯文本 / HTML / RTF 没有语义标签。
-fn tag_kind(key: TypeKey) -> Option<TagKind> {
-    Some(match key {
-        TypeKey::Url => TagKind::Link,
-        TypeKey::Cloud => TagKind::Cloud,
-        TypeKey::Email => TagKind::Email,
-        TypeKey::Color => TagKind::Color,
-        TypeKey::Path => TagKind::Path,
-        TypeKey::Image => TagKind::Image,
-        TypeKey::Video => TagKind::Video,
-        TypeKey::Audio => TagKind::Audio,
-        TypeKey::Document => TagKind::Document,
-        TypeKey::Archive => TagKind::Archive,
-        TypeKey::Code => TagKind::Code,
-        TypeKey::Executable => TagKind::Executable,
-        TypeKey::Font => TagKind::Font,
-        TypeKey::Design => TagKind::Design,
-        TypeKey::Directory => TagKind::Directory,
-        TypeKey::Files => TagKind::Files,
-        TypeKey::Text | TypeKey::Html | TypeKey::Rtf => return None,
-    })
-}
-
-/// 分类标签在设置页等处用来做视觉区分的小表情。
-pub fn tag_emoji(kind: TagKind) -> Option<&'static str> {
-    Some(match kind {
-        TagKind::Link => "🔗",
-        TagKind::Cloud => "☁️",
-        TagKind::Email => "📧",
-        TagKind::Color => "🎨",
-        TagKind::Path => "📍",
-        TagKind::Image => "🖼️",
-        TagKind::Video => "🎬",
-        TagKind::Audio => "🎵",
-        TagKind::Document => "📄",
-        TagKind::Archive => "🗜️",
-        TagKind::Code => "💻",
-        TagKind::Executable => "⚙️",
-        TagKind::Font => "🔤",
-        TagKind::Design => "🖌️",
-        TagKind::Files => "🗂️",
-        TagKind::Directory => "📁",
-    })
-}
-
 /// 标签前景色与淡色底：用户自定义色优先，否则取主题里随明暗切换的默认色。
 fn tag_palette(env: &CardEnv<'_>, kind: TagKind) -> KindTag {
-    let default = match kind {
-        TagKind::Link => env.components.kind_tag.link,
-        TagKind::Cloud => env.components.kind_tag.cloud,
-        TagKind::Email => env.components.kind_tag.email,
-        TagKind::Color => env.components.kind_tag.color,
-        TagKind::Path => env.components.kind_tag.path,
-        TagKind::Image => env.components.kind_tag.image,
-        TagKind::Video => env.components.kind_tag.video,
-        TagKind::Audio => env.components.kind_tag.audio,
-        TagKind::Document => env.components.kind_tag.document,
-        TagKind::Archive => env.components.kind_tag.archive,
-        TagKind::Code => env.components.kind_tag.code,
-        TagKind::Executable => env.components.kind_tag.executable,
-        TagKind::Font => env.components.kind_tag.font,
-        TagKind::Design => env.components.kind_tag.design,
-        TagKind::Files => env.components.kind_tag.files,
-        TagKind::Directory => env.components.kind_tag.directory,
-    };
     let Some(custom) = env.category_tags.color(kind).and_then(css_color) else {
-        return default;
+        return tag_default_palette(env.components, kind);
     };
 
     KindTag {
@@ -652,12 +590,12 @@ fn tag_palette(env: &CardEnv<'_>, kind: TagKind) -> KindTag {
 
 /// 类型标签：语义子类型与文件分类都画成淡色底的彩色文字胶囊；
 /// 关掉底色的分类保留彩色文字、不画底色；纯文本 / 富文本仍是次级文字。
-fn type_tag(env: &CardEnv<'_>, key: TypeKey) -> Div {
-    let Some(kind) = tag_kind(key) else {
+fn type_tag(env: &CardEnv<'_>, item: &ListItem) -> Div {
+    let Some(kind) = item.tag_kind() else {
         return div()
             .truncate()
             .text_color(env.tokens.text.secondary)
-            .child(type_label(key));
+            .child(format_label(item.format_key()));
     };
     tag_capsule(env, kind)
 }
@@ -700,49 +638,12 @@ fn image_size_label(item: &ListItem) -> Option<String> {
     Some(format!("{width} × {height}"))
 }
 
-/// 分类标签在卡片上显示的文字，与类型标签文案同源。
-fn tag_label(kind: TagKind) -> SharedString {
-    match kind {
-        TagKind::Link => t("clipboard:types.url"),
-        TagKind::Cloud => t("clipboard:types.cloud"),
-        TagKind::Email => t("clipboard:types.email"),
-        TagKind::Color => t("clipboard:types.color"),
-        TagKind::Path => t("clipboard:types.path"),
-        TagKind::Image => t("clipboard:types.image"),
-        TagKind::Video => t("clipboard:types.video"),
-        TagKind::Audio => t("clipboard:types.audio"),
-        TagKind::Document => t("clipboard:types.document"),
-        TagKind::Archive => t("clipboard:types.archive"),
-        TagKind::Code => t("clipboard:types.code"),
-        TagKind::Executable => t("clipboard:types.executable"),
-        TagKind::Font => t("clipboard:types.font"),
-        TagKind::Design => t("clipboard:types.design"),
-        TagKind::Files => t("clipboard:types.files"),
-        TagKind::Directory => t("clipboard:types.directory"),
-    }
-}
-
-fn type_label(key: TypeKey) -> SharedString {
-    match key {
-        TypeKey::Text => t("clipboard:types.text"),
-        TypeKey::Html => t("clipboard:types.html"),
-        TypeKey::Rtf => t("clipboard:types.rtf"),
-        TypeKey::Url => t("clipboard:types.url"),
-        TypeKey::Cloud => t("clipboard:types.cloud"),
-        TypeKey::Email => t("clipboard:types.email"),
-        TypeKey::Color => t("clipboard:types.color"),
-        TypeKey::Path => t("clipboard:types.path"),
-        TypeKey::Image => t("clipboard:types.image"),
-        TypeKey::Video => t("clipboard:types.video"),
-        TypeKey::Audio => t("clipboard:types.audio"),
-        TypeKey::Document => t("clipboard:types.document"),
-        TypeKey::Archive => t("clipboard:types.archive"),
-        TypeKey::Code => t("clipboard:types.code"),
-        TypeKey::Executable => t("clipboard:types.executable"),
-        TypeKey::Font => t("clipboard:types.font"),
-        TypeKey::Design => t("clipboard:types.design"),
-        TypeKey::Directory => t("clipboard:types.directory"),
-        TypeKey::Files => t("clipboard:types.files"),
+/// 无彩色分类标签时的文本格式文案。
+fn format_label(format: FormatKey) -> SharedString {
+    match format {
+        FormatKey::Text => t("clipboard:types.text"),
+        FormatKey::Html => t("clipboard:types.html"),
+        FormatKey::Rtf => t("clipboard:types.rtf"),
     }
 }
 
@@ -759,7 +660,10 @@ pub fn accessibility_name(item: &ListItem, now: &DateTime<Local>) -> SharedStrin
         .and_then(|value| value.lines().next())
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let kind = type_label(item.type_key());
+    let kind = item
+        .tag_kind()
+        .map(tag_label)
+        .unwrap_or_else(|| format_label(item.format_key()));
     let time = time_label(item.created_at, now);
     match summary {
         Some(summary) => format!("{kind} · {summary} · {time}").into(),
@@ -1487,8 +1391,8 @@ fn status_marks(
 mod tests {
     use kwikpaste_core::clipboard::SnippetKind;
 
-    use super::{image_size_label, note_line, snippet_open_url, tag_kind};
-    use crate::clipboard::model::item::{ListItem, TypeKey};
+    use super::{image_size_label, note_line, snippet_open_url};
+    use crate::clipboard::model::item::ListItem;
     use kwikpaste_core::clipboard::TagKind;
 
     /// 字节入库的图片记录，指定行的原始像素宽高。
@@ -1590,8 +1494,7 @@ mod tests {
     }
 
     #[test]
-    fn cloud_drive_items_show_the_cloud_tag() {
-        assert_eq!(tag_kind(TypeKey::Cloud), Some(TagKind::Cloud));
-        assert_eq!(tag_kind(TypeKey::Url), Some(TagKind::Link));
+    fn legacy_image_items_fall_back_to_the_image_tag() {
+        assert_eq!(image_item(None, None).tag_kind(), Some(TagKind::Image));
     }
 }
