@@ -4,7 +4,7 @@
 //!
 //! 归并组是独立实体（`clipboard_app_groups`）：每个组有独立 id，成员通过
 //! `clipboard_apps.group_id` 指向它。显示名称与图标在成组时快照固定，之后只有手动修改才变化；
-//! 新来源首次入库时按路径族或「平台 + 归一化名称」继承已有组，否则新建组。有成员成组，
+//! 新来源首次入库时按路径族或「平台 + 归一化名称 + 图标」继承已有组，否则新建组。有成员成组，
 //! 最后一个成员离开后删除组行。
 
 use std::collections::HashSet;
@@ -14,15 +14,26 @@ use chrono::Utc;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool, Transaction};
 use uuid::Uuid;
 
-use crate::app_ids::InitialMergeIndex;
+use crate::app_ids::group_for_new_app;
 use crate::db::models::{ClipboardApp, ClipboardAppGroup};
 use crate::error::Result;
 
 const SELECT_APP: &str = "SELECT id, name, icon_file, group_id, platform, created_at, updated_at \
      FROM clipboard_apps";
 
+/// 追加 `IN` 列表的绑定参数（含两侧括号），避免各查询重复分隔符循环。
+fn push_in_list(qb: &mut QueryBuilder<Sqlite>, ids: &[String]) {
+    qb.push("(");
+    {
+        let mut sep = qb.separated(", ");
+        for id in ids {
+            sep.push_bind(id.clone());
+        }
+    }
+    qb.push(")");
+}
+
 /// 按 id 查单条记录。
-#[allow(dead_code)]
 pub async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<ClipboardApp>> {
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_APP);
     qb.push(" WHERE id = ").push_bind(id.to_owned());
@@ -41,12 +52,8 @@ pub async fn list_apps_by_ids(pool: &SqlitePool, ids: &[String]) -> Result<Vec<C
         return Ok(Vec::new());
     }
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_APP);
-    qb.push(" WHERE id IN (");
-    let mut sep = qb.separated(", ");
-    for id in ids {
-        sep.push_bind(id.clone());
-    }
-    qb.push(")");
+    qb.push(" WHERE id IN ");
+    push_in_list(&mut qb, ids);
     let rows = qb
         .build_query_as::<ClipboardApp>()
         .fetch_all(pool)
@@ -106,31 +113,24 @@ pub async fn delete_unreferenced_apps(pool: &SqlitePool, ids: &[String]) -> Resu
         .context("failed to begin unreferenced app deletion")?;
 
     for id in ids {
-        let group_id: Option<String> =
-            sqlx::query_scalar("SELECT group_id FROM clipboard_apps WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await
-                .context("failed to read group of unreferenced app")?;
-        let Some(group_id) = group_id else {
-            continue;
-        };
-        let result = sqlx::query(
+        let group_id: Option<String> = sqlx::query_scalar(
             "DELETE FROM clipboard_apps \
              WHERE id = ? \
-               AND NOT EXISTS (SELECT 1 FROM clipboard_items WHERE source_app_id = ? LIMIT 1)",
+               AND NOT EXISTS (SELECT 1 FROM clipboard_items WHERE source_app_id = ? LIMIT 1) \
+             RETURNING group_id",
         )
         .bind(id)
         .bind(id)
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
         .context("failed to delete unreferenced clipboard app")?;
 
-        if result.rows_affected() > 0 {
-            deleted.push(id.clone());
-            if !group_id.is_empty() {
-                prune_empty_group_tx(&mut tx, &group_id).await?;
-            }
+        let Some(group_id) = group_id else {
+            continue;
+        };
+        deleted.push(id.clone());
+        if !group_id.is_empty() {
+            let _ = prune_empty_group_tx(&mut tx, &group_id).await?;
         }
     }
 
@@ -163,11 +163,11 @@ async fn create_group_tx(
     Ok(group_id)
 }
 
-/// 组已无成员时删除组行；返回被删组的图标文件名（没有删除或没有图标时为 `None`）。
+/// 组已无成员时删除组行，返回被删组的图标文件名（没有删除或没有图标时为 `None`）。
 async fn prune_empty_group_tx(
     tx: &mut Transaction<'_, Sqlite>,
     group_id: &str,
-) -> Result<Option<Option<String>>> {
+) -> Result<Option<String>> {
     let row: Option<(Option<String>,)> = sqlx::query_as(
         "DELETE FROM clipboard_app_groups WHERE id = ? \
          AND NOT EXISTS (SELECT 1 FROM clipboard_apps WHERE clipboard_apps.group_id = ?) \
@@ -178,7 +178,7 @@ async fn prune_empty_group_tx(
     .fetch_optional(&mut **tx)
     .await
     .context("failed to prune empty source app group")?;
-    Ok(row.map(|(icon_file,)| icon_file))
+    Ok(row.and_then(|(icon_file,)| icon_file))
 }
 
 /// 应用用于显示与建组快照的名称：名称为空时退回 id。
@@ -190,8 +190,18 @@ fn app_display_name(app: &ClipboardApp) -> &str {
     }
 }
 
+/// 读取应用当前所属组 id（调用方保证应用存在）。
+async fn app_group_id(pool: &SqlitePool, id: &str) -> Result<String> {
+    let group_id = sqlx::query_scalar("SELECT group_id FROM clipboard_apps WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .context("failed to read group_id of clipboard app")?;
+    Ok(group_id)
+}
+
 /// upsert：id 已存在则只刷新 name / icon_file / updated_at，保留已有组（组显示快照不跟随变化）；
-/// 不存在则继承同路径族或同「平台 + 归一化名称」的已有组，否则新建组。返回生效的 `group_id`。
+/// 不存在则继承同路径族或同「平台 + 归一化名称 + 图标」的已有组，否则新建组。返回生效的 `group_id`。
 /// 显式分两路而非依赖 `INSERT OR REPLACE`：后者会重置 created_at 与（潜在的）外键级联。
 pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<String> {
     let now = Utc::now();
@@ -207,27 +217,16 @@ pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<String>
     .context("failed to update clipboard app")?;
 
     if updated.rows_affected() > 0 {
-        let group_id: String =
-            sqlx::query_scalar("SELECT group_id FROM clipboard_apps WHERE id = ?")
-                .bind(app.id.as_str())
-                .fetch_one(pool)
-                .await
-                .context("failed to read group_id of updated app")?;
+        let group_id = app_group_id(pool, &app.id).await?;
         if !group_id.is_empty() {
             return Ok(group_id);
         }
         backfill_app_groups(pool).await?;
-        let group_id = sqlx::query_scalar("SELECT group_id FROM clipboard_apps WHERE id = ?")
-            .bind(app.id.as_str())
-            .fetch_one(pool)
-            .await
-            .context("failed to read backfilled group_id of updated app")?;
-        return Ok(group_id);
+        return app_group_id(pool, &app.id).await;
     }
 
     let existing = list_all_apps(pool).await?;
-    let index = InitialMergeIndex::new(&existing);
-    let inherited = index.group_for_new_app(app, &existing);
+    let inherited = group_for_new_app(app, &existing);
 
     let mut tx = pool
         .begin()
@@ -294,8 +293,7 @@ pub async fn backfill_app_groups(pool: &SqlitePool) -> Result<usize> {
         .context("failed to begin source app group backfill")?;
     let mut assigned_count = 0usize;
     for mut app in missing {
-        let index = InitialMergeIndex::new(&assigned);
-        let group_id = match index.group_for_new_app(&app, &assigned) {
+        let group_id = match group_for_new_app(&app, &assigned) {
             Some(group_id) => group_id,
             None => {
                 create_group_tx(&mut tx, app_display_name(&app), app.icon_file.as_deref()).await?
@@ -364,6 +362,17 @@ pub async fn set_group_display_source(
     Ok(())
 }
 
+/// 事务内判断目标归并组是否存在。
+async fn group_exists_tx(tx: &mut Transaction<'_, Sqlite>, group_id: &str) -> Result<bool> {
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM clipboard_app_groups WHERE id = ?)")
+            .bind(group_id)
+            .fetch_one(&mut **tx)
+            .await
+            .context("failed to check target app group")?;
+    Ok(exists)
+}
+
 /// 把 `source_group_ids` 各组的全部成员并入 `target_group_id` 组（保留目标组显示值），
 /// 源组无成员后删除。只改 `group_id`，不改历史记录。
 pub async fn merge_groups(
@@ -381,12 +390,7 @@ pub async fn merge_groups(
         .begin()
         .await
         .context("failed to begin app group merge")?;
-    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clipboard_app_groups WHERE id = ?")
-        .bind(target_group_id)
-        .fetch_one(&mut *tx)
-        .await
-        .context("failed to check target app group")?;
-    if exists == 0 {
+    if !group_exists_tx(&mut tx, target_group_id).await? {
         tx.rollback()
             .await
             .context("failed to roll back empty app group merge")?;
@@ -405,7 +409,7 @@ pub async fn merge_groups(
             .await
             .context("failed to repoint app group membership")?;
         moved |= updated.rows_affected() > 0;
-        prune_empty_group_tx(&mut tx, source).await?;
+        let _ = prune_empty_group_tx(&mut tx, source).await?;
     }
     if moved {
         sqlx::query("UPDATE clipboard_app_groups SET updated_at = ? WHERE id = ?")
@@ -424,13 +428,7 @@ pub async fn merge_groups(
 /// 把单个来源应用移入 `target_group_id` 组；原组其余成员保持原组，原组无成员后删除组行。
 pub async fn move_app_into_group(pool: &SqlitePool, target_group_id: &str, id: &str) -> Result<()> {
     let mut tx = pool.begin().await.context("failed to begin app move")?;
-    let target_exists: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM clipboard_app_groups WHERE id = ?")
-            .bind(target_group_id)
-            .fetch_one(&mut *tx)
-            .await
-            .context("failed to check target app group")?;
-    if target_exists == 0 {
+    if !group_exists_tx(&mut tx, target_group_id).await? {
         tx.rollback()
             .await
             .context("failed to roll back missing app move")?;
@@ -462,7 +460,7 @@ pub async fn move_app_into_group(pool: &SqlitePool, target_group_id: &str, id: &
         .await
         .context("failed to move app group membership")?;
     if !current.is_empty() {
-        prune_empty_group_tx(&mut tx, &current).await?;
+        let _ = prune_empty_group_tx(&mut tx, &current).await?;
     }
     sqlx::query("UPDATE clipboard_app_groups SET updated_at = ? WHERE id = ?")
         .bind(Utc::now())
@@ -499,17 +497,10 @@ pub async fn purge_source_apps(pool: &SqlitePool, ids: &[String]) -> Result<Purg
         .await
         .context("failed to begin source app purge")?;
 
-    let mut qb = QueryBuilder::<Sqlite>::new(
-        "SELECT id, icon_file, group_id FROM clipboard_apps WHERE id IN (",
-    );
-    {
-        let mut sep = qb.separated(", ");
-        for id in &ids {
-            sep.push_bind(id.clone());
-        }
-    }
-    qb.push(")");
-    let deleted_rows: Vec<(String, Option<String>, String)> = qb
+    let mut qb =
+        QueryBuilder::<Sqlite>::new("SELECT icon_file, group_id FROM clipboard_apps WHERE id IN ");
+    push_in_list(&mut qb, &ids);
+    let deleted_rows: Vec<(Option<String>, String)> = qb
         .build_query_as()
         .fetch_all(&mut *tx)
         .await
@@ -521,15 +512,9 @@ pub async fn purge_source_apps(pool: &SqlitePool, ids: &[String]) -> Result<Purg
         return Ok(PurgedSourceApps::default());
     }
 
-    let mut qb =
-        QueryBuilder::<Sqlite>::new("DELETE FROM clipboard_items WHERE source_app_id IN (");
-    {
-        let mut sep = qb.separated(", ");
-        for id in &ids {
-            sep.push_bind(id.clone());
-        }
-    }
-    qb.push(") RETURNING kind, content, size");
+    let mut qb = QueryBuilder::<Sqlite>::new("DELETE FROM clipboard_items WHERE source_app_id IN ");
+    push_in_list(&mut qb, &ids);
+    qb.push(" RETURNING kind, content, size");
     let deleted_items = qb
         .build_query_as::<crate::db::items::DeletedRow>()
         .fetch_all(&mut *tx)
@@ -538,14 +523,8 @@ pub async fn purge_source_apps(pool: &SqlitePool, ids: &[String]) -> Result<Purg
     let mut items = crate::db::items::CleanupOutcome::default();
     crate::db::items::absorb_deleted(&mut items, deleted_items);
 
-    let mut qb = QueryBuilder::<Sqlite>::new("DELETE FROM clipboard_apps WHERE id IN (");
-    {
-        let mut sep = qb.separated(", ");
-        for id in &ids {
-            sep.push_bind(id.clone());
-        }
-    }
-    qb.push(")");
+    let mut qb = QueryBuilder::<Sqlite>::new("DELETE FROM clipboard_apps WHERE id IN ");
+    push_in_list(&mut qb, &ids);
     let removed_apps = qb
         .build()
         .execute(&mut *tx)
@@ -555,7 +534,7 @@ pub async fn purge_source_apps(pool: &SqlitePool, ids: &[String]) -> Result<Purg
 
     let mut affected_groups: HashSet<String> = HashSet::new();
     let mut candidate_icons: HashSet<String> = HashSet::new();
-    for (_, icon_file, group_id) in &deleted_rows {
+    for (icon_file, group_id) in &deleted_rows {
         if !group_id.is_empty() {
             affected_groups.insert(group_id.clone());
         }
@@ -564,7 +543,7 @@ pub async fn purge_source_apps(pool: &SqlitePool, ids: &[String]) -> Result<Purg
         }
     }
     for group_id in affected_groups {
-        if let Some(Some(icon_file)) = prune_empty_group_tx(&mut tx, &group_id).await? {
+        if let Some(icon_file) = prune_empty_group_tx(&mut tx, &group_id).await? {
             candidate_icons.insert(icon_file);
         }
     }
@@ -627,7 +606,7 @@ pub async fn detach_source_app(pool: &SqlitePool, id: &str) -> Result<()> {
         .await
         .context("failed to detach app group membership")?;
     if !app.group_id.is_empty() {
-        prune_empty_group_tx(&mut tx, &app.group_id).await?;
+        let _ = prune_empty_group_tx(&mut tx, &app.group_id).await?;
     }
     tx.commit().await.context("failed to commit app detach")?;
     Ok(())

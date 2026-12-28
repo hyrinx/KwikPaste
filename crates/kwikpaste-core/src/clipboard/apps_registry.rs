@@ -29,16 +29,10 @@ pub struct AppsRegistry {
 }
 
 impl AppsRegistry {
-    /// 用当前缓存构建只读归属快照，供偏好页与热路径共用。
-    /// 尚未入库、归属未定的运行中应用（`group_id` 为空）不进入映射，改为按路径族回退。
+    /// 用当前缓存构建只读归属快照，供偏好页与热路径共用；尚未入库的应用由快照按路径族兜底。
     pub fn canonical(&self) -> AppCanonical {
         let cache = self.cache.read().expect("apps registry cache poisoned");
-        let assigned: Vec<ClipboardApp> = cache
-            .values()
-            .filter(|app| !app.group_id.is_empty())
-            .cloned()
-            .collect();
-        AppCanonical::from_apps(&assigned)
+        AppCanonical::from_apps(cache.values())
     }
 
     /// 同步新入库应用在缓存里的所属组。
@@ -262,15 +256,14 @@ fn materialize_metas(core: &CoreInner, metas: Vec<ScannedApp>) -> Vec<ClipboardA
     let mut apps_out = Vec::with_capacity(metas.len());
 
     for meta in metas {
-        let existing_icon = core.apps.get(&meta.id).and_then(|app| app.icon_file);
-        let icon_file = match existing_icon {
+        let cached = core.apps.get(&meta.id);
+        let icon_file = match cached.as_ref().and_then(|app| app.icon_file.clone()) {
             Some(icon_file) => Some(icon_file),
             None => meta
                 .path
                 .as_deref()
                 .and_then(|path| icon_png(path, Some(APP_ICON_PIXEL_SIZE)))
-                .as_deref()
-                .and_then(|bytes| match core.app_icons.store_app_icon(bytes) {
+                .and_then(|bytes| match core.app_icons.store_app_icon(&bytes) {
                     Ok(name) => Some(name),
                     Err(err) => {
                         log::warn!("app icon store failed for {}: {err}", meta.id);
@@ -278,11 +271,7 @@ fn materialize_metas(core: &CoreInner, metas: Vec<ScannedApp>) -> Vec<ClipboardA
                     }
                 }),
         };
-        let group_id = core
-            .apps
-            .get(&meta.id)
-            .map(|existing| existing.group_id)
-            .unwrap_or_default();
+        let group_id = cached.map(|app| app.group_id).unwrap_or_default();
         let app = ClipboardApp {
             group_id,
             id: meta.id,

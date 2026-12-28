@@ -7,7 +7,7 @@ use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
 };
 use kwikpaste_core::db::apps::GroupDisplayField;
-use kwikpaste_core::ops::ClipboardAppView;
+use kwikpaste_core::ops::{ClipboardAppView, MergeGroup, ProtectedItemCounts};
 use kwikpaste_ui::{ConfirmSpec, MenuEntry, MenuItem, Submenu, context_menu};
 
 use super::*;
@@ -49,29 +49,92 @@ fn app_display_name(app: &ClipboardAppView) -> String {
     }
 }
 
-/// 右键菜单里的「删除全部数据」条目（危险操作）。
-#[allow(clippy::too_many_arguments)]
-fn purge_menu_entry(
-    entity: WeakEntity<Preferences>,
+/// 右键菜单「删除全部数据」确认框所需的来源范围与计数。
+#[derive(Clone)]
+struct PurgeRequest {
     name: String,
     ids: Vec<String>,
     items: i64,
     sources: usize,
     favorites: i64,
     pinned: i64,
-) -> MenuEntry {
+}
+
+impl PurgeRequest {
+    /// 清除整组：组内全部成员及其历史记录。
+    fn group(group: &MergeGroup) -> Self {
+        Self {
+            name: group.name.clone(),
+            ids: group.apps.iter().map(|app| app.id.clone()).collect(),
+            items: group.history_count,
+            sources: group.apps.len(),
+            favorites: group.favorite_count,
+            pinned: group.pinned_count,
+        }
+    }
+
+    /// 只清除组内的单个成员。
+    fn member(app: &ClipboardAppView, items: i64, protected: ProtectedItemCounts) -> Self {
+        Self {
+            name: app_display_name(app),
+            ids: vec![app.id.clone()],
+            items,
+            sources: 1,
+            favorites: protected.favorites,
+            pinned: protected.pinned,
+        }
+    }
+}
+
+/// 归并组右键菜单里的显示来源候选成员。
+#[derive(Clone)]
+struct GroupDisplayOption {
+    id: String,
+    name: String,
+    icon_file: Option<String>,
+    image: Option<std::sync::Arc<gpui::RenderImage>>,
+}
+
+/// 来源应用图标的解码键：按 20px 逻辑尺寸与当前缩放取物理像素。
+fn source_app_icon_key(path: &str, window: &Window) -> ImageKey {
+    let physical = (px_rems(20.).to_pixels(window.rem_size()).as_f32() * window.scale_factor())
+        .ceil()
+        .max(1.) as u32;
+    ImageKey {
+        modified: None,
+        path: path_of(path),
+        width: physical,
+        height: physical,
+        resize: ResizeMode::Contain,
+    }
+}
+
+/// 在偏好页上下文中执行来源应用变更；成功后统一刷新归并页、来源列表与概览，失败只记日志。
+fn spawn_source_app_change<F>(cx: &mut Context<Preferences>, context: String, operation: F)
+where
+    F: std::future::Future<Output = kwikpaste_core::Result<()>> + 'static,
+{
+    cx.spawn(async move |this, cx| {
+        if let Err(error) = operation.await {
+            log::warn!("{context}: {error:#}");
+            return;
+        }
+        let _ = this.update(cx, |this, cx| this.refresh_after_source_app_change(cx));
+    })
+    .detach();
+}
+
+/// 右键菜单里的「删除全部数据」条目（危险操作）。
+fn purge_menu_entry(entity: WeakEntity<Preferences>, request: PurgeRequest) -> MenuEntry {
     MenuItem::new(
         i18n::t("preferences:sourceAppMerge.purgeAction"),
         move |window, cx| {
             let Some(entity) = entity.upgrade() else {
                 return;
             };
-            let name = name.clone();
-            let ids = ids.clone();
+            let request = request.clone();
             let _ = entity.update(cx, |this, cx| {
-                this.request_purge_source_apps(
-                    name, ids, items, sources, favorites, pinned, window, cx,
-                );
+                this.request_purge_source_apps(request, window, cx);
             });
         },
     )
@@ -127,19 +190,10 @@ impl Preferences {
         let Some(core) = core_host::core(cx).cloned() else {
             return;
         };
-        cx.spawn(async move |this, cx| {
-            if let Err(error) = core
-                .merge_source_apps(target_id, vec![dragged.id.clone()])
-                .await
-            {
-                log::warn!("could not merge source app {}: {error:#}", dragged.id);
-                return;
-            }
-            let _ = this.update(cx, |this, cx| {
-                this.refresh_after_source_app_change(cx);
-            });
-        })
-        .detach();
+        let context = format!("could not merge source app {}", dragged.id);
+        spawn_source_app_change(cx, context, async move {
+            core.merge_source_apps(target_id, vec![dragged.id]).await
+        });
     }
 
     /// 把单个来源移入 `target_id` 所在组，不动其原组其余成员。
@@ -155,19 +209,10 @@ impl Preferences {
         let Some(core) = core_host::core(cx).cloned() else {
             return;
         };
-        cx.spawn(async move |this, cx| {
-            if let Err(error) = core
-                .move_source_app_into(target_id, dragged.id.clone())
-                .await
-            {
-                log::warn!("could not move source app {}: {error:#}", dragged.id);
-                return;
-            }
-            let _ = this.update(cx, |this, cx| {
-                this.refresh_after_source_app_change(cx);
-            });
-        })
-        .detach();
+        let context = format!("could not move source app {}", dragged.id);
+        spawn_source_app_change(cx, context, async move {
+            core.move_source_app_into(target_id, dragged.id).await
+        });
     }
 
     /// 把组内某个来源拆出，恢复为独立成组。
@@ -175,16 +220,8 @@ impl Preferences {
         let Some(core) = core_host::core(cx).cloned() else {
             return;
         };
-        cx.spawn(async move |this, cx| {
-            if let Err(error) = core.detach_source_app(id.clone()).await {
-                log::warn!("could not detach source app {id}: {error:#}");
-                return;
-            }
-            let _ = this.update(cx, |this, cx| {
-                this.refresh_after_source_app_change(cx);
-            });
-        })
-        .detach();
+        let context = format!("could not detach source app {id}");
+        spawn_source_app_change(cx, context, async move { core.detach_source_app(id).await });
     }
 
     /// 把某组显示名称或图标指定为某个成员提供。
@@ -198,19 +235,14 @@ impl Preferences {
         let Some(core) = core_host::core(cx).cloned() else {
             return;
         };
-        cx.spawn(async move |this, cx| {
-            if let Err(error) = core
-                .set_source_app_group_display(group_id, field, source_id)
-                .await
-            {
-                log::warn!("could not set source app group display: {error:#}");
-                return;
-            }
-            let _ = this.update(cx, |this, cx| {
-                this.refresh_after_source_app_change(cx);
-            });
-        })
-        .detach();
+        spawn_source_app_change(
+            cx,
+            "could not set source app group display".to_owned(),
+            async move {
+                core.set_source_app_group_display(group_id, field, source_id)
+                    .await
+            },
+        );
     }
 
     fn toggle_source_app_group(&mut self, id: String, cx: &mut Context<Self>) {
@@ -221,21 +253,23 @@ impl Preferences {
     }
 
     /// 右键菜单：确认后彻底清除这些来源应用的全部数据。
-    #[allow(clippy::too_many_arguments)]
     fn request_purge_source_apps(
         &mut self,
-        name: String,
-        ids: Vec<String>,
-        items: i64,
-        sources: usize,
-        favorites: i64,
-        pinned: i64,
+        request: PurgeRequest,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(core) = core_host::core(cx).cloned() else {
             return;
         };
+        let PurgeRequest {
+            name,
+            ids,
+            items,
+            sources,
+            favorites,
+            pinned,
+        } = request;
         let sources_text = sources.to_string();
         let items_text = items.to_string();
         let is_group = sources > 1;
@@ -353,22 +387,10 @@ impl Preferences {
         let Some(path) = path.filter(|path| !path.is_empty()) else {
             return placeholder();
         };
-        let physical = (px_rems(20.).to_pixels(window.rem_size()).as_f32() * window.scale_factor())
-            .ceil()
-            .max(1.) as u32;
-        let state = self.icons.update(cx, |icons, cx| {
-            icons.request(
-                ImageKey {
-                    modified: None,
-                    path: path_of(path),
-                    width: physical,
-                    height: physical,
-                    resize: ResizeMode::Contain,
-                },
-                window,
-                cx,
-            )
-        });
+        let image_key = source_app_icon_key(path, window);
+        let state = self
+            .icons
+            .update(cx, |icons, cx| icons.request(image_key, window, cx));
         match state {
             ImageState::Ready(image) => ready_app_icon(path, key, image, size),
             ImageState::Loading | ImageState::Failed => placeholder(),
@@ -574,13 +596,12 @@ impl Preferences {
                                     )),
                             );
                         let purge_entity = cx.entity().downgrade();
-                        let purge_name = app_display_name(app);
-                        let purge_ids = vec![app.id.clone()];
                         let protected = view
                             .protected_counts
                             .get(&app.id)
                             .copied()
                             .unwrap_or_default();
+                        let purge_request = PurgeRequest::member(app, history_count, protected);
                         let can_detach = detachable;
                         let detach_entity = cx.entity().downgrade();
                         let detach_id = app.id.clone();
@@ -606,12 +627,7 @@ impl Preferences {
                             }
                             entries.push(purge_menu_entry(
                                 purge_entity.clone(),
-                                purge_name.clone(),
-                                purge_ids.clone(),
-                                history_count,
-                                1,
-                                protected.favorites,
-                                protected.pinned,
+                                purge_request.clone(),
                             ));
                             entries
                         }));
@@ -619,76 +635,50 @@ impl Preferences {
                     row = row.child(paths);
                 }
                 let purge_entity = cx.entity().downgrade();
-                let purge_name = group.name.clone();
-                let purge_ids: Vec<String> = group.apps.iter().map(|app| app.id.clone()).collect();
-                let purge_items = group.history_count;
-                let purge_sources = group.apps.len();
-                let purge_favorites = group.favorite_count;
-                let purge_pinned = group.pinned_count;
+                let purge_request = PurgeRequest::group(group);
                 let menu_entity = cx.entity().downgrade();
                 let menu_group_id = group.id.clone();
                 let menu_group_name = group.name.clone();
-                let icon_checks: Vec<(String, bool)> = group
-                    .apps
-                    .iter()
-                    .map(|app| (app.id.clone(), app.icon_file == group.icon_file))
-                    .collect();
-                let mut member_names: Vec<(
-                    String,
-                    String,
-                    Option<std::sync::Arc<gpui::RenderImage>>,
-                )> = group
+                let group_icon_file = group.icon_file.clone();
+                let mut display_options: Vec<GroupDisplayOption> = group
                     .apps
                     .iter()
                     .map(|app| {
-                        let image = app.icon_path.as_deref().and_then(|path| {
-                            let physical = (px_rems(20.).to_pixels(window.rem_size()).as_f32()
-                                * window.scale_factor())
-                            .ceil()
-                            .max(1.) as u32;
-                            let key = ImageKey {
-                                modified: None,
-                                path: path_of(path),
-                                width: physical,
-                                height: physical,
-                                resize: ResizeMode::Contain,
-                            };
-                            match self
-                                .icons
-                                .update(cx, |icons, cx| icons.request(key, window, cx))
-                            {
-                                ImageState::Ready(image) => Some(image),
-                                ImageState::Loading | ImageState::Failed => None,
-                            }
-                        });
-                        (app.id.clone(), app_display_name(app), image)
+                        let image =
+                            app.icon_path
+                                .as_deref()
+                                .filter(|path| !path.is_empty())
+                                .and_then(|path| {
+                                    let image_key = source_app_icon_key(path, window);
+                                    match self.icons.update(cx, |icons, cx| {
+                                        icons.request(image_key, window, cx)
+                                    }) {
+                                        ImageState::Ready(image) => Some(image),
+                                        ImageState::Loading | ImageState::Failed => None,
+                                    }
+                                });
+                        GroupDisplayOption {
+                            id: app.id.clone(),
+                            name: app_display_name(app),
+                            icon_file: app.icon_file.clone(),
+                            image,
+                        }
                     })
                     .collect();
-                member_names
-                    .sort_by(|left, right| left.1.to_lowercase().cmp(&right.1.to_lowercase()));
+                display_options.sort_by(|left, right| {
+                    left.name.to_lowercase().cmp(&right.name.to_lowercase())
+                });
                 // 子菜单只列出真正可区分的选择：名称子菜单按名称去重，图标子菜单按图标去重；
                 // 组显示快照与成员当前值相等的那项排在前面并打勾。
                 let name_options = distinct_display_options(
-                    &member_names,
-                    |(_, name, _)| name.to_lowercase(),
-                    |(_, name, _)| *name == menu_group_name,
+                    &display_options,
+                    |option| option.name.to_lowercase(),
+                    |option| option.name == group.name,
                 );
                 let icon_options = distinct_display_options(
-                    &member_names,
-                    |(id, _, _)| {
-                        group
-                            .apps
-                            .iter()
-                            .find(|app| &app.id == id)
-                            .and_then(|app| app.icon_file.clone())
-                            .unwrap_or_default()
-                    },
-                    |(id, _, _)| {
-                        icon_checks
-                            .iter()
-                            .find(|(app_id, _)| app_id == id)
-                            .is_some_and(|(_, checked)| *checked)
-                    },
+                    &display_options,
+                    |option| option.icon_file.clone(),
+                    |option| option.icon_file == group_icon_file,
                 );
                 cards.push(context_menu(row, move |_, _| {
                     let mut entries: Vec<MenuEntry> = Vec::new();
@@ -702,12 +692,12 @@ impl Preferences {
                     if name_options.len() > 1 {
                         let name_entries: Vec<MenuEntry> = name_options
                             .iter()
-                            .map(|(id, name, _)| {
+                            .map(|option| {
                                 let entity = menu_entity.clone();
                                 let group_id = menu_group_id.clone();
-                                let source_id = id.clone();
-                                let checked = *name == menu_group_name;
-                                MenuItem::new(truncate(name), move |_, cx| {
+                                let source_id = option.id.clone();
+                                let checked = option.name == menu_group_name;
+                                MenuItem::new(truncate(&option.name), move |_, cx| {
                                     if checked {
                                         return;
                                     }
@@ -738,15 +728,12 @@ impl Preferences {
                     if icon_options.len() > 1 {
                         let icon_entries: Vec<MenuEntry> = icon_options
                             .iter()
-                            .map(|(id, name, image)| {
+                            .map(|option| {
                                 let entity = menu_entity.clone();
                                 let group_id = menu_group_id.clone();
-                                let source_id = id.clone();
-                                let checked = icon_checks
-                                    .iter()
-                                    .find(|(app_id, _)| app_id == id)
-                                    .is_some_and(|(_, checked)| *checked);
-                                MenuItem::new(truncate(name), move |_, cx| {
+                                let source_id = option.id.clone();
+                                let checked = option.icon_file == group_icon_file;
+                                MenuItem::new(truncate(&option.name), move |_, cx| {
                                     if checked {
                                         return;
                                     }
@@ -762,7 +749,7 @@ impl Preferences {
                                         );
                                     });
                                 })
-                                .image(image.clone())
+                                .image(option.image.clone())
                                 .image_placeholder(IconName::Monitor)
                                 .checked(checked)
                                 .into()
@@ -778,12 +765,7 @@ impl Preferences {
                     }
                     entries.push(purge_menu_entry(
                         purge_entity.clone(),
-                        purge_name.clone(),
-                        purge_ids.clone(),
-                        purge_items,
-                        purge_sources,
-                        purge_favorites,
-                        purge_pinned,
+                        purge_request.clone(),
                     ));
                     entries
                 }));
@@ -881,32 +863,23 @@ impl Preferences {
     }
 }
 
-/// 从组内成员里挑出去重后的可选项：按 `key` 判断重复，重复时优先保留与当前组显示快照一致的那项；
-/// 返回的第三项位图原样带出，供图标子菜单显示。
-fn distinct_display_options<I, F, P>(
-    members: &[(String, String, Option<std::sync::Arc<gpui::RenderImage>>)],
-    key: F,
-    is_current: P,
-) -> Vec<(String, String, Option<std::sync::Arc<gpui::RenderImage>>)>
-where
-    F: Fn(&(String, String, Option<std::sync::Arc<gpui::RenderImage>>)) -> I,
-    I: PartialEq,
-    P: Fn(&(String, String, Option<std::sync::Arc<gpui::RenderImage>>)) -> bool,
-{
-    let mut seen: Vec<(
-        I,
-        (String, String, Option<std::sync::Arc<gpui::RenderImage>>),
-    )> = Vec::new();
-    for member in members {
-        let next_key = key(member);
+/// 从组内成员里挑出去重后的显示来源：按 `key` 判断重复，重复时优先保留与当前组显示快照一致的那项。
+fn distinct_display_options<K: PartialEq>(
+    options: &[GroupDisplayOption],
+    key: impl Fn(&GroupDisplayOption) -> K,
+    is_current: impl Fn(&GroupDisplayOption) -> bool,
+) -> Vec<GroupDisplayOption> {
+    let mut seen: Vec<(K, GroupDisplayOption)> = Vec::new();
+    for option in options {
+        let next_key = key(option);
         if let Some((_, existing)) = seen.iter_mut().find(|(k, _)| *k == next_key) {
-            if !is_current(existing) && is_current(member) {
-                *existing = member.clone();
+            if !is_current(existing) && is_current(option) {
+                *existing = option.clone();
             }
             continue;
         }
-        seen.push((next_key, member.clone()));
+        seen.push((next_key, option.clone()));
     }
 
-    seen.into_iter().map(|(_, member)| member).collect()
+    seen.into_iter().map(|(_, option)| option).collect()
 }

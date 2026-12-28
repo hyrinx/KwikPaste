@@ -162,7 +162,7 @@ fn is_version_token(token: &str) -> bool {
     count >= 2 || prefixed.is_some()
 }
 
-/// 同名归并键：平台 + 归一化名称；名称为空返回 `None`。
+/// 名称匹配键：平台 + 归一化名称；名称为空返回 `None`。是否归并还须图标一致，见 [`group_for_new_app`]。
 pub fn app_name_key(platform: Platform, name: &str) -> Option<String> {
     let name = normalize_app_name(name);
     if name.is_empty() {
@@ -184,9 +184,11 @@ pub struct AppCanonical {
 
 impl AppCanonical {
     /// 从应用表构建归属快照。
-    pub fn from_apps(apps: &[ClipboardApp]) -> Self {
-        let mut map = HashMap::with_capacity(apps.len() * 2);
-        let mut families = HashMap::with_capacity(apps.len());
+    pub fn from_apps<'a>(apps: impl IntoIterator<Item = &'a ClipboardApp>) -> Self {
+        let apps = apps.into_iter();
+        let (lower, _) = apps.size_hint();
+        let mut map = HashMap::with_capacity(lower * 2);
+        let mut families = HashMap::with_capacity(lower);
         for app in apps {
             // 尚未入库的应用（group_id 为空）不进入映射，由调用方按路径族兜底。
             if app.group_id.is_empty() {
@@ -283,93 +285,26 @@ pub fn expand_ids(canonical: &AppCanonical, ids: &[String]) -> Vec<String> {
     out
 }
 
-/// 只用于迁移回填：按路径族 + 归一化同名算初始归属。
-#[derive(Default)]
-pub struct InitialMergeIndex {
-    uf: HashMap<String, String>,
-}
-
-impl InitialMergeIndex {
-    fn find(&self, node: &str) -> String {
-        let mut current = node;
-        loop {
-            let parent = self.uf.get(current).map(String::as_str).unwrap_or(current);
-            if parent == current {
-                return parent.to_owned();
-            }
-            current = parent;
-        }
+/// 新来源首次入库时继承的已有组 id：同路径族，或同「平台 + 归一化名称 + 图标」的已有成员；
+/// 都没有则返回 `None`，由调用方为它新建组。
+pub fn group_for_new_app(app: &ClipboardApp, existing: &[ClipboardApp]) -> Option<String> {
+    let family = app_family_key(&app.id);
+    if let Some(found) = existing
+        .iter()
+        .find(|other| !other.group_id.is_empty() && app_family_key(&other.id) == family)
+    {
+        return Some(found.group_id.clone());
     }
-
-    fn union(&mut self, left: &str, right: &str) {
-        let a = self.find(left);
-        let b = self.find(right);
-        if a == b {
-            return;
-        }
-        if a < b {
-            self.uf.insert(b, a);
-        } else {
-            self.uf.insert(a, b);
-        }
-    }
-
-    /// 从应用列表构建初始归并索引：同一平台下归一化同名即归入同一组。
-    pub fn new(apps: &[ClipboardApp]) -> Self {
-        let mut index = Self::default();
-        let mut by_semantic: HashMap<String, Vec<String>> = HashMap::new();
-
-        for app in apps {
-            let family = app_family_key(&app.id);
-            index.uf.entry(family.clone()).or_insert(family.clone());
-            if let Some(key) = app_name_key(app.platform, &app.name) {
-                by_semantic.entry(key).or_default().push(family);
-            }
-        }
-        for (_, families) in by_semantic {
-            let families: Vec<String> = families
-                .into_iter()
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .collect();
-            for pair in families.windows(2) {
-                index.union(&pair[0], &pair[1]);
-            }
-        }
-
-        index
-    }
-
-    /// 某个应用的初始归并组代表（路径族键）。
-    pub fn group_key(&self, app: &ClipboardApp) -> String {
-        self.find(&app_family_key(&app.id))
-    }
-
-    /// 新来源入库时继承的已有组 id：同路径族或同「平台 + 归一化名称 + 图标」的已有成员；
-    /// 都没有则返回 `None`，由调用方为它新建组。
-    pub fn group_for_new_app(
-        &self,
-        app: &ClipboardApp,
-        existing: &[ClipboardApp],
-    ) -> Option<String> {
-        let family = app_family_key(&app.id);
-        if let Some(found) = existing
-            .iter()
-            .find(|other| !other.group_id.is_empty() && app_family_key(&other.id) == family)
-        {
-            return Some(found.group_id.clone());
-        }
-        let key = app_name_key(app.platform, &app.name)?;
-        existing
-            .iter()
-            .find(|other| {
-                !other.group_id.is_empty()
-                    && app_name_key(other.platform, &other.name).as_deref() == Some(key.as_str())
-                    && app.icon_file.is_some()
-                    && other.icon_file == app.icon_file
-            })
-            .map(|other| other.group_id.clone())
-    }
+    let key = app_name_key(app.platform, &app.name)?;
+    existing
+        .iter()
+        .find(|other| {
+            !other.group_id.is_empty()
+                && app_name_key(other.platform, &other.name).as_deref() == Some(key.as_str())
+                && app.icon_file.is_some()
+                && other.icon_file == app.icon_file
+        })
+        .map(|other| other.group_id.clone())
 }
 
 #[cfg(test)]
@@ -515,76 +450,6 @@ mod tests {
     }
 
     #[test]
-    fn versioned_download_names_merge_with_base_name_when_icon_matches() {
-        let portable = app(
-            r"E:\便携\Bongocat\BongoCat.exe",
-            "BongoCat",
-            Some("cat.ico"),
-        );
-        let older = app(
-            r"E:\Desktop\BongoCat-1.16.2-windows-x64.exe",
-            "BongoCat-1.16.2-windows-x64",
-            Some("cat.ico"),
-        );
-        let newer = app(
-            r"E:\Downloads\BongoCat-1.16.3-windows-x64.exe",
-            "BongoCat-1.16.3-windows-x64",
-            Some("cat.ico"),
-        );
-        let turbo = app(
-            r"E:\Code\bongocat-turbo\BongoCatTurbo.exe",
-            "BongoCatTurbo",
-            Some("cat.ico"),
-        );
-        let index = InitialMergeIndex::new(&[
-            portable.clone(),
-            older.clone(),
-            newer.clone(),
-            turbo.clone(),
-        ]);
-
-        assert_eq!(index.group_key(&older), index.group_key(&portable));
-        assert_eq!(index.group_key(&newer), index.group_key(&portable));
-        assert_ne!(index.group_key(&turbo), index.group_key(&portable));
-
-        let changed_icon = app(
-            r"F:\BongoCat-1.16.4-windows-x64.exe",
-            "BongoCat-1.16.4-windows-x64",
-            Some("other.ico"),
-        );
-        // 同名即并：同名不同图标也进同一组，可在归并页手动拆出。
-        let index = InitialMergeIndex::new(&[portable.clone(), changed_icon.clone()]);
-        assert_eq!(index.group_key(&changed_icon), index.group_key(&portable));
-    }
-
-    #[test]
-    fn initial_merge_index_merges_moved_directory_with_same_icon() {
-        let old = app(r"D:\Tools\foo\foo.exe", "Foo", Some("abc.ico"));
-        let new = app(r"E:\Programs\foo-v2\FOO.exe", " foo ", Some("abc.ico"));
-        let other = app(r"D:\Tools\other\foo.exe", "Foo", Some("def.ico"));
-        let index = InitialMergeIndex::new(&[old.clone(), new.clone(), other.clone()]);
-
-        assert_eq!(index.group_key(&old), index.group_key(&new));
-        // 同名即并：不同图标也归入同一组。
-        assert_eq!(index.group_key(&old), index.group_key(&other));
-    }
-
-    #[test]
-    fn same_name_merges_within_platform_only() {
-        let a = app(r"C://A//foo.exe", "Foo", Some("abc.ico"));
-        let no_icon = app(r"C://B//foo.exe", "Foo", None);
-        let other_icon = app(r"C://C//foo.exe", "Foo", Some("def.ico"));
-        let mac = app_on_platform(Platform::Macos, "com.example.foo", "Foo", Some("abc.ico"));
-        let index =
-            InitialMergeIndex::new(&[a.clone(), no_icon.clone(), other_icon.clone(), mac.clone()]);
-
-        // 同一平台内同名即并（不要求图标一致），跨平台不合并。
-        assert_eq!(index.group_key(&a), index.group_key(&no_icon));
-        assert_eq!(index.group_key(&a), index.group_key(&other_icon));
-        assert_ne!(index.group_key(&a), index.group_key(&mac));
-    }
-
-    #[test]
     fn canonical_override_is_stable_and_transitive() {
         let first = r"C:\A\foo.exe";
         let second = r"D:\B\bar.exe";
@@ -628,19 +493,17 @@ mod tests {
                 ..unrelated.clone()
             },
         ];
-        let index = InitialMergeIndex::new(&existing);
-
         let upgraded = app(r"C:\A\app-2.0\FOO.exe", "Foo 2", Some("new.ico"));
         let relocated = app(r"F:\G\foo.exe", " foo ", Some("foo.ico"));
         let fresh = app(r"F:\G\other.exe", "Other", Some("other.ico"));
         assert_eq!(
-            index.group_for_new_app(&upgraded, &existing),
+            group_for_new_app(&upgraded, &existing),
             Some("group-1".to_owned())
         );
         assert_eq!(
-            index.group_for_new_app(&relocated, &existing),
+            group_for_new_app(&relocated, &existing),
             Some("group-1".to_owned())
         );
-        assert_eq!(index.group_for_new_app(&fresh, &existing), None);
+        assert_eq!(group_for_new_app(&fresh, &existing), None);
     }
 }

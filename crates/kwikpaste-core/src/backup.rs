@@ -1592,18 +1592,14 @@ async fn backup_has_table(backup: &SqlitePool, table: &str) -> Result<bool> {
     Ok(count > 0)
 }
 
-/// 备份库的表是否有某列（旧备份的 clipboard_apps 没有 group_id）。
-async fn backup_has_column(backup: &SqlitePool, table: &str, column: &str) -> Result<bool> {
-    let count: i64 = match table {
-        "clipboard_apps" => sqlx::query_scalar(
-            "SELECT COUNT(*) FROM pragma_table_info('clipboard_apps') WHERE name = ?",
-        )
-        .bind(column)
-        .fetch_one(backup)
-        .await
-        .context("failed to inspect backup table columns")?,
-        _ => 0,
-    };
+/// 旧备份的 `clipboard_apps` 没有 `group_id` 列。
+async fn backup_apps_have_group_id(backup: &SqlitePool) -> Result<bool> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('clipboard_apps') WHERE name = 'group_id'",
+    )
+    .fetch_one(backup)
+    .await
+    .context("failed to inspect backup clipboard_apps columns")?;
     Ok(count > 0)
 }
 
@@ -1640,7 +1636,7 @@ async fn merge_app_groups(
 }
 
 async fn merge_apps(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool) -> Result<()> {
-    let has_group_id = backup_has_column(backup, "clipboard_apps", "group_id").await?;
+    let has_group_id = backup_apps_have_group_id(backup).await?;
     let query = if has_group_id {
         "SELECT id, name, icon_file, platform, created_at, updated_at, group_id \
          FROM clipboard_apps"

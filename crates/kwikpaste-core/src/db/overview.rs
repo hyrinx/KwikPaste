@@ -368,20 +368,20 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
 
     let apps = crate::db::apps::list_all_apps(pool).await?;
     let groups = crate::db::apps::list_all_app_groups(pool).await?;
-    let groups_by_id: HashMap<String, crate::db::models::ClipboardAppGroup> = groups
-        .into_iter()
-        .map(|group| (group.id.clone(), group))
+    let groups_by_id: HashMap<&str, _> = groups
+        .iter()
+        .map(|group| (group.id.as_str(), group))
         .collect();
-    let mut group_by_app: HashMap<String, String> = HashMap::with_capacity(apps.len());
-    let mut members_by_group: HashMap<String, Vec<ClipboardApp>> = HashMap::new();
+    let mut group_by_app: HashMap<&str, &str> = HashMap::with_capacity(apps.len());
+    let mut members_by_group: HashMap<&str, Vec<&ClipboardApp>> = HashMap::new();
     for app in &apps {
         let key = if app.group_id.is_empty() {
-            app.id.clone()
+            app.id.as_str()
         } else {
-            app.group_id.clone()
+            app.group_id.as_str()
         };
-        group_by_app.insert(app.id.clone(), key.clone());
-        members_by_group.entry(key).or_default().push(app.clone());
+        group_by_app.insert(app.id.as_str(), key);
+        members_by_group.entry(key).or_default().push(app);
     }
 
     let mut grouped: HashMap<String, SourceAccum> = HashMap::new();
@@ -395,10 +395,10 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
             continue;
         };
         let key = group_by_app
-            .get(&app_id)
-            .cloned()
-            .unwrap_or_else(|| app_id.clone());
-        let accum = grouped.entry(key).or_default();
+            .get(app_id.as_str())
+            .copied()
+            .unwrap_or(app_id.as_str());
+        let accum = grouped.entry(key.to_owned()).or_default();
         accum.count += count;
         accum.bytes += bytes;
         accum.removable += removable;
@@ -407,28 +407,29 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
 
     let mut stats = Vec::with_capacity(grouped.len() + usize::from(unknown.is_some()));
     for (key, accum) in grouped {
-        let members = members_by_group.get(&key);
-        let mut app_ids: Vec<String> = members
-            .map(|members| members.iter().map(|app| app.id.clone()).collect())
-            .unwrap_or_default();
+        let members = members_by_group
+            .get(key.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let mut app_ids: Vec<String> = members.iter().map(|app| app.id.clone()).collect();
         for id in accum.source_ids {
-            if !app_ids.iter().any(|existing| existing == &id) {
+            if !app_ids.contains(&id) {
                 app_ids.push(id);
             }
         }
-        let (name, icon_file) = match groups_by_id.get(&key) {
+        let (name, icon_file) = match groups_by_id.get(key.as_str()) {
             Some(group) => (Some(group.name.clone()), group.icon_file.clone()),
-            None => members
-                .and_then(|members| members.first())
-                .map(|app| {
+            None => match members.first() {
+                Some(app) => {
                     let name = if app.name.is_empty() {
                         app.id.clone()
                     } else {
                         app.name.clone()
                     };
                     (Some(name), app.icon_file.clone())
-                })
-                .unwrap_or((None, None)),
+                }
+                None => (None, None),
+            },
         };
         stats.push(SourceAppStat {
             group_id: Some(key),

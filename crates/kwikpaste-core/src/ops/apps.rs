@@ -160,24 +160,23 @@ impl Core {
         self.hop(async move {
             let rows = crate::db::apps::list_history_apps(&core.0.db.pool().await).await?;
             let canonical = AppCanonical::from_apps(&rows);
-            let mut apps: Vec<(String, HistoryApp)> = Vec::new();
+            let mut positions: HashMap<String, usize> = HashMap::new();
+            let mut apps: Vec<HistoryApp> = Vec::new();
             for row in rows {
                 let group = canonical.key(&row.id);
-                if let Some((_, app)) = apps.iter_mut().find(|(key, _)| *key == group) {
-                    app.ids.push(row.id);
+                if let Some(&index) = positions.get(&group) {
+                    apps[index].ids.push(row.id);
                     continue;
                 }
                 let view = build_clipboard_app_view(&core.0.app_icons, row);
-                apps.push((
-                    group,
-                    HistoryApp {
-                        ids: vec![view.id],
-                        name: view.name,
-                        icon_path: view.icon_path,
-                    },
-                ));
+                positions.insert(group, apps.len());
+                apps.push(HistoryApp {
+                    ids: vec![view.id],
+                    name: view.name,
+                    icon_path: view.icon_path,
+                });
             }
-            Ok(apps.into_iter().map(|(_, app)| app).collect())
+            Ok(apps)
         })
         .await
     }
@@ -276,22 +275,22 @@ impl Core {
         let core = self.clone();
         self.hop(async move {
             let pool = core.0.db.pool().await;
-            let (known, counts) = tokio::join!(crate::db::apps::list_all_apps(&pool), async {
-                sqlx::query_as::<_, (String, i64, i64, i64)>(
-                    "SELECT source_app_id, COUNT(*), \
-                         COALESCE(SUM(is_favorite), 0), COALESCE(SUM(is_pinned), 0) \
-                         FROM clipboard_items \
-                         WHERE source_app_id IS NOT NULL GROUP BY source_app_id",
-                )
-                .fetch_all(&pool)
-                .await
-                .context("failed to count clipboard items per source app")
-            },);
-            let (all, counts, group_rows) = (
-                known?,
-                counts?,
-                crate::db::apps::list_all_app_groups(&pool).await?,
+            let (known, counts, group_rows) = tokio::join!(
+                crate::db::apps::list_all_apps(&pool),
+                async {
+                    sqlx::query_as::<_, (String, i64, i64, i64)>(
+                        "SELECT source_app_id, COUNT(*), \
+                             COALESCE(SUM(is_favorite), 0), COALESCE(SUM(is_pinned), 0) \
+                             FROM clipboard_items \
+                             WHERE source_app_id IS NOT NULL GROUP BY source_app_id",
+                    )
+                    .fetch_all(&pool)
+                    .await
+                    .context("failed to count clipboard items per source app")
+                },
+                crate::db::apps::list_all_app_groups(&pool),
             );
+            let (all, counts, group_rows) = (known?, counts?, group_rows?);
             let group_by_id: HashMap<String, crate::db::models::ClipboardAppGroup> = group_rows
                 .into_iter()
                 .map(|group| (group.id.clone(), group))
@@ -384,9 +383,7 @@ impl Core {
         let core = self.clone();
         self.hop(async move {
             let pool = core.0.db.pool().await;
-            crate::db::apps::set_group_display_source(&pool, &group_id, field, &source_id).await?;
-
-            Ok(())
+            crate::db::apps::set_group_display_source(&pool, &group_id, field, &source_id).await
         })
         .await
     }
