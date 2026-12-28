@@ -109,27 +109,12 @@ async fn run_query_cases(pool: &SqlitePool, label: &str) {
         .await;
     }
 
-    // 2. 组合筛选（kinds 维度是本次新增）
+    // 2. 组合筛选
     let combos: Vec<(&str, ClipboardItemQuery)> = vec![
         (
             "sub_kinds=[url]",
             ClipboardItemQuery {
                 sub_kinds: vec![ClipboardSubKind::Url],
-                ..base.clone()
-            },
-        ),
-        (
-            "kinds=[html,rtf]",
-            ClipboardItemQuery {
-                kinds: vec![ClipboardKind::Html, ClipboardKind::Rtf],
-                ..base.clone()
-            },
-        ),
-        (
-            "kinds OR sub_kinds",
-            ClipboardItemQuery {
-                sub_kinds: vec![ClipboardSubKind::Url],
-                kinds: vec![ClipboardKind::Html],
                 ..base.clone()
             },
         ),
@@ -184,20 +169,25 @@ async fn run_query_cases(pool: &SqlitePool, label: &str) {
         bench_page(pool, label, &format!("fts '{kw}'"), &q).await;
     }
 
-    // 5. 跨 kind 集合 + keyword；分组/关键字 × 深分页
-    let text_kinds = vec![ClipboardKind::Text, ClipboardKind::Html, ClipboardKind::Rtf];
+    // 5. 多子类型集合 + keyword；分组/关键字 × 深分页
+    let text_sub_kinds = vec![
+        ClipboardSubKind::Url,
+        ClipboardSubKind::Email,
+        ClipboardSubKind::Color,
+        ClipboardSubKind::Path,
+    ];
     for (name, q) in [
         (
-            "kinds=[text,html,rtf]",
+            "sub_kinds=[url,email,color,path]",
             ClipboardItemQuery {
-                kinds: text_kinds.clone(),
+                sub_kinds: text_sub_kinds.clone(),
                 ..base.clone()
             },
         ),
         (
-            "kinds=[text,html,rtf]+kw",
+            "sub_kinds=[url,email,color,path]+kw",
             ClipboardItemQuery {
-                kinds: text_kinds.clone(),
+                sub_kinds: text_sub_kinds.clone(),
                 keyword: Some("https".to_owned()),
                 ..base.clone()
             },

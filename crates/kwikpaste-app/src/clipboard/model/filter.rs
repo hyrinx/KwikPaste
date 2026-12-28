@@ -195,30 +195,19 @@ pub fn filter_sub_kinds(kind: FilterType) -> &'static [SubKind] {
     }
 }
 
-/// 某一类筛选对应的查询条件：语义子类型走 `sub_kind`，纯文本走记录格式 `kind`。
+/// 某一类筛选对应的查询条件：语义子类型走 `sub_kind`。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TypeQuery {
     pub sub_kinds: Vec<SubKind>,
-    pub kinds: Vec<ItemKind>,
 }
 
-/// 选这一项时匹配的记录格式（与 `kind` 列比较）：目前各类型都靠 `sub_kind` 区分。
-pub fn filter_formats(_kind: FilterType) -> &'static [ItemKind] {
-    &[]
-}
-
-/// 把若干筛选类型合并成一条查询条件：同维度取并集（core 对 `sub_kinds` 与 `kinds` 也取或）。
+/// 把若干筛选类型合并成一条查询条件：同维度取并集。
 pub fn type_query(types: &[FilterType]) -> TypeQuery {
     let mut query = TypeQuery::default();
     for &kind in types {
         for sub_kind in filter_sub_kinds(kind) {
             if !query.sub_kinds.contains(sub_kind) {
                 query.sub_kinds.push(*sub_kind);
-            }
-        }
-        for format in filter_formats(kind) {
-            if !query.kinds.contains(format) {
-                query.kinds.push(*format);
             }
         }
     }
@@ -298,10 +287,8 @@ impl SearchFilters {
 
         self.types.is_empty()
             || self.types.iter().any(|kind| {
-                filter_formats(*kind).contains(&item.kind)
-                    || item
-                        .sub_kind
-                        .is_some_and(|sub| filter_sub_kinds(*kind).contains(&sub))
+                item.sub_kind
+                    .is_some_and(|sub| filter_sub_kinds(*kind).contains(&sub))
             })
     }
 }

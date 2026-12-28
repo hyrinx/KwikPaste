@@ -94,7 +94,6 @@ pub fn item_query(query: &ListQuery) -> ClipboardItemQuery {
             .flat_map(|app| app.ids.iter().map(|id| id.to_string()))
             .collect(),
         sub_kinds: selected_types.sub_kinds,
-        kinds: selected_types.kinds,
         created_days: day_ranges,
         sort: query.sort,
         limit: i64::try_from(query.limit).unwrap_or(i64::MAX),

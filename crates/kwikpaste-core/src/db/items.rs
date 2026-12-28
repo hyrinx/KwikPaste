@@ -1003,28 +1003,11 @@ fn push_filter_clauses(
         }
         qb.push(")");
     }
-    if !q.sub_kinds.is_empty() || !q.kinds.is_empty() {
-        qb.push(" AND (");
-        let mut first = true;
-        if !q.sub_kinds.is_empty() {
-            qb.push("clipboard_items.sub_kind IN (");
-            let mut kinds = qb.separated(", ");
-            for kind in &q.sub_kinds {
-                kinds.push_bind(*kind);
-            }
-            qb.push(")");
-            first = false;
-        }
-        if !q.kinds.is_empty() {
-            if !first {
-                qb.push(" OR ");
-            }
-            qb.push("clipboard_items.kind IN (");
-            let mut kinds = qb.separated(", ");
-            for kind in &q.kinds {
-                kinds.push_bind(*kind);
-            }
-            qb.push(")");
+    if !q.sub_kinds.is_empty() {
+        qb.push(" AND clipboard_items.sub_kind IN (");
+        let mut kinds = qb.separated(", ");
+        for kind in &q.sub_kinds {
+            kinds.push_bind(*kind);
         }
         qb.push(")");
     }
