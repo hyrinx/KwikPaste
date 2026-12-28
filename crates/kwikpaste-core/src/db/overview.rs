@@ -210,15 +210,20 @@ pub async fn load_history_overview<Tz: TimeZone>(
     tz: &Tz,
 ) -> Result<HistoryOverview> {
     let today = now.with_timezone(tz).date_naive();
-    let (totals, oldest) = load_totals(pool).await?;
-    let source_apps = load_source_apps(pool).await?;
+    let ((totals, oldest), categories, daily, source_apps, groups) = tokio::try_join!(
+        load_totals(pool),
+        load_categories(pool),
+        load_daily(pool, today, DAILY_TREND_DAYS, tz),
+        load_source_apps(pool),
+        load_groups(pool),
+    )?;
 
     Ok(HistoryOverview {
         totals,
-        categories: load_categories(pool).await?,
-        daily: load_daily(pool, today, DAILY_TREND_DAYS, tz).await?,
+        categories,
+        daily,
         source_apps,
-        groups: load_groups(pool).await?,
+        groups,
         oldest_date: oldest.map(|created_at| created_at.with_timezone(tz).date_naive()),
     })
 }
@@ -366,8 +371,10 @@ async fn load_source_apps(pool: &SqlitePool) -> Result<Vec<SourceAppStat>> {
     .await
     .context("failed to group clipboard items by source app")?;
 
-    let apps = crate::db::apps::list_all_apps(pool).await?;
-    let groups = crate::db::apps::list_all_app_groups(pool).await?;
+    let (apps, groups) = tokio::try_join!(
+        crate::db::apps::list_all_apps(pool),
+        crate::db::apps::list_all_app_groups(pool),
+    )?;
     let groups_by_id: HashMap<&str, _> = groups
         .iter()
         .map(|group| (group.id.as_str(), group))
