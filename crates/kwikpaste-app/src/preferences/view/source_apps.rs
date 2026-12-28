@@ -1,48 +1,7 @@
 //! 来源应用选择弹框与内嵌应用列表：搜索、图标缓存、添加应用和勾选结果写回。
 
-use gpui::{Animation, AnimationExt as _};
-
 use super::*;
-
-/// 中性应用占位图标：没有图标、解码中、解码失败都显示它，尺寸与真实图标一致。
-fn placeholder_app_icon(
-    size: gpui::Rems,
-    fallback: gpui::Rems,
-    tokens: &kwikpaste_ui::theme::SemanticTokens,
-) -> gpui::AnyElement {
-    div()
-        .size(size)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            Icon::new(IconName::Monitor)
-                .size(fallback)
-                .color(tokens.text.muted),
-        )
-        .into_any_element()
-}
-
-/// 解码完成的应用图标：100ms 淡入替换占位；减少动画时直接显示。
-pub(in crate::preferences) fn ready_app_icon(
-    path: &str,
-    key: &str,
-    image: std::sync::Arc<gpui::RenderImage>,
-    size: gpui::Rems,
-) -> gpui::AnyElement {
-    let id = gpui::ElementId::Name(gpui::SharedString::from(format!("app-icon-{key}:{path}")));
-    gpui::img(gpui::ImageSource::Render(image))
-        .size(size)
-        .flex_none()
-        .with_animation(
-            id,
-            Animation::new(kwikpaste_ui::theme::motion::MICRO)
-                .with_easing(kwikpaste_ui::motion::ease_out),
-            |image, delta| image.opacity(delta),
-        )
-        .into_any_element()
-}
+use crate::app_icon::app_icon_element;
 
 /// 每个应用一行（同一应用的多个安装版本已在 core 合并）。设置里存的 id 原样保留，可能是旧版本的
 /// 路径；勾选状态与增删都按应用比较，见 [`app_ids`]。
@@ -102,63 +61,6 @@ impl SourceAppsDialog {
         app_ids::set_app_listed_with(&self.canonical, &mut self.selected, id, checked);
         cx.notify();
     }
-}
-
-/// 显示来源应用缓存图标；抽取失败时用固定尺寸的中性窗口图标占位。
-impl SourceAppsDialog {
-    pub(super) fn cached_app_icon(
-        &mut self,
-        path: Option<&str>,
-        key: &str,
-        tokens: &kwikpaste_ui::theme::SemanticTokens,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let size = rems(1.25);
-        let placeholder = || placeholder_app_icon(size, rems(1.1), tokens);
-        let Some(path) = path.filter(|path| !path.is_empty()) else {
-            return placeholder();
-        };
-        let physical = (px_rems(20.).to_pixels(window.rem_size()).as_f32() * window.scale_factor())
-            .ceil()
-            .max(1.) as u32;
-        let state = self.icons.update(cx, |icons, cx| {
-            icons.request(
-                ImageKey {
-                    modified: None,
-                    path: path_of(path),
-                    width: physical,
-                    height: physical,
-                    resize: ResizeMode::Contain,
-                },
-                window,
-                cx,
-            )
-        });
-        match state {
-            ImageState::Ready(image) => ready_app_icon(path, key, image, size),
-            ImageState::Loading | ImageState::Failed => placeholder(),
-        }
-    }
-}
-
-/// 在不带缓存上下文的引导/概览行里显示来源应用图标。
-pub(in crate::preferences) fn app_icon(
-    _path: Option<&str>,
-    tokens: &kwikpaste_ui::theme::SemanticTokens,
-) -> gpui::AnyElement {
-    div()
-        .size(rems(1.25))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(
-            Icon::new(IconName::Monitor)
-                .size(rems(1.1))
-                .color(tokens.text.muted),
-        )
-        .into_any_element()
 }
 
 impl Render for SourceAppsDialog {
@@ -236,12 +138,13 @@ impl Render for SourceAppsDialog {
                                         });
                                     }
                                 })
-                                .child(self.cached_app_icon(
+                                .child(app_icon_element(
+                                    &self.icons,
+                                    cx,
                                     app.icon_path.as_deref(),
                                     &app.id,
-                                    tokens,
+                                    rems(1.25),
                                     window,
-                                    cx,
                                 ))
                                 .child(div().min_w_0().truncate().child(name)),
                         ),
@@ -383,44 +286,6 @@ fn open_source_apps_dialog(
             });
         })
         .detach();
-}
-
-impl Preferences {
-    pub(super) fn cached_app_icon(
-        &self,
-        path: Option<&str>,
-        key: &str,
-        size: gpui::Rems,
-        tokens: &kwikpaste_ui::theme::SemanticTokens,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let fallback = rems(size.0 * 0.88);
-        let placeholder = || placeholder_app_icon(size, fallback, tokens);
-        let Some(path) = path.filter(|path| !path.is_empty()) else {
-            return placeholder();
-        };
-        let physical = (size.to_pixels(window.rem_size()).as_f32() * window.scale_factor())
-            .ceil()
-            .max(1.) as u32;
-        let state = self.icons.update(cx, |icons, cx| {
-            icons.request(
-                ImageKey {
-                    modified: None,
-                    path: path_of(path),
-                    width: physical,
-                    height: physical,
-                    resize: ResizeMode::Contain,
-                },
-                window,
-                cx,
-            )
-        });
-        match state {
-            ImageState::Ready(image) => ready_app_icon(path, key, image, size),
-            ImageState::Loading | ImageState::Failed => placeholder(),
-        }
-    }
 }
 
 impl Preferences {

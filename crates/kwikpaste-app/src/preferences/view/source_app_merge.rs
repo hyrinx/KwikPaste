@@ -11,6 +11,7 @@ use kwikpaste_core::ops::{ClipboardAppView, MergeGroup, ProtectedItemCounts};
 use kwikpaste_ui::{ConfirmSpec, MenuEntry, MenuItem, Submenu, context_menu};
 
 use super::*;
+use crate::app_icon::{app_icon_element, app_icon_image};
 
 /// 拖动中的来源应用：整组或组内单个成员。
 #[derive(Clone)]
@@ -93,20 +94,6 @@ struct GroupDisplayOption {
     name: String,
     icon_file: Option<String>,
     image: Option<std::sync::Arc<gpui::RenderImage>>,
-}
-
-/// 来源应用图标的解码键：按 20px 逻辑尺寸与当前缩放取物理像素。
-fn source_app_icon_key(path: &str, window: &Window) -> ImageKey {
-    let physical = (px_rems(20.).to_pixels(window.rem_size()).as_f32() * window.scale_factor())
-        .ceil()
-        .max(1.) as u32;
-    ImageKey {
-        modified: None,
-        path: path_of(path),
-        width: physical,
-        height: physical,
-        resize: ResizeMode::Contain,
-    }
 }
 
 /// 在偏好页上下文中执行来源应用变更；成功后统一刷新归并页、来源列表与概览，失败只记日志。
@@ -360,43 +347,6 @@ impl Preferences {
             .detach();
     }
 
-    /// 来源应用图标：解码中或失败时用固定尺寸的中性占位。
-    fn cached_source_app_icon(
-        &self,
-        path: Option<&str>,
-        key: &str,
-        tokens: &kwikpaste_ui::theme::SemanticTokens,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let size = rems(1.25);
-        let placeholder = || {
-            div()
-                .size(size)
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    Icon::new(IconName::Monitor)
-                        .size(rems(1.1))
-                        .color(tokens.text.muted),
-                )
-                .into_any_element()
-        };
-        let Some(path) = path.filter(|path| !path.is_empty()) else {
-            return placeholder();
-        };
-        let image_key = source_app_icon_key(path, window);
-        let state = self
-            .icons
-            .update(cx, |icons, cx| icons.request(image_key, window, cx));
-        match state {
-            ImageState::Ready(image) => ready_app_icon(path, key, image, size),
-            ImageState::Loading | ImageState::Failed => placeholder(),
-        }
-    }
-
     /// 渲染「来源归并」页签：归并结果排成左右两列（窄窗单列），每行显示数据条数和来源数。
     pub(super) fn render_source_app_merges(
         &self,
@@ -483,12 +433,13 @@ impl Preferences {
                                 .size(rems(0.875))
                                 .color(tokens.text.muted),
                             )
-                            .child(self.cached_source_app_icon(
+                            .child(app_icon_element(
+                                &self.icons,
+                                cx,
                                 group.icon_path.as_deref(),
                                 &group.id,
-                                tokens,
+                                rems(1.25),
                                 window,
-                                cx,
                             ))
                             .child(
                                 div()
@@ -563,12 +514,13 @@ impl Preferences {
                                     .size(rems(0.75))
                                     .color(tokens.text.faint),
                             )
-                            .child(self.cached_source_app_icon(
+                            .child(app_icon_element(
+                                &self.icons,
+                                cx,
                                 app.icon_path.as_deref(),
                                 &app.id,
-                                tokens,
+                                rems(1.25),
                                 window,
-                                cx,
                             ));
                         member = member
                             .child(
@@ -644,19 +596,13 @@ impl Preferences {
                     .apps
                     .iter()
                     .map(|app| {
-                        let image =
-                            app.icon_path
-                                .as_deref()
-                                .filter(|path| !path.is_empty())
-                                .and_then(|path| {
-                                    let image_key = source_app_icon_key(path, window);
-                                    match self.icons.update(cx, |icons, cx| {
-                                        icons.request(image_key, window, cx)
-                                    }) {
-                                        ImageState::Ready(image) => Some(image),
-                                        ImageState::Loading | ImageState::Failed => None,
-                                    }
-                                });
+                        let image = app_icon_image(
+                            &self.icons,
+                            cx,
+                            app.icon_path.as_deref(),
+                            rems(1.25),
+                            window,
+                        );
                         GroupDisplayOption {
                             id: app.id.clone(),
                             name: app_display_name(app),

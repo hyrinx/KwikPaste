@@ -26,12 +26,9 @@ use kwikpaste_ui::{
     theme::{self, TextSize, space},
 };
 
-use super::{
-    SEARCH_CONTEXT,
-    card::tag_emoji,
-    image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
-};
+use super::{SEARCH_CONTEXT, card::tag_emoji, image_cache::KpImageCache};
 use crate::{
+    app_icon::{app_icon_image, app_icon_key},
     clipboard::model::filter::{FilterType, Period, SearchFilters, SourceApp},
     i18n::{self, t, t_args},
     platform::{EditTrigger, window_drag::WindowDragArea as _},
@@ -367,13 +364,13 @@ fn filter_menu(header: &WeakEntity<Header>, window: &mut Window, cx: &mut App) -
     } else {
         apps.into_iter()
             .map(|app| {
-                let image = app.icon_path.as_deref().and_then(|path| {
-                    let key = Header::icon_key(path, window);
-                    match icons.update(cx, |icons, cx| icons.request(key, window, cx)) {
-                        ImageState::Ready(image) => Some(image),
-                        ImageState::Loading | ImageState::Failed => None,
-                    }
-                });
+                let image = app_icon_image(
+                    &icons,
+                    cx,
+                    app.icon_path.as_deref(),
+                    space(APP_ICON / 4.),
+                    window,
+                );
                 let checked = filters.apps.iter().any(|it| it.ids == app.ids);
                 let label = SharedString::from(app.name.to_string());
 
@@ -774,28 +771,13 @@ impl Header {
         true
     }
 
-    fn icon_key(path: &str, window: &Window) -> ImageKey {
-        let side = (space(APP_ICON / 4.).to_pixels(window.rem_size()).as_f32()
-            * window.scale_factor())
-        .ceil()
-        .max(1.) as u32;
-
-        ImageKey {
-            modified: None,
-            path: path_of(path),
-            width: side,
-            height: side,
-            resize: ResizeMode::Contain,
-        }
-    }
-
     /// 指针移到漏斗上时先解码应用图标，菜单打开时多半已经就绪。
     fn load_icons(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for app in &self.apps {
             let Some(path) = app.icon_path.as_deref() else {
                 continue;
             };
-            let key = Self::icon_key(path, window);
+            let key = app_icon_key(path, space(APP_ICON / 4.), window);
             self.icons
                 .update(cx, |icons, cx| icons.request(key, window, cx));
         }

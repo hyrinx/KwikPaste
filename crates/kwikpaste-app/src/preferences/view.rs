@@ -45,11 +45,7 @@ use super::{
     sortable, text, values,
 };
 use crate::{
-    clipboard::{
-        self,
-        source::ClipboardSource,
-        view::image_cache::{ImageKey, ImageState, KpImageCache, ResizeMode, path_of},
-    },
+    clipboard::{self, source::ClipboardSource, view::image_cache::KpImageCache},
     core_host, i18n,
     platform::{core_events, hotkey},
 };
@@ -69,9 +65,8 @@ pub(crate) use shortcut_rules::{
     shortcut_conflicts, shortcut_conflicts_with_settings, shortcut_from_keystroke,
     shortcut_recorder_button,
 };
-pub(super) use source_apps::ready_app_icon;
+pub(super) use source_apps::app_matches_query;
 use source_apps::{SourceAppsDialog, add_app_button};
-pub(super) use source_apps::{app_icon, app_matches_query};
 use widgets::*;
 pub(super) use widgets::{
     double_tap_controls, double_tap_side_dropdown, row_frame, row_label,

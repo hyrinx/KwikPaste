@@ -19,6 +19,7 @@ use kwikpaste_ui::{
 
 use super::{Preferences, category_label};
 use crate::{
+    app_icon::app_icon_element,
     i18n,
     preferences::{icons::PrefIcon, text::format_bytes},
 };
@@ -423,13 +424,13 @@ impl Preferences {
             .map(SharedString::from)
             .unwrap_or_else(|| i18n::t("preferences:overview.sources.unknown"));
         let icon = match stat.group_id {
-            Some(_) => self.cached_app_icon(
+            Some(_) => app_icon_element(
+                &self.icons,
+                cx,
                 stat.icon_path.as_deref(),
                 stat.group_id.as_deref().unwrap_or_default(),
                 rems(1.25),
-                tokens,
                 window,
-                cx,
             ),
             None => div()
                 .flex()

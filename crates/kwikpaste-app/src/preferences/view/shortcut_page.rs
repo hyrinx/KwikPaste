@@ -1,6 +1,7 @@
 //! 快捷键页：每个全局功能一行，点进二级页增删触发方式（组合键、双击按键、鼠标按键、Win+V）；
 //! 剪贴板窗口内的按键表点按键重新录制。触发方式仍存在原来的设置字段里，每种最多一个。
 use super::*;
+use crate::app_icon::app_icon_element;
 use kwikpaste_core::settings::{
     DoubleTapKey, KeySide, MouseKey, PanelAction, QuickPasteModifiers, ShortcutOwner,
     accelerator_to_panel_keystroke, effective_panel_keys, panel_action_using, panel_key_conflict,
@@ -1607,13 +1608,13 @@ impl Preferences {
                 app.name.clone()
             };
             let path = (!app.name.is_empty()).then(|| id.clone());
-            let icon = self.cached_app_icon(
+            let icon = app_icon_element(
+                &self.icons,
+                cx,
                 app.icon_path.as_deref(),
                 &app.id,
                 rems(1.75),
-                tokens,
                 window,
-                cx,
             );
             let entity = cx.entity().downgrade();
             div()

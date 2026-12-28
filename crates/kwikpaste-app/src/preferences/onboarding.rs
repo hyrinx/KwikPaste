@@ -23,9 +23,8 @@ use super::{
     schema::{self, Control},
     text, values, view,
 };
-use crate::clipboard::view::image_cache::{
-    ImageKey, ImageState, KpImageCache, ResizeMode, path_of,
-};
+use crate::app_icon::app_icon_element;
+use crate::clipboard::view::image_cache::KpImageCache;
 use crate::{core_host, i18n, platform::hotkey};
 
 const WINDOW_SIZE: gpui::Size<gpui::Pixels> = size(px(880.), px(640.));
@@ -808,44 +807,6 @@ impl Onboarding {
             .into_any_element()
     }
 
-    /// 引导窗里的来源应用图标缓存；图标只解码到物理显示尺寸。
-    fn cached_app_icon(
-        &self,
-        path: Option<&str>,
-        key: &str,
-        tokens: &kwikpaste_ui::theme::SemanticTokens,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let size = rems(1.25);
-        let Some(path) = path.filter(|path| !path.is_empty()) else {
-            return view::app_icon(None, tokens);
-        };
-        let physical = (kwikpaste_ui::theme::px_rems(20.)
-            .to_pixels(window.rem_size())
-            .as_f32()
-            * window.scale_factor())
-        .ceil()
-        .max(1.) as u32;
-        let state = self.icons.update(cx, |icons, cx| {
-            icons.request(
-                ImageKey {
-                    modified: None,
-                    path: path_of(path),
-                    width: physical,
-                    height: physical,
-                    resize: ResizeMode::Contain,
-                },
-                window,
-                cx,
-            )
-        });
-        match state {
-            ImageState::Ready(image) => view::ready_app_icon(path, key, image, size),
-            ImageState::Loading | ImageState::Failed => view::app_icon(None, tokens),
-        }
-    }
-
     /// 忽略应用：浅灰列表块里每行一个应用，勾选框、应用图标和应用名，下面一行灰色小字是路径。
     fn render_ignore_apps(&self, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let entity = cx.entity().downgrade();
@@ -858,7 +819,16 @@ impl Onboarding {
             .collect();
         let icon_states: Vec<_> = visible_apps
             .iter()
-            .map(|app| self.cached_app_icon(app.icon_path.as_deref(), &app.id, tokens, window, cx))
+            .map(|app| {
+                app_icon_element(
+                    &self.icons,
+                    cx,
+                    app.icon_path.as_deref(),
+                    &app.id,
+                    rems(1.25),
+                    window,
+                )
+            })
             .collect();
         let rows =
             visible_apps
