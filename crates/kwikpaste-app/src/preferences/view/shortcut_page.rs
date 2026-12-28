@@ -1764,21 +1764,13 @@ impl Preferences {
         .with_icon(IconName::Plus)
         .on_click(move |_, window, cx| {
             let window_handle = window.window_handle();
-            let prompt = clipboard::view::pin::prompt_for_paths(
-                gpui::PathPromptOptions {
-                    files: true,
-                    directories: false,
-                    multiple: false,
-                    prompt: None,
-                },
-                cx,
-            );
+            let prompt = clipboard::view::pin::prompt_file(cx);
             let Some(core) = core_host::core(cx).cloned() else {
                 return;
             };
             let adder = adder.clone();
             cx.spawn(async move |cx| {
-                let Some(path) = prompt.await.and_then(|paths| paths.into_iter().next()) else {
+                let Some(path) = prompt.await else {
                     return;
                 };
                 match core.add_app_from_path(path).await {

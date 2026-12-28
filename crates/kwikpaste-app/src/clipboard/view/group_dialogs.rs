@@ -10,9 +10,8 @@ use std::{collections::HashSet, rc::Rc, sync::Arc};
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _,
-    IntoElement, ParentElement as _, PathPromptOptions, Pixels, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, svg,
+    IntoElement, ParentElement as _, Pixels, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, svg,
 };
 use kwikpaste_ui::{
     Button, Checkbox, ConfirmSpec, DialogSpec, Icon, IconName, Input, KpStyled as _, TextInput,
@@ -163,19 +162,11 @@ impl GroupEditor {
 
     /// 导入 SVG：系统文件对话框打开期间点它不会让面板隐藏。
     fn import_svg(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let prompt = pin::prompt_for_paths(
-            PathPromptOptions {
-                files: true,
-                directories: false,
-                multiple: false,
-                prompt: None,
-            },
-            cx,
-        );
+        let prompt = pin::prompt_file(cx);
         let source = self.source.clone();
 
         cx.spawn_in(window, async move |editor, cx| {
-            let Some(path) = prompt.await.and_then(|paths| paths.into_iter().next()) else {
+            let Some(path) = prompt.await else {
                 return;
             };
             let result = source.import_group_svg(path).await;

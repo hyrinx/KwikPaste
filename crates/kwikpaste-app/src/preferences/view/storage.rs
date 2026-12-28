@@ -250,22 +250,14 @@ impl Preferences {
         {
             return;
         }
-        let task = crate::clipboard::view::pin::prompt_for_paths(
-            gpui::PathPromptOptions {
-                files: false,
-                directories: true,
-                multiple: false,
-                prompt: Some(i18n::t("preferences:storageLocation.pickTitle")),
-            },
+        let task = crate::clipboard::view::pin::prompt_directory(
+            Some(i18n::t("preferences:storageLocation.pickTitle")),
             cx,
         );
         let entity = cx.entity().downgrade();
         window
             .spawn(cx, async move |cx| {
-                let Some(paths) = task.await else {
-                    return;
-                };
-                let Some(parent) = paths.into_iter().next() else {
+                let Some(parent) = task.await else {
                     return;
                 };
                 let _ = entity.update_in(cx, |this, window, cx| {

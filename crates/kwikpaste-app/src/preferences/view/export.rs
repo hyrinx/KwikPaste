@@ -412,21 +412,11 @@ async fn export_readable_files(
         return;
     };
     let path = if options.split_by_group {
-        let Ok(prompt) = cx.update(|_, cx| {
-            clipboard::view::pin::prompt_for_paths(
-                gpui::PathPromptOptions {
-                    files: false,
-                    directories: true,
-                    multiple: false,
-                    prompt: None,
-                },
-                cx,
-            )
-        }) else {
+        let Ok(prompt) = cx.update(|_, cx| clipboard::view::pin::prompt_directory(None, cx)) else {
             log::warn!("could not open readable export directory dialog");
             return;
         };
-        prompt.await.and_then(|paths| paths.into_iter().next())
+        prompt.await
     } else {
         let Ok(prompt) = cx.update(|_, cx| {
             let directory = core

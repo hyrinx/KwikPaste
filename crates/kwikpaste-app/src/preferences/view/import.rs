@@ -4,18 +4,10 @@ use super::*;
 
 impl Preferences {
     pub(super) fn import_backup(&self, _window: &mut Window, cx: &mut Context<Self>) {
-        let prompt = clipboard::view::pin::prompt_for_paths(
-            gpui::PathPromptOptions {
-                files: true,
-                directories: false,
-                multiple: false,
-                prompt: None,
-            },
-            cx,
-        );
+        let prompt = clipboard::view::pin::prompt_file(cx);
         let entity = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
-            let Some(path) = prompt.await.and_then(|paths| paths.into_iter().next()) else {
+            let Some(path) = prompt.await else {
                 return;
             };
             let _ = entity.update_in(cx, |_this, window, cx| {

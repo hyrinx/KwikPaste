@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{App, Global, PathPromptOptions, Task};
+use gpui::{App, Global, PathPromptOptions, SharedString, Task};
 
 use super::request_panel;
 use crate::platform::PanelCommand;
@@ -88,4 +88,36 @@ pub fn prompt_for_paths(options: PathPromptOptions, cx: &mut App) -> Task<Option
         cx.update(end_dialog);
         paths
     })
+}
+
+/// 选一个文件；取消或失败时为 `None`。
+pub fn prompt_file(cx: &mut App) -> Task<Option<PathBuf>> {
+    prompt_single(
+        PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        },
+        cx,
+    )
+}
+
+/// 选一个目录，可给对话框标题；取消或失败时为 `None`。
+pub fn prompt_directory(prompt: Option<SharedString>, cx: &mut App) -> Task<Option<PathBuf>> {
+    prompt_single(
+        PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt,
+        },
+        cx,
+    )
+}
+
+fn prompt_single(options: PathPromptOptions, cx: &mut App) -> Task<Option<PathBuf>> {
+    let paths = prompt_for_paths(options, cx);
+
+    cx.spawn(async move |_| paths.await.and_then(|paths| paths.into_iter().next()))
 }

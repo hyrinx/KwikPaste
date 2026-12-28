@@ -193,19 +193,11 @@ pub(super) fn add_app_button(
     .ghost()
     .on_click(move |_, window, cx| {
         let window_handle = window.window_handle();
-        let prompt = clipboard::view::pin::prompt_for_paths(
-            gpui::PathPromptOptions {
-                files: true,
-                directories: false,
-                multiple: false,
-                prompt: None,
-            },
-            cx,
-        );
+        let prompt = clipboard::view::pin::prompt_file(cx);
         let adder = adder.clone();
         let core = core.clone();
         cx.spawn(async move |cx| {
-            let Some(path) = prompt.await.and_then(|paths| paths.into_iter().next()) else {
+            let Some(path) = prompt.await else {
                 return;
             };
             match core.add_app_from_path(path).await {
