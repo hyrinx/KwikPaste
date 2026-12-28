@@ -1,5 +1,6 @@
 //! 快捷键页：每个全局功能一行，点进二级页增删触发方式（组合键、双击按键、鼠标按键、Win+V）；
 //! 剪贴板窗口内的按键表点按键重新录制。触发方式仍存在原来的设置字段里，每种最多一个。
+use super::source_apps::pick_and_add_app;
 use super::*;
 use crate::app_icon::app_icon_element;
 use kwikpaste_core::settings::{
@@ -1764,43 +1765,29 @@ impl Preferences {
         .with_icon(IconName::Plus)
         .on_click(move |_, window, cx| {
             let window_handle = window.window_handle();
-            let prompt = clipboard::view::pin::prompt_file(cx);
             let Some(core) = core_host::core(cx).cloned() else {
                 return;
             };
+            let prompt = pick_and_add_app(core, window_handle, cx);
             let adder = adder.clone();
             cx.spawn(async move |cx| {
-                let Some(path) = prompt.await else {
+                let Some(app) = prompt.await else {
                     return;
                 };
-                match core.add_app_from_path(path).await {
-                    Ok(app) => {
-                        let _ = adder.update(cx, |this, cx| {
-                            let canonical = this.app_canonical(cx);
-                            if let Some(known) = this.all_apps.iter_mut().find(|known| {
-                                app_ids::same_app_with(&canonical, &known.id, &app.id)
-                            }) {
-                                *known = app.clone();
-                            } else {
-                                this.all_apps.push(app.clone());
-                            }
-                            this.set_app_exclusion(setting_id, &app.id, true, cx);
-                            cx.notify();
-                        });
+                let _ = adder.update(cx, |this, cx| {
+                    let canonical = this.app_canonical(cx);
+                    if let Some(known) = this
+                        .all_apps
+                        .iter_mut()
+                        .find(|known| app_ids::same_app_with(&canonical, &known.id, &app.id))
+                    {
+                        *known = app.clone();
+                    } else {
+                        this.all_apps.push(app.clone());
                     }
-                    Err(error) => {
-                        log::warn!("could not add pause app: {error:#}");
-                        let _ = window_handle.update(cx, |_, window, cx| {
-                            toast::show(
-                                Toast::error(i18n::t(
-                                    "preferences:schema.settings.source.appTransfer.notAnApp",
-                                )),
-                                window,
-                                cx,
-                            );
-                        });
-                    }
-                }
+                    this.set_app_exclusion(setting_id, &app.id, true, cx);
+                    cx.notify();
+                });
             })
             .detach();
         });

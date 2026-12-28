@@ -180,6 +180,34 @@ impl Render for SourceAppsDialog {
     }
 }
 
+/// 选一个应用文件并登记到应用列表；取消或不是应用时返回 `None`（失败弹提示）。
+pub(super) fn pick_and_add_app(
+    core: kwikpaste_core::Core,
+    window_handle: gpui::AnyWindowHandle,
+    cx: &mut App,
+) -> gpui::Task<Option<kwikpaste_core::ops::ClipboardAppView>> {
+    let prompt = clipboard::view::pin::prompt_file(cx);
+    cx.spawn(async move |cx| {
+        let path = prompt.await?;
+        match core.add_app_from_path(path).await {
+            Ok(app) => Some(app),
+            Err(error) => {
+                log::warn!("could not add app from path: {error:#}");
+                let _ = window_handle.update(cx, |_, window, cx| {
+                    toast::show(
+                        Toast::error(i18n::t(
+                            "preferences:schema.settings.source.appTransfer.notAnApp",
+                        )),
+                        window,
+                        cx,
+                    );
+                });
+                None
+            }
+        }
+    })
+}
+
 /// 应用列表弹框页脚的「添加应用」：选一个应用文件加进列表，已列出的同一应用不重复加。
 pub(super) fn add_app_button(
     adder: WeakEntity<SourceAppsDialog>,
@@ -193,37 +221,22 @@ pub(super) fn add_app_button(
     .ghost()
     .on_click(move |_, window, cx| {
         let window_handle = window.window_handle();
-        let prompt = clipboard::view::pin::prompt_file(cx);
+        let prompt = pick_and_add_app(core.clone(), window_handle, cx);
         let adder = adder.clone();
-        let core = core.clone();
         cx.spawn(async move |cx| {
-            let Some(path) = prompt.await else {
+            let Some(app) = prompt.await else {
                 return;
             };
-            match core.add_app_from_path(path).await {
-                Ok(app) => {
-                    let _ = adder.update(cx, |dialog, cx| {
-                        if !dialog.apps.iter().any(|known| {
-                            app_ids::same_app_with(&dialog.canonical, &known.id, &app.id)
-                        }) {
-                            dialog.apps.push(app);
-                        }
-                        cx.notify();
-                    });
+            let _ = adder.update(cx, |dialog, cx| {
+                if !dialog
+                    .apps
+                    .iter()
+                    .any(|known| app_ids::same_app_with(&dialog.canonical, &known.id, &app.id))
+                {
+                    dialog.apps.push(app);
                 }
-                Err(error) => {
-                    log::warn!("could not add source app: {error:#}");
-                    let _ = window_handle.update(cx, |_, window, cx| {
-                        toast::show(
-                            Toast::error(i18n::t(
-                                "preferences:schema.settings.source.appTransfer.notAnApp",
-                            )),
-                            window,
-                            cx,
-                        );
-                    });
-                }
-            }
+                cx.notify();
+            });
         })
         .detach();
     })
