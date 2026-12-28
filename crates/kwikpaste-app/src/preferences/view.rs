@@ -127,16 +127,8 @@ struct Preferences {
     tab: TabId,
     /// 每个分组的更多选项展开状态，仅在此窗口存活期间保留。
     advanced_expanded: std::collections::HashSet<&'static str>,
-    general_section: usize,
-    window_section: usize,
-    symbols_section: usize,
-    paste_section: usize,
-    organize_section: usize,
-    capture_section: usize,
-    shortcut_section: usize,
-    data_section: usize,
-    extensions_section: usize,
-    about_section: usize,
+    /// 每个侧栏分类当前选中的页签下标；同步页由 `remote.view` 决定。
+    sections: [usize; TabId::COUNT],
     row_focus: RefCell<std::collections::HashMap<&'static str, Rc<RowFocus>>>,
     /// 各详情复用独立滚动区，返回时主列表的浏览位置不变。
     settings_detail: Option<&'static str>,
@@ -228,6 +220,24 @@ struct Preferences {
     source_app_merge_visible: bool,
     source_app_expanded: std::collections::HashSet<String>,
 }
+impl Preferences {
+    /// 当前页签栏的选中下标；同步页的局域网/远程视图也归到同一口径。
+    fn current_section(&self) -> usize {
+        if self.tab == TabId::Sync {
+            usize::from(self.remote.view == remote_sync::SyncView::Remote)
+        } else {
+            self.sections[self.tab.index()]
+        }
+    }
+
+    /// 记录指定侧栏分类的页签下标；同步页由 `remote.view` 决定，不写这里。
+    fn set_section(&mut self, tab: TabId, index: usize) {
+        if tab != TabId::Sync {
+            self.sections[tab.index()] = index;
+        }
+    }
+}
+
 impl Render for Preferences {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.relabel_options(window, cx);
@@ -235,7 +245,7 @@ impl Render for Preferences {
             && schema::tabs()
                 .iter()
                 .find(|tab| tab.id == TabId::Data)
-                .and_then(|tab| tab.sections.get(self.data_section))
+                .and_then(|tab| tab.sections.get(self.sections[TabId::Data.index()]))
                 .is_some_and(|section| section.id == "sourceAppMerge");
         if source_app_merge_active
             && !self.source_app_merge_loading

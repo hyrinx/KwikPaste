@@ -402,59 +402,12 @@ impl Preferences {
                 cx,
             )
         });
+        let mut sections = [0; TabId::COUNT];
+        sections[tab.index()] = initial_section();
         let mut preferences = Self {
             tab,
+            sections,
             advanced_expanded: Default::default(),
-            general_section: if tab == TabId::General {
-                initial_section()
-            } else {
-                0
-            },
-            window_section: if tab == TabId::Window {
-                initial_section()
-            } else {
-                0
-            },
-            symbols_section: if tab == TabId::Symbols {
-                initial_section()
-            } else {
-                0
-            },
-            paste_section: if tab == TabId::Paste {
-                initial_section()
-            } else {
-                0
-            },
-            organize_section: if tab == TabId::Organize {
-                initial_section()
-            } else {
-                0
-            },
-            capture_section: if tab == TabId::Capture {
-                initial_section()
-            } else {
-                0
-            },
-            shortcut_section: if tab == TabId::Shortcuts {
-                initial_section()
-            } else {
-                0
-            },
-            data_section: if tab == TabId::Data {
-                initial_section()
-            } else {
-                0
-            },
-            extensions_section: if tab == TabId::Extensions {
-                initial_section()
-            } else {
-                0
-            },
-            about_section: if tab == TabId::About {
-                initial_section()
-            } else {
-                0
-            },
             row_focus: RefCell::new(row_focus),
             settings_detail: None,
             detail_scroll: ScrollHandle::new(),

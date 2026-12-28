@@ -644,19 +644,7 @@ impl Preferences {
                         })
                 })
             {
-                match tab {
-                    TabId::General => self.general_section = index,
-                    TabId::Window => self.window_section = index,
-                    TabId::Symbols => self.symbols_section = index,
-                    TabId::Paste => self.paste_section = index,
-                    TabId::Organize => self.organize_section = index,
-                    TabId::Capture => self.capture_section = index,
-                    TabId::Shortcuts => self.shortcut_section = index,
-                    TabId::Data => self.data_section = index,
-                    TabId::Extensions => self.extensions_section = index,
-                    TabId::About => self.about_section = index,
-                    _ => {}
-                }
+                self.set_section(tab, index);
                 if setting.advanced {
                     self.advanced_expanded.insert(section.id);
                 }

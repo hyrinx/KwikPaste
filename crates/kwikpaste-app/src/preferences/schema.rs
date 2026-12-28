@@ -29,8 +29,9 @@ use self::{
 
 use kwikpaste_core::settings::{MouseKey, Settings};
 
-/// 侧栏分类。
+/// 侧栏分类；声明顺序即每页选中页签在定长数组中的下标。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum TabId {
     General,
     Shortcuts,
@@ -46,6 +47,14 @@ pub enum TabId {
 }
 
 impl TabId {
+    /// 侧栏分类总数；新增分类时同步更新（顺序与枚举声明一致）。
+    pub const COUNT: usize = 11;
+
+    /// 按分类索引每页页签下标的定长数组下标。
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
     pub fn key(self) -> &'static str {
         match self {
             Self::General => "general",

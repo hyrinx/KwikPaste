@@ -46,23 +46,6 @@ fn tabs_need_fade(
 }
 
 impl Preferences {
-    /// 当前页签栏的选中下标；同步页的局域网/远程视图也归到同一口径。
-    fn current_section(&self) -> usize {
-        match self.tab {
-            TabId::General => self.general_section,
-            TabId::Window => self.window_section,
-            TabId::Symbols => self.symbols_section,
-            TabId::Paste => self.paste_section,
-            TabId::Organize => self.organize_section,
-            TabId::Capture => self.capture_section,
-            TabId::Shortcuts => self.shortcut_section,
-            TabId::Extensions => self.extensions_section,
-            TabId::About => self.about_section,
-            TabId::Sync => usize::from(self.remote.view == remote_sync::SyncView::Remote),
-            TabId::Data => self.data_section,
-        }
-    }
-
     /// 规则编辑、优先级和空间分析都从原位置进入，详情里不再嵌套一层列表。
     pub(super) fn open_settings_detail(
         &mut self,
@@ -399,36 +382,6 @@ impl Preferences {
                     this.commit_focused_input(window, cx);
                     this.stop_recording(cx);
                     match this.tab {
-                        TabId::General => {
-                            this.general_section = index;
-                        }
-                        TabId::Window => {
-                            this.window_section = index;
-                        }
-                        TabId::Symbols => {
-                            this.symbols_section = index;
-                        }
-                        TabId::Paste => {
-                            this.paste_section = index;
-                        }
-                        TabId::Organize => {
-                            this.organize_section = index;
-                        }
-                        TabId::Capture => {
-                            this.capture_section = index;
-                        }
-                        TabId::Shortcuts => {
-                            this.shortcut_section = index;
-                        }
-                        TabId::Data => {
-                            this.data_section = index;
-                        }
-                        TabId::Extensions => {
-                            this.extensions_section = index;
-                        }
-                        TabId::About => {
-                            this.about_section = index;
-                        }
                         TabId::Sync => this.set_sync_view(
                             if index == 0 {
                                 remote_sync::SyncView::Lan
@@ -437,6 +390,7 @@ impl Preferences {
                             },
                             cx,
                         ),
+                        tab => this.set_section(tab, index),
                     }
                     this.highlighted = None;
                     this.scroll.set_offset(gpui::point(px(0.), px(0.)));

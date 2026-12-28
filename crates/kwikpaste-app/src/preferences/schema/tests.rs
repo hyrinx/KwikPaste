@@ -523,3 +523,11 @@ fn image_text_status_lives_only_in_extensions() {
         ));
     }
 }
+
+#[test]
+fn tab_id_index_follows_sidebar_order() {
+    assert_eq!(TabId::COUNT, tabs().len());
+    for (index, tab) in tabs().iter().enumerate() {
+        assert_eq!(tab.id.index(), index);
+    }
+}
