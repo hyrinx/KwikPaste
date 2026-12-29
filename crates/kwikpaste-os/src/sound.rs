@@ -6,9 +6,9 @@
 //! 调用方（包括偏好页试听）不等待音频设备。
 
 use kwikpaste_core::settings::CopySoundTone;
-use kwikpaste_core::sound::scale_pcm_wav;
 #[cfg(target_os = "macos")]
 use kwikpaste_core::sound::perceptual_gain;
+use kwikpaste_core::sound::scale_pcm_wav;
 
 const COPY_SOUND: &[u8] = include_bytes!("../assets/sounds/copy.wav");
 

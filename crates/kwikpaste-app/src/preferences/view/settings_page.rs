@@ -505,9 +505,9 @@ impl Preferences {
                 }
                 Control::StorageOverview => self.render_storage_overview(window, cx),
                 Control::SourceAppMerge => self.render_source_app_merges(window, cx),
-                Control::CustomRules
-                | Control::AutoGroupRules
-                | Control::RetentionRules => self.detail_link(setting, first, cx),
+                Control::CustomRules | Control::AutoGroupRules | Control::RetentionRules => {
+                    self.detail_link(setting, first, cx)
+                }
                 _ => self.render_setting(setting, first, window, cx),
             };
             let id = setting.id;
