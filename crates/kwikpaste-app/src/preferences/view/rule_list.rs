@@ -1,27 +1,13 @@
-//! 自动分组规则与自定义文本规则共用的列表行、列表外壳、编辑弹框流程与规则 id 分配。
+//! 自定义文本规则的列表行、列表外壳、编辑弹框流程与规则 id 分配。
 
 use super::*;
-use kwikpaste_core::{clipboard::rules::CustomRule, settings::AutoGroupRule};
+use kwikpaste_core::clipboard::rules::CustomRule;
 
 /// 规则项需要的最小能力：读写稳定 id，切换启用状态。
 pub(super) trait RuleItem {
     fn rule_id(&self) -> &str;
     fn set_rule_id(&mut self, id: String);
     fn set_enabled(&mut self, enabled: bool);
-}
-
-impl RuleItem for AutoGroupRule {
-    fn rule_id(&self) -> &str {
-        &self.id
-    }
-
-    fn set_rule_id(&mut self, id: String) {
-        self.id = id;
-    }
-
-    fn set_enabled(&mut self, enabled: bool) {
-        self.enabled = enabled;
-    }
 }
 
 impl RuleItem for CustomRule {
@@ -39,7 +25,7 @@ impl RuleItem for CustomRule {
 }
 
 /// 把弹框保存的规则并进当前规则：编辑时原规则已被删就丢弃这次保存，不让它复活；
-/// 新增时取 `prefix` 下最小未占用的编号（沿用已有的 `auto-group-N` / `text-rule-N` 形式）。
+/// 新增时取 `prefix` 下最小未占用的编号（沿用已有的 `text-rule-N` 形式）。
 /// 返回是否有改动。
 pub(super) fn save_rule<T: RuleItem>(
     rules: &mut Vec<T>,
@@ -237,35 +223,42 @@ mod tests {
 
     #[test]
     fn new_rules_get_unique_ids_on_save_and_edits_of_deleted_rules_are_dropped() {
+        let new_rule = |name: &str| CustomRule {
+            id: String::new(),
+            name: name.to_owned(),
+            pattern: String::new(),
+            action: kwikpaste_core::clipboard::rules::RuleAction::Snippet,
+            enabled: true,
+        };
         let mut rules = Vec::new();
         // 两个同时打开的新增弹框：各自保存时都拿到没用过的 id。
         assert!(save_rule(
             &mut rules,
-            AutoGroupRule::default(),
+            new_rule("first"),
             false,
-            "auto-group-"
+            "text-rule-"
         ));
         assert!(save_rule(
             &mut rules,
-            AutoGroupRule::default(),
+            new_rule("second"),
             false,
-            "auto-group-"
+            "text-rule-"
         ));
         assert_eq!(
             rules
                 .iter()
                 .map(|rule| rule.id.as_str())
                 .collect::<Vec<_>>(),
-            ["auto-group-1", "auto-group-2"]
+            ["text-rule-1", "text-rule-2"]
         );
 
         let mut edited = rules[0].clone();
-        edited.group_id = "work".to_owned();
-        assert!(save_rule(&mut rules, edited, true, "auto-group-"));
-        assert_eq!(rules[0].group_id, "work");
+        edited.name = "edited".to_owned();
+        assert!(save_rule(&mut rules, edited, true, "text-rule-"));
+        assert_eq!(rules[0].name, "edited");
 
         let deleted = rules.remove(1);
-        assert!(!save_rule(&mut rules, deleted, true, "auto-group-"));
+        assert!(!save_rule(&mut rules, deleted, true, "text-rule-"));
         assert_eq!(rules.len(), 1);
     }
 

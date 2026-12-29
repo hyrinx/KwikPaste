@@ -65,7 +65,6 @@ pub(crate) use shortcut_rules::{
     shortcut_conflicts, shortcut_conflicts_with_settings, shortcut_from_keystroke,
     shortcut_recorder_button,
 };
-use source_apps::{SourceAppsDialog, add_app_button};
 pub(in crate::preferences) use source_apps::{pick_and_add_app, selectable_apps};
 use widgets::*;
 pub(super) use widgets::{
@@ -73,7 +72,6 @@ pub(super) use widgets::{
     row_with_shortcut_feedback, shortcut_select_width,
 };
 
-mod auto_group;
 mod capture;
 mod category_tags;
 mod checklist;
@@ -192,10 +190,6 @@ struct Preferences {
     /// 同步页顶部的切换和远程同步的控件。
     remote: remote_sync::RemoteControls,
     icons: gpui::Entity<KpImageCache>,
-    /// 全部分组：自动归组规则显示分组名用，分组变化时刷新。
-    groups: Vec<kwikpaste_core::presenter::ClipboardGroup>,
-    /// 自动归组规则行显示应用名用；有规则时打开窗口取一次，编辑规则时更新。
-    auto_group_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
     /// 收录换行合并与来源排除内嵌的应用选择列表（实时进程 + 数据库已知应用）。
     all_apps: Vec<kwikpaste_core::ops::ClipboardAppView>,
     /// 实时检测到的运行中应用；渲染停用规则时再并入 settings 中已勾选的项。

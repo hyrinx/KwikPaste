@@ -22,7 +22,7 @@ pub fn optional(key: &str) -> SharedString {
     text
 }
 
-/// 偏好页某一节的文案，如 `words("autoGroup", "add")`。
+/// 偏好页某一节的文案，如 `words("customRules", "add")`。
 pub fn words(section: &str, key: &str) -> SharedString {
     t(&format!("preferences:{section}.{key}"))
 }

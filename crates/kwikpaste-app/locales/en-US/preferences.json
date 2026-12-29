@@ -3,17 +3,6 @@
     "checkUpdates": "Check for updates",
     "portable": "Portable"
   },
-  "autoGroup": {
-    "add": "Add rule",
-    "apps": "Source apps",
-    "claimed": "Also in the “{{group}}” rule; the first enabled rule wins",
-    "empty": "No auto grouping rules yet",
-    "group": "Put into group",
-    "missingGroup": "Deleted group",
-    "newGroup": "New group",
-    "pickGroup": "Choose a group",
-    "required": "Choose a group and at least one app"
-  },
   "backup": {
     "export": {
       "confirmPassword": "Confirm password",
@@ -1180,10 +1169,6 @@
           "title": "Category Tags",
           "colorPlaceholder": "#RRGGBB"
         }
-      },
-      "autoGroupRules": {
-        "description": "Items copied from the chosen apps go into a group automatically. Items already in another group stay there. Grouped items are not removed by automatic cleanup.",
-        "title": "Group by Source App"
       },
       "backup": {
         "export": {

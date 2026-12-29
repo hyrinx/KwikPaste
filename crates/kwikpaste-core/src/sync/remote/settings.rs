@@ -19,7 +19,7 @@ pub(super) const KIND: &str = "settings";
 const SCOPE_ALL: &str = "all";
 
 /// 只属于本机、不同步的设置（含子项）。规格列出的之外：偏好窗口侧栏的展开状态、分组栏的迁移标记，
-/// 以及引用本机自定义分组 id 的自动归组规则和「打开时选中的分组」（分组不同步）。
+/// 以及「打开时选中的分组」（分组不同步）。
 const EXCLUDED: &[&str] = &[
     "/general/offlineMode",
     "/onboarding",
@@ -28,7 +28,6 @@ const EXCLUDED: &[&str] = &[
     "/extensions/wetype",
     "/appearance/preferencesSidebarCollapsed",
     "/clipboard/window/groupBarKnowsLink",
-    "/clipboard/autoGroupRules",
     "/clipboard/window/selectGroupOnOpen",
 ];
 
@@ -267,7 +266,6 @@ mod tests {
             "/sync/remote/enabled",
             "/sync/lan/deviceName",
             "/extensions/wetype/sendText",
-            "/clipboard/autoGroupRules",
         ] {
             assert_eq!(scope_of(excluded), None, "{excluded}");
         }

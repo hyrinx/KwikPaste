@@ -261,12 +261,6 @@ impl Preferences {
                     }
                     if matches!(
                         event,
-                        CoreEvent::GroupsUpdated | CoreEvent::ClipboardReloaded
-                    ) {
-                        this.refresh_groups(window, cx);
-                    }
-                    if matches!(
-                        event,
                         CoreEvent::LanSyncChanged | CoreEvent::LanDevicePaired { .. }
                     ) && let Some(core) = core_host::core(cx)
                     {
@@ -450,8 +444,6 @@ impl Preferences {
             lan_max_image,
             remote,
             icons,
-            groups: Vec::new(),
-            auto_group_apps: Vec::new(),
             all_apps: Vec::new(),
             running_apps: Vec::new(),
             tag_colors,
@@ -464,32 +456,9 @@ impl Preferences {
             source_app_merge_visible: false,
             source_app_expanded: Default::default(),
         };
-        preferences.refresh_groups(window, cx);
-        preferences.refresh_auto_group_apps(window, cx);
         preferences.refresh_all_apps(cx);
         preferences.refresh_autostart_state(cx);
         preferences
-    }
-
-    /// 分组增删、改名或导入后刷新分组列表（自动归组规则显示分组名用）。
-    pub(super) fn refresh_groups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(core) = core_host::core(cx).cloned() else {
-            return;
-        };
-        cx.spawn_in(window, async move |this, cx| {
-            let groups = match core.list_groups().await {
-                Ok(groups) => groups,
-                Err(error) => {
-                    log::warn!("groups could not be loaded: {error:#}");
-                    return;
-                }
-            };
-            let _ = this.update_in(cx, |this, _window, cx| {
-                this.groups = groups;
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     /// 后台读取计划任务状态并刷新两个开关，避免打开偏好页时同步拉起 `schtasks` 卡顿。

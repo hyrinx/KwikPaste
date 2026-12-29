@@ -160,9 +160,7 @@ fn search_results(
                     Route::Setting
                 } else {
                     match setting.control {
-                        Control::AutoGroupRules
-                        | Control::CustomRules
-                        | Control::RetentionRules => Route::Detail,
+                        Control::CustomRules | Control::RetentionRules => Route::Detail,
                         _ => Route::Setting,
                     }
                 };

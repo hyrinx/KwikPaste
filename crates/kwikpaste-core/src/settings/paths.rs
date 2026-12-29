@@ -218,8 +218,6 @@ pub const COLLECT_SECRETS: &str = "clipboard.sensitive.collectSecrets";
 pub const REDACT_SECRETS: &str = "clipboard.sensitive.redactSecrets";
 
 /// 分组与历史。
-/// 来源自动分组规则（`Clipboard::auto_group_rules`）。
-pub const AUTO_GROUP_RULES: &str = "clipboard.autoGroupRules";
 /// 历史保留时长（`History::retention`）。
 pub const RETENTION: &str = "clipboard.history.retention";
 /// 历史保留时长的数量（`Retention::value`）。
@@ -239,7 +237,6 @@ pub const STORAGE_LIMIT_ACTION: &str = "clipboard.history.storageLimitAction";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingKey {
     AutoFavorite,
-    AutoGroupRules,
     Capture,
     CaptureMaxImageMb,
     CaptureMaxTextMb,
@@ -337,7 +334,6 @@ impl SettingKey {
     /// 偏好页引用的全部设置键。
     pub const ALL: &[Self] = &[
         Self::AutoFavorite,
-        Self::AutoGroupRules,
         Self::Capture,
         Self::CaptureMaxImageMb,
         Self::CaptureMaxTextMb,
@@ -435,7 +431,6 @@ impl SettingKey {
     pub const fn path(self) -> &'static str {
         match self {
             Self::AutoFavorite => AUTO_FAVORITE,
-            Self::AutoGroupRules => AUTO_GROUP_RULES,
             Self::Capture => CAPTURE,
             Self::CaptureMaxImageMb => CAPTURE_MAX_IMAGE_MB,
             Self::CaptureMaxTextMb => CAPTURE_MAX_TEXT_MB,

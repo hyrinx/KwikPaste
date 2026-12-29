@@ -152,10 +152,6 @@ fn sidebar_order_and_moved_settings_keep_their_new_home() {
         (TabId::Organize, "groupBar", false)
     );
     assert_eq!(
-        find("autoGroupRules"),
-        (TabId::Organize, "organizeRules", false)
-    );
-    assert_eq!(
         find("customRules"),
         (TabId::Organize, "organizeRules", false)
     );

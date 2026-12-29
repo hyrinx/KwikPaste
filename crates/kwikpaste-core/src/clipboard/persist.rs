@@ -32,26 +32,6 @@ pub(crate) async fn persist_and_notify(
         }
     }
 
-    if item_to_write.group_id.is_none()
-        && let Some(app_id) = item_to_write.source_app_id.as_deref()
-    {
-        item_to_write.group_id = core
-            .settings
-            .snapshot()
-            .clipboard
-            .auto_group_rules
-            .iter()
-            .find(|rule| {
-                rule.enabled
-                    && crate::app_ids::contains_app_with(
-                        &core.apps.canonical(),
-                        &rule.app_ids,
-                        app_id,
-                    )
-            })
-            .map(|rule| rule.group_id.clone());
-    }
-
     let result = store_and_emit(core, &item_to_write).await?;
     // 官方微信输入法写进剪贴板的是设备组里别的设备发来的内容，和同步收到的记录一样不分序号、不转发：
     // 两台电脑都开着它和同步时会经两条路互相转发，图片每压缩一次指纹都变，回声过滤挡不住。

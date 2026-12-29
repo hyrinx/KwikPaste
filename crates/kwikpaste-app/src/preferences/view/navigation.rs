@@ -661,7 +661,6 @@ impl Preferences {
                     setting.control,
                     Control::LanSync
                         | Control::PanelShortcuts
-                        | Control::AutoGroupRules
                         | Control::CustomRules
                         | Control::RetentionRules
                 ) && id != "ocr.status"

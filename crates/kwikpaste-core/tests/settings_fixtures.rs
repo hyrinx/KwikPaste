@@ -275,7 +275,6 @@ fn customized_settings_round_trip_exactly() {
     expected["clipboard"]["display"]["layout"] = Value::from("single");
     expected["clipboard"]["display"]["quickSnippetColors"] = Value::Bool(true);
     expected["clipboard"]["customRules"] = Value::Array(Vec::new());
-    expected["clipboard"]["autoGroupRules"] = Value::Array(Vec::new());
     expected["clipboard"]["capture"]["mergeLinesAppIds"] = Value::Array(Vec::new());
     expected["clipboard"]["categoryTags"] = serde_json::json!({"plain": [], "colors": {}});
     expected["clipboard"]["preview"]["gap"] = Value::from(28);

@@ -505,7 +505,7 @@ impl Preferences {
                 }
                 Control::StorageOverview => self.render_storage_overview(window, cx),
                 Control::SourceAppMerge => self.render_source_app_merges(window, cx),
-                Control::CustomRules | Control::AutoGroupRules | Control::RetentionRules => {
+                Control::CustomRules | Control::RetentionRules => {
                     self.detail_link(setting, first, cx)
                 }
                 _ => self.render_setting(setting, first, window, cx),
@@ -575,7 +575,6 @@ impl Preferences {
         let clipboard = &self.settings.clipboard;
         let count = match setting.control {
             Control::CustomRules => Some(clipboard.custom_rules.len()),
-            Control::AutoGroupRules => Some(clipboard.auto_group_rules.len()),
             Control::RetentionRules => Some(clipboard.history.rules.len()),
             _ => None,
         };
@@ -966,7 +965,6 @@ impl Preferences {
             Control::Retention => self.render_retention(cx),
             Control::RetentionRules => self.render_retention_rules(cx),
             Control::CustomRules => self.render_custom_rules(cx),
-            Control::AutoGroupRules => self.render_auto_group_rules(cx),
             Control::CategoryTags => self.render_category_tags(window, cx),
             Control::PanelShortcuts => self.render_panel_shortcuts(cx),
             Control::AppExclusion => self.render_app_exclusion(setting.id, value, window, cx),

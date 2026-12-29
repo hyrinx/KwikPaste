@@ -25,9 +25,6 @@ pub(super) fn organize_sections() -> Vec<Section> {
         Section {
             id: "organizeRules",
             settings: vec![
-                Setting::new("autoGroupRules", Control::AutoGroupRules)
-                    .path(SettingKey::AutoGroupRules)
-                    .keywords(&["group", "app", "source", "code", "editor", "snippet"]),
                 Setting::new("customRules", Control::CustomRules)
                     .path(SettingKey::CustomRules)
                     .keywords(&["regex", "pattern", "snippet", "sensitive", "ignore"]),

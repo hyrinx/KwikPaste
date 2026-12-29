@@ -176,8 +176,6 @@ pub enum Control {
     RetentionRules,
     /// 用户文本匹配规则列表。
     CustomRules,
-    /// 按来源应用自动归入分组的规则列表。
-    AutoGroupRules,
     /// 清理状态与「立即清理」。
     CleanupStatus,
     /// 数据概览。
@@ -207,7 +205,6 @@ impl Control {
                 | Self::CaptureOrder
                 | Self::RetentionRules
                 | Self::CustomRules
-                | Self::AutoGroupRules
                 | Self::LanSync
                 | Self::Extensions
                 | Self::PanelShortcuts
