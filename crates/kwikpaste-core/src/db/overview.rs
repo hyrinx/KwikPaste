@@ -308,10 +308,10 @@ async fn load_totals(pool: &SqlitePool) -> Result<(ItemTotals, Option<DateTime<U
 }
 
 async fn load_categories(pool: &SqlitePool) -> Result<Vec<CategoryStat>> {
-    // 文本与图片入库时都写了 size；只有文件记录没有，才退回路径串的字节数。
+    // 只累加入库时记录的 size；在 SQL 里读 content 求字节会强制读取整张大字段。
     let rows: Vec<(ClipboardKind, Option<ClipboardSubKind>, i64, i64, i64)> = sqlx::query_as(
         "SELECT kind, sub_kind, COUNT(*), \
-             COALESCE(SUM(COALESCE(size, length(CAST(content AS BLOB)))), 0), \
+             COALESCE(SUM(COALESCE(size, 0)), 0), \
              COALESCE(SUM(CASE WHEN is_favorite = 0 AND is_pinned = 0 THEN 1 ELSE 0 END), 0) \
          FROM clipboard_items \
          GROUP BY kind, sub_kind",
@@ -689,8 +689,8 @@ mod tests {
 
         let image = category(&overview, ContentCategory::Image);
         assert_eq!((image.count, image.bytes, image.removable), (1, 2048, 0));
-        // 文件记录没有 size，按路径串 "f.png" 的字节数计。
-        assert_eq!(category(&overview, ContentCategory::Files).bytes, 5);
+        // 文件记录没有 size，不计入字节统计。
+        assert_eq!(category(&overview, ContentCategory::Files).bytes, 0);
     }
 
     #[tokio::test]

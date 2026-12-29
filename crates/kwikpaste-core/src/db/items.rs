@@ -240,10 +240,13 @@ pub async fn find_item_id_at(
 }
 
 /// 取最近收录或重新使用的一条完整记录，供剪贴板被清空后恢复内容使用。
-/// 按 `updated_at` 倒序并退到 `rowid`；已删除的记录不会再被恢复。
+/// 先按 `updated_at` 索引取最大值，同时间戳再退到 `rowid` 最大的一条；已删除的记录不会再被恢复。
 pub async fn find_latest_item(pool: &SqlitePool) -> Result<Option<ClipboardItem>> {
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_ITEM);
-    qb.push(" ORDER BY updated_at DESC, rowid DESC LIMIT 1");
+    qb.push(
+        " WHERE updated_at = (SELECT MAX(updated_at) FROM clipboard_items) \
+         ORDER BY rowid DESC LIMIT 1",
+    );
 
     let item = qb
         .build_query_as::<ClipboardItem>()
