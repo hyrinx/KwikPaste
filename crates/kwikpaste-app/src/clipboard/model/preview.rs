@@ -624,9 +624,9 @@ pub fn utf16_range(text: &str, start: u32, end: u32) -> Range<usize> {
     byte_start.min(byte_end)..byte_end
 }
 
-/// 头部「N 字符」的数：正文的 UTF-16 码元数。记录的 `size` 是入库内容的字节数，不能当字符数显示。
+/// 头部「N 字符」的数：正文的 Unicode 字符数。记录的 `size` 是入库内容的字节数，不能当字符数显示。
 pub fn character_count(text: &str) -> i64 {
-    i64::try_from(text.encode_utf16().count()).unwrap_or(i64::MAX)
+    i64::try_from(text.chars().count()).unwrap_or(i64::MAX)
 }
 
 /// 选词：按下的词决定这一笔是勾选还是取消，拖过的区间跟着变。
@@ -1084,6 +1084,9 @@ mod tests {
     #[test]
     fn characters_are_not_bytes() {
         assert_eq!(character_count("快贴 KwikPaste：复制即用"), 17);
+        assert_eq!(character_count("你好"), 2);
+        assert_eq!(character_count("😀"), 1);
+        assert_eq!(character_count("你😀好"), 3);
     }
 
     #[test]
