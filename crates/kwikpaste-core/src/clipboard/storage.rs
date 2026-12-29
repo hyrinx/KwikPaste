@@ -23,7 +23,6 @@ use std::sync::{Arc, RwLock};
 
 use anyhow::Context;
 use blake3::Hasher;
-use clipboard_rs::common::{RustImage, RustImageData};
 use tokio::sync::Semaphore;
 
 use super::payload::ImagePayload;
@@ -285,12 +284,13 @@ pub fn validate_image_file_name(file_name: &str) -> Result<()> {
     Ok(())
 }
 
-/// 同时生成缩略图的张数：留一半核心给采集、检索和 UI，且至少 1、最多 4。
+/// 同时生成缩略图的张数：每路都要分配整张原图的 RGBA 缓冲，8K 图单路就约 127 MiB，
+/// 上限压到 2 路，避免滚动到一屏大图时内存峰值翻倍。
 fn thumbnail_parallelism() -> usize {
     std::thread::available_parallelism()
-        .map(|n| n.get() / 2)
+        .map(|n| n.get() / 4)
         .unwrap_or(1)
-        .clamp(1, 4)
+        .clamp(1, 2)
 }
 
 /// 分片子目录名：取来源串前 2 个字节（hash 恒为 hex，必有 2 位）；
@@ -430,14 +430,17 @@ fn encode_file_thumbnail(source: &Path) -> Result<Vec<u8>> {
 }
 
 /// 把原图 PNG 字节解码 → 生成缩略图（最长边 <= [`THUMBNAIL_MAX`]，保持比例）→ 重新编码 PNG。
-/// 原图可能来自同步或备份导入，解码按 [`crate::imaging`] 的上限。编码交给 clipboard-rs：
-/// 泛型在它那里单态化，享受它的 opt-level 3（见根 Cargo.toml）。
+/// 原图可能来自同步或备份导入，解码按 [`crate::imaging`] 的上限。
 fn encode_thumbnail(png_bytes: &[u8]) -> Result<Vec<u8>> {
     let image = crate::imaging::from_bytes(png_bytes)
         .and_then(image::ImageReader::decode)
         .map_err(clip_err)?;
-    let thumb = RustImageData::from_dynamic_image(image.thumbnail(THUMBNAIL_MAX, THUMBNAIL_MAX));
-    Ok(thumb.to_png().map_err(clip_err)?.get_bytes().to_vec())
+    let thumb = image.thumbnail(THUMBNAIL_MAX, THUMBNAIL_MAX);
+    let mut out = std::io::Cursor::new(Vec::new());
+    thumb
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(clip_err)?;
+    Ok(out.into_inner())
 }
 
 fn clip_err<E: std::fmt::Display>(err: E) -> AppError {
@@ -596,7 +599,7 @@ mod tests {
 
     #[test]
     fn thumbnail_parallelism_stays_within_bounds() {
-        assert!((1..=4).contains(&thumbnail_parallelism()));
+        assert!((1..=2).contains(&thumbnail_parallelism()));
     }
 
     #[test]

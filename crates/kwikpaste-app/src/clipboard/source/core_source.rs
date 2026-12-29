@@ -813,3 +813,135 @@ mod tests {
         );
     }
 }
+
+/// 缩略图冷路径与各阶段基准（手动 `--ignored` 运行）。
+#[cfg(all(test, target_os = "windows"))]
+mod thumbnail_bench {
+    use std::time::Instant;
+
+    use kwikpaste_core::{AppEnv, CorePaths, clipboard::ImageStore};
+
+    #[cfg(target_os = "windows")]
+    fn peak_working_set_mb() -> f64 {
+        use windows_sys::Win32::System::ProcessStatus::{
+            GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+        unsafe {
+            let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+            let ok = GetProcessMemoryInfo(
+                GetCurrentProcess(),
+                &mut counters,
+                std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            );
+            if ok != 0 {
+                counters.PeakWorkingSetSize as f64 / (1024.0 * 1024.0)
+            } else {
+                0.0
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "manual thumbnail stage benchmark; run with --ignored"]
+    fn stages() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let origin = temp.path().join("source.png");
+        let (width, height) = (3840, 2160);
+        {
+            let rgba = image::RgbaImage::from_fn(width, height, |x, y| {
+                let noise = (x.wrapping_mul(37) ^ y.wrapping_mul(91) ^ x.wrapping_mul(y)) as u8;
+                image::Rgba([
+                    (x / 16 % 256) as u8 ^ noise,
+                    (y / 16 % 256) as u8 ^ noise,
+                    ((x + y) / 32 % 256) as u8 ^ noise,
+                    255,
+                ])
+            });
+            image::DynamicImage::ImageRgba8(rgba)
+                .save(&origin)
+                .expect("encode synthetic png");
+        }
+        let bytes = std::fs::read(&origin).expect("read origin");
+        let mut decode_ms = 0u128;
+        let mut resize_ms = 0u128;
+        let mut encode_ms = 0u128;
+        for _ in 0..3 {
+            let t0 = Instant::now();
+            let image = kwikpaste_core::imaging::from_bytes(&bytes)
+                .expect("open")
+                .decode()
+                .expect("decode");
+            let t1 = Instant::now();
+            let thumb = image.thumbnail(300, 300);
+            let t2 = Instant::now();
+            let mut out = Vec::new();
+            thumb
+                .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+                .expect("encode");
+            let t3 = Instant::now();
+            decode_ms += t1.duration_since(t0).as_millis();
+            resize_ms += t2.duration_since(t1).as_millis();
+            encode_ms += t3.duration_since(t2).as_millis();
+        }
+        println!(
+            "STAGE_BENCH size={width}x{height} png_bytes={} decode_avg_ms={:.1} resize_avg_ms={:.1} encode_avg_ms={:.1}",
+            bytes.len(),
+            decode_ms as f64 / 3.0,
+            resize_ms as f64 / 3.0,
+            encode_ms as f64 / 3.0,
+        );
+    }
+
+    #[test]
+    #[ignore = "manual thumbnail cold-path benchmark; run with --ignored"]
+    fn cold_path() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let paths = CorePaths::new(
+            AppEnv::Dev,
+            temp.path().to_path_buf(),
+            temp.path().to_path_buf(),
+            None,
+        );
+        let store = ImageStore::new(&paths).expect("image store");
+
+        let (width, height) = (3840, 2160);
+        let file_name = "abcdef0123456789.png";
+        let origin = store.origin_path(file_name);
+        std::fs::create_dir_all(origin.parent().expect("origin shard")).expect("create shard");
+        {
+            let rgba = image::RgbaImage::from_fn(width, height, |x, y| {
+                let noise = (x.wrapping_mul(37) ^ y.wrapping_mul(91) ^ x.wrapping_mul(y)) as u8;
+                image::Rgba([
+                    (x / 16 % 256) as u8 ^ noise,
+                    (y / 16 % 256) as u8 ^ noise,
+                    ((x + y) / 32 % 256) as u8 ^ noise,
+                    255,
+                ])
+            });
+            image::DynamicImage::ImageRgba8(rgba)
+                .save(&origin)
+                .expect("encode synthetic png");
+        }
+
+        let png = std::fs::metadata(&origin).expect("origin metadata");
+        let _ = store.ensure_thumbnail(file_name).expect("warm up");
+
+        let runs = 5;
+        let mut total_ms = 0u128;
+        for _ in 0..runs {
+            let thumb = store.thumbnail_path(file_name);
+            let _ = std::fs::remove_file(&thumb);
+            let start = Instant::now();
+            store.ensure_thumbnail(file_name).expect("ensure thumbnail");
+            total_ms += start.elapsed().as_millis();
+        }
+        println!(
+            "THUMB_BENCH size={width}x{height} png_bytes={} avg_ms={:.1} total_ms={total_ms} peak_ws_mb={:.1}",
+            png.len() as u64,
+            total_ms as f64 / runs as f64,
+            peak_working_set_mb(),
+        );
+    }
+}

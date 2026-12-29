@@ -14,9 +14,9 @@ use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, ImageResult, Li
 /// 宽、高各自的上限（像素）。GPU 纹理一般也只到 16384，再大的图显示不了。
 pub const MAX_DIMENSION: u32 = 16_384;
 
-/// 一次解码的像素缓冲上限。8K 截图（7680×4320 RGBA）约 127 MiB；缩略图并发最多 4 路，
-/// 每路还有一份转换后的副本，峰值约 2 GiB。
-pub const MAX_ALLOC: u64 = 256 * 1024 * 1024;
+/// 一次解码的像素缓冲上限。8K 截图（7680×4320 RGBA）约 127 MiB，留一档余量；
+/// 缩略图并发最多 2 路，每路按上限分配，避免异常大图吃光内存。
+pub const MAX_ALLOC: u64 = 160 * 1024 * 1024;
 
 /// 解码上限：宽高与像素缓冲。
 pub fn limits() -> Limits {
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn rgba_size_check_matches_the_limits() {
         assert!(check_rgba_size(7680, 4320).is_ok());
-        assert!(check_rgba_size(MAX_DIMENSION, 4096).is_ok());
+        assert!(check_rgba_size(MAX_DIMENSION, 2048).is_ok());
         assert!(check_rgba_size(MAX_DIMENSION + 1, 1).is_err());
         assert!(check_rgba_size(1, MAX_DIMENSION + 1).is_err());
         assert!(check_rgba_size(MAX_DIMENSION, MAX_DIMENSION).is_err());
