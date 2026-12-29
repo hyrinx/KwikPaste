@@ -93,7 +93,10 @@ impl<B: ClipboardBackend> ClipboardReader<B> {
                         let Some(mut text) = text_payload.take().flatten() else {
                             continue;
                         };
-                        text.html = self.embed_temp_images(text.html, capture);
+                        text.html = text
+                            .html
+                            .take()
+                            .map(|html| self.embed_temp_images(html, capture));
                         return Ok(Some(ClipboardPayload::Text(text)));
                     }
                 }
@@ -103,16 +106,18 @@ impl<B: ClipboardBackend> ClipboardReader<B> {
         files_error.map_or(Ok(None), Err)
     }
 
-    /// 把 HTML 里指向系统临时目录的图片内嵌为 data URI，避免临时文件清理后历史图片失效。
-    fn embed_temp_images(&self, html: Option<String>, capture: &Capture) -> Option<String> {
-        let html = html?;
-        let temp = self.backend.temp_dir()?;
+    /// 把 HTML 里指向系统临时目录的图片内嵌为 data URI；没有临时目录或没有可内嵌的图片时保留原 HTML。
+    fn embed_temp_images(&self, html: String, capture: &Capture) -> String {
+        let Some(temp) = self.backend.temp_dir() else {
+            return html;
+        };
         embed_temp_images(
             &html,
             &temp,
             capture.max_text_bytes(),
             capture.max_image_bytes(),
         )
+        .unwrap_or(html)
     }
 
     /// 系统剪贴板是否确实没有可用内容，不受采集开关影响。
