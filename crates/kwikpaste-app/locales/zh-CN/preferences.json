@@ -1283,6 +1283,13 @@
         },
         "sound": {
           "title": "复制成功提示音",
+          "custom": {
+            "controlLabel": "更换",
+            "invalid": "请选择 16-bit PCM 格式的 WAV（不超过 2 MB）。",
+            "missing": "文件不存在",
+            "prompt": "选择自定义提示音",
+            "title": "自定义提示音"
+          },
           "tone": {
             "description": "点一下音色即可试听。",
             "options": {
@@ -1290,6 +1297,7 @@
               "chime": "叮咚",
               "chirp": "啾啾",
               "classic": "经典",
+              "custom": "自定义 WAV",
               "tick": "轻敲"
             },
             "title": "提示音音色"
@@ -1447,6 +1455,13 @@
         },
         "sound": {
           "title": "粘贴成功提示音",
+          "custom": {
+            "controlLabel": "更换",
+            "invalid": "请选择 16-bit PCM 格式的 WAV（不超过 2 MB）。",
+            "missing": "文件不存在",
+            "prompt": "选择自定义提示音",
+            "title": "自定义提示音"
+          },
           "tone": {
             "description": "点一下音色即可试听。",
             "options": {
@@ -1454,6 +1469,7 @@
               "chime": "叮咚",
               "chirp": "啾啾",
               "classic": "经典",
+              "custom": "自定义 WAV",
               "tick": "轻敲"
             },
             "title": "提示音音色"

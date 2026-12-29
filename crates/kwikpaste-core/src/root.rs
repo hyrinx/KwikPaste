@@ -269,22 +269,47 @@ impl Core {
         .await
     }
 
-    /// 播放一次复制提示音（偏好页试听）。
+    /// 校验并私有化一份自定义 WAV，返回保存在配置目录里的文件名。
+    pub fn import_sound(&self, source: &std::path::Path) -> Result<String> {
+        crate::sound::import_custom_wav(&self.0.paths.config_dir()?, source)
+    }
+
+    /// 播放一次复制提示音（偏好页试听与复制入库后使用）。
     pub fn play_copy_sound(&self, tone: crate::settings::CopySoundTone, volume_percent: u8) {
-        self.0
-            .platform()
-            .play_copy_sound(tone, volume_percent.min(100));
+        self.0.play_copy_sound(tone, volume_percent);
     }
 
     /// 按当前设置播放一次粘贴提示音；关闭时静默。
     pub fn play_paste_sound(&self) {
         let feedback = self.0.settings.snapshot().clipboard.feedback;
         if feedback.paste_sound {
-            self.0.platform().play_copy_sound(
+            self.0.play_sound(
                 feedback.paste_sound_tone,
-                feedback.paste_sound_volume.min(100),
+                feedback.paste_sound_volume,
+                feedback.paste_sound_file.as_deref(),
             );
         }
+    }
+
+    /// 试听粘贴提示音；自定义文件与复制提示音相互独立。
+    pub fn preview_paste_sound(&self, tone: crate::settings::CopySoundTone, volume_percent: u8) {
+        let file = self
+            .0
+            .settings
+            .snapshot()
+            .clipboard
+            .feedback
+            .paste_sound_file;
+        self.0.play_sound(tone, volume_percent, file.as_deref());
+    }
+
+    /// 试听刚导入的自定义 WAV，不依赖设置是否已落盘。
+    pub fn play_custom_sound(&self, file: &str, volume_percent: u8) {
+        self.0.play_sound(
+            crate::settings::CopySoundTone::Custom,
+            volume_percent,
+            Some(file),
+        );
     }
 
     pub fn info(&self) -> &AppInfo {
@@ -777,6 +802,37 @@ impl CoreInner {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
             .open()
+    }
+
+    /// 读取本应用导入到配置目录的 WAV；拒绝手改设置里带目录的文件名。
+    fn custom_sound_bytes(&self, file: &str) -> Option<Vec<u8>> {
+        if std::path::Path::new(file).file_name()? != file || !file.ends_with(".wav") {
+            return None;
+        }
+        std::fs::read(self.paths.config_dir().ok()?.join(file)).ok()
+    }
+
+    fn play_sound(
+        &self,
+        tone: crate::settings::CopySoundTone,
+        volume_percent: u8,
+        custom_file: Option<&str>,
+    ) {
+        let (tone, custom_wav) = if tone == crate::settings::CopySoundTone::Custom {
+            match custom_file.and_then(|file| self.custom_sound_bytes(file)) {
+                Some(bytes) => (tone, Some(bytes)),
+                None => (crate::settings::CopySoundTone::Classic, None),
+            }
+        } else {
+            (tone, None)
+        };
+        self.platform()
+            .play_copy_sound(tone, volume_percent.min(100), custom_wav);
+    }
+
+    pub(crate) fn play_copy_sound(&self, tone: crate::settings::CopySoundTone, volume_percent: u8) {
+        let file = self.settings.snapshot().clipboard.feedback.copy_sound_file;
+        self.play_sound(tone, volume_percent, file.as_deref());
     }
 
     /// 当前界面语言。

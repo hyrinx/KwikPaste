@@ -4,7 +4,7 @@ use super::*;
 
 impl Preferences {
     pub(super) fn import_backup(&self, _window: &mut Window, cx: &mut Context<Self>) {
-        let prompt = clipboard::view::pin::prompt_file(cx);
+        let prompt = clipboard::view::pin::prompt_file(None, cx);
         let entity = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
             let Some(path) = prompt.await else {

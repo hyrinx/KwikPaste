@@ -69,7 +69,8 @@ pub trait PlatformServices: Send + Sync + 'static {
     fn app_from_id(&self, id: &str) -> Option<ScannedApp>;
 
     /// 异步播放一次复制提示音，不阻塞调用方；音量为 0 时静音，超过 100 时夹到 100。
-    fn play_copy_sound(&self, tone: CopySoundTone, volume_percent: u8);
+    /// `custom_wav` 是 `tone == Custom` 时已校验的 16-bit PCM WAV 字节；为空则退回经典音。
+    fn play_copy_sound(&self, tone: CopySoundTone, volume_percent: u8, custom_wav: Option<Vec<u8>>);
 }
 
 /// 没接平台层时的默认实现：识别不到前台应用、没有运行中应用、不播放提示音。
@@ -95,5 +96,11 @@ impl PlatformServices for NoPlatformServices {
         None
     }
 
-    fn play_copy_sound(&self, _tone: CopySoundTone, _volume_percent: u8) {}
+    fn play_copy_sound(
+        &self,
+        _tone: CopySoundTone,
+        _volume_percent: u8,
+        _custom_wav: Option<Vec<u8>>,
+    ) {
+    }
 }

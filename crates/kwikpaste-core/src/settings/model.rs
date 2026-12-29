@@ -1555,10 +1555,18 @@ pub struct Feedback {
     /// 复制提示音的音量百分比；手改文件超出 100 的值在播放时夹取。
     pub copy_sound_volume: u8,
     pub copy_sound_tone: CopySoundTone,
+    /// 自定义复制提示音的文件名（`config_dir` 下）；内置音色时保留以便切回。
+    pub copy_sound_file: Option<String>,
+    /// 导入时选择的原始 WAV 路径，仅用于展示，播放仍读 `copy_sound_file`。
+    pub copy_sound_source: Option<String>,
     pub paste_sound: bool,
     /// 粘贴提示音的音量百分比；手改文件超出 100 的值在播放时夹取。
     pub paste_sound_volume: u8,
     pub paste_sound_tone: CopySoundTone,
+    /// 自定义粘贴提示音的文件名（`config_dir` 下）；内置音色时保留以便切回。
+    pub paste_sound_file: Option<String>,
+    /// 导入时选择的原始 WAV 路径，仅用于展示，播放仍读 `paste_sound_file`。
+    pub paste_sound_source: Option<String>,
 }
 
 impl Default for Feedback {
@@ -1567,14 +1575,18 @@ impl Default for Feedback {
             copy_sound: false,
             copy_sound_volume: 100,
             copy_sound_tone: CopySoundTone::Classic,
+            copy_sound_file: None,
+            copy_sound_source: None,
             paste_sound: false,
             paste_sound_volume: 100,
             paste_sound_tone: CopySoundTone::Classic,
+            paste_sound_file: None,
+            paste_sound_source: None,
         }
     }
 }
 
-/// 复制提示音的音色；不认识的值按宽松读取退回默认的经典音。
+/// 复制与粘贴提示音的音色；不认识的值按宽松读取退回默认的经典音。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum CopySoundTone {
@@ -1584,6 +1596,8 @@ pub enum CopySoundTone {
     Bubble,
     Chime,
     Tick,
+    /// 用户导入的 WAV，文件名存在 `Feedback` 的对应字段里。
+    Custom,
 }
 
 /// 更新检查状态；旧文件中的自动检查、频率、跳过版本与渠道开关由 serde 忽略，保存时不再写出。

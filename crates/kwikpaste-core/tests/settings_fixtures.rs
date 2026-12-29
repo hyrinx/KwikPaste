@@ -132,6 +132,26 @@ fn unknown_copy_sound_tone_falls_back_to_classic_and_keeps_the_rest() {
 }
 
 #[test]
+fn custom_sound_tone_and_file_round_trip() {
+    let (_temp, _paths, store) = load(
+        r#"{"clipboard":{"feedback":{"copySound":true,"copySoundTone":"custom","copySoundFile":"sound-abc.wav","copySoundSource":"C:/sounds/copy.wav","pasteSound":true,"pasteSoundTone":"custom","pasteSoundFile":"sound-def.wav","pasteSoundSource":"C:/sounds/paste.wav"}}}"#,
+    );
+    let feedback = store.snapshot().clipboard.feedback;
+    assert_eq!(feedback.copy_sound_tone, CopySoundTone::Custom);
+    assert_eq!(feedback.copy_sound_file.as_deref(), Some("sound-abc.wav"));
+    assert_eq!(
+        feedback.copy_sound_source.as_deref(),
+        Some("C:/sounds/copy.wav")
+    );
+    assert_eq!(feedback.paste_sound_tone, CopySoundTone::Custom);
+    assert_eq!(feedback.paste_sound_file.as_deref(), Some("sound-def.wav"));
+    assert_eq!(
+        feedback.paste_sound_source.as_deref(),
+        Some("C:/sounds/paste.wav")
+    );
+}
+
+#[test]
 fn old_layout_defaults_to_single_and_split_round_trips() {
     let content = include_str!("fixtures/settings/v1.4.0-customized.json");
     let (_temp, paths, store) = load(content);
@@ -245,9 +265,13 @@ fn customized_settings_round_trip_exactly() {
     });
     expected["clipboard"]["feedback"]["copySoundVolume"] = Value::from(100);
     expected["clipboard"]["feedback"]["copySoundTone"] = Value::from("classic");
+    expected["clipboard"]["feedback"]["copySoundFile"] = Value::Null;
+    expected["clipboard"]["feedback"]["copySoundSource"] = Value::Null;
     expected["clipboard"]["feedback"]["pasteSound"] = Value::Bool(false);
     expected["clipboard"]["feedback"]["pasteSoundVolume"] = Value::from(100);
     expected["clipboard"]["feedback"]["pasteSoundTone"] = Value::from("classic");
+    expected["clipboard"]["feedback"]["pasteSoundFile"] = Value::Null;
+    expected["clipboard"]["feedback"]["pasteSoundSource"] = Value::Null;
     expected["clipboard"]["display"]["layout"] = Value::from("single");
     expected["clipboard"]["display"]["quickSnippetColors"] = Value::Bool(true);
     expected["clipboard"]["customRules"] = Value::Array(Vec::new());

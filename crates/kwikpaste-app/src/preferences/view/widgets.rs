@@ -442,6 +442,9 @@ impl Preferences {
                     return;
                 };
                 entity.update(cx, |this, cx| match id {
+                    "copy.sound.custom" | "paste.sound.custom" => {
+                        this.pick_custom_sound(id == "paste.sound.custom", window, cx);
+                    }
                     "backup.export" => this.open_export(ExportKind::Backup, window, cx),
                     "backup.importHistory" => this.import_backup(window, cx),
                     "localData.cleanCache" | "localData.missingFiles" | "history.cleanupStatus" => {
@@ -466,6 +469,25 @@ impl Preferences {
                     "diagnostics.resetPreferences" => this.reset_preferences(window, cx),
                     _ => log::info!("preferences action requested: {id}"),
                 });
+            })
+            .into_any_element()
+    }
+
+    /// 删除自定义提示音 WAV，仅在该提示音已配置自定义文件时显示。
+    pub(super) fn render_delete_sound(
+        &self,
+        id: &'static str,
+        paste: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let entity = cx.entity().downgrade();
+        Button::new(format!("delete-{id}"), i18n::t("common:actions.delete"))
+            .danger_outline()
+            .on_click(move |_, _, cx| {
+                let Some(entity) = entity.upgrade() else {
+                    return;
+                };
+                entity.update(cx, |this, cx| this.delete_custom_sound(paste, cx));
             })
             .into_any_element()
     }

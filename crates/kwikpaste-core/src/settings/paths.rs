@@ -164,12 +164,20 @@ pub const DELETE_PINNED_CONFIRM: &str = "clipboard.content.deletePinnedConfirm";
 /// 复制与粘贴提示音。
 /// 复制提示音开关（`Feedback::copy_sound`）。
 pub const COPY_SOUND: &str = "clipboard.feedback.copySound";
+/// 复制提示音自定义文件名（`Feedback::copy_sound_file`）。
+pub const COPY_SOUND_FILE: &str = "clipboard.feedback.copySoundFile";
+/// 复制提示音导入时的原始路径（`Feedback::copy_sound_source`）。
+pub const COPY_SOUND_SOURCE: &str = "clipboard.feedback.copySoundSource";
 /// 复制提示音音色（`Feedback::copy_sound_tone`）。
 pub const COPY_SOUND_TONE: &str = "clipboard.feedback.copySoundTone";
 /// 复制提示音音量（`Feedback::copy_sound_volume`）。
 pub const COPY_SOUND_VOLUME: &str = "clipboard.feedback.copySoundVolume";
 /// 粘贴提示音开关（`Feedback::paste_sound`）。
 pub const PASTE_SOUND: &str = "clipboard.feedback.pasteSound";
+/// 粘贴提示音自定义文件名（`Feedback::paste_sound_file`）。
+pub const PASTE_SOUND_FILE: &str = "clipboard.feedback.pasteSoundFile";
+/// 粘贴提示音导入时的原始路径（`Feedback::paste_sound_source`）。
+pub const PASTE_SOUND_SOURCE: &str = "clipboard.feedback.pasteSoundSource";
 /// 粘贴提示音音色（`Feedback::paste_sound_tone`）。
 pub const PASTE_SOUND_TONE: &str = "clipboard.feedback.pasteSoundTone";
 /// 粘贴提示音音量（`Feedback::paste_sound_volume`）。
@@ -242,6 +250,8 @@ pub enum SettingKey {
     ContentPastePlain,
     CopyPlain,
     CopySound,
+    CopySoundFile,
+    CopySoundSource,
     CopySoundTone,
     CopySoundVolume,
     CopyThenHideWindow,
@@ -280,6 +290,8 @@ pub enum SettingKey {
     PasteFilesAsPath,
     PasteImageAsFile,
     PasteSound,
+    PasteSoundFile,
+    PasteSoundSource,
     PasteSoundTone,
     PasteSoundVolume,
     PasteThenHideWindow,
@@ -336,6 +348,8 @@ impl SettingKey {
         Self::ContentPastePlain,
         Self::CopyPlain,
         Self::CopySound,
+        Self::CopySoundFile,
+        Self::CopySoundSource,
         Self::CopySoundTone,
         Self::CopySoundVolume,
         Self::CopyThenHideWindow,
@@ -374,6 +388,8 @@ impl SettingKey {
         Self::PasteFilesAsPath,
         Self::PasteImageAsFile,
         Self::PasteSound,
+        Self::PasteSoundFile,
+        Self::PasteSoundSource,
         Self::PasteSoundTone,
         Self::PasteSoundVolume,
         Self::PasteThenHideWindow,
@@ -430,6 +446,8 @@ impl SettingKey {
             Self::ContentPastePlain => CONTENT_PASTE_PLAIN,
             Self::CopyPlain => COPY_PLAIN,
             Self::CopySound => COPY_SOUND,
+            Self::CopySoundFile => COPY_SOUND_FILE,
+            Self::CopySoundSource => COPY_SOUND_SOURCE,
             Self::CopySoundTone => COPY_SOUND_TONE,
             Self::CopySoundVolume => COPY_SOUND_VOLUME,
             Self::CopyThenHideWindow => COPY_THEN_HIDE_WINDOW,
@@ -470,6 +488,8 @@ impl SettingKey {
             Self::PasteFilesAsPath => PASTE_FILES_AS_PATH,
             Self::PasteImageAsFile => PASTE_IMAGE_AS_FILE,
             Self::PasteSound => PASTE_SOUND,
+            Self::PasteSoundFile => PASTE_SOUND_FILE,
+            Self::PasteSoundSource => PASTE_SOUND_SOURCE,
             Self::PasteSoundTone => PASTE_SOUND_TONE,
             Self::PasteSoundVolume => PASTE_SOUND_VOLUME,
             Self::PasteThenHideWindow => PASTE_THEN_HIDE_WINDOW,

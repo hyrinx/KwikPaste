@@ -54,8 +54,13 @@ impl PlatformServices for NativeServices {
         native::app_from_id(id)
     }
 
-    fn play_copy_sound(&self, tone: CopySoundTone, volume_percent: u8) {
-        crate::sound::play_copy(tone, volume_percent);
+    fn play_copy_sound(
+        &self,
+        tone: CopySoundTone,
+        volume_percent: u8,
+        custom_wav: Option<Vec<u8>>,
+    ) {
+        crate::sound::play_copy(tone, volume_percent, custom_wav);
     }
 }
 

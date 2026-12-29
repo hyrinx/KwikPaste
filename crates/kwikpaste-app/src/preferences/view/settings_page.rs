@@ -775,6 +775,20 @@ impl Preferences {
                 version.into()
             };
         }
+        let sound_row = matches!(setting.id, "copy.sound.custom" | "paste.sound.custom");
+        let paste_sound = setting.id == "paste.sound.custom";
+        let missing_sound_path = if sound_row {
+            self.custom_sound_missing_description(paste_sound, cx)
+        } else {
+            None
+        };
+        if sound_row {
+            description = if missing_sound_path.is_some() {
+                "".into()
+            } else {
+                self.custom_sound_filename(paste_sound).unwrap_or_default()
+            };
+        }
         let path = setting.path;
         let settings_json = values::to_json(&self.settings);
         let value = path.and_then(|path| values::get(&settings_json, path).cloned());
@@ -962,7 +976,23 @@ impl Preferences {
             Control::CategoryTags => self.render_category_tags(window, cx),
             Control::PanelShortcuts => self.render_panel_shortcuts(cx),
             Control::AppExclusion => self.render_app_exclusion(setting.id, value, window, cx),
-            Control::Action { danger } => self.render_action(setting.id, danger, cx),
+            Control::Action { danger } => {
+                let action = self.render_action(setting.id, danger, cx);
+                if sound_row {
+                    let delete = self
+                        .has_custom_sound(paste_sound)
+                        .then(|| self.render_delete_sound(setting.id, paste_sound, cx));
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(space(2.))
+                        .child(action)
+                        .when_some(delete, |row, delete| row.child(delete))
+                        .into_any_element()
+                } else {
+                    action
+                }
+            }
             _ => self.render_action(setting.id, false, cx),
         };
         let control = if setting.id == "shortcuts.doubleTap" {
@@ -1006,7 +1036,16 @@ impl Preferences {
             Control::SourceAppMerge => true,
             _ => setting.control.full_width(),
         };
-        let header = row_label(title, description, tokens).when(full_width, |label| label.w_full());
+        let header = row_label(title, description, tokens)
+            .when_some(missing_sound_path, |label, path| {
+                label.child(
+                    div()
+                        .kp_text(TextSize::Xs)
+                        .text_color(tokens.text.disabled)
+                        .child(path),
+                )
+            })
+            .when(full_width, |label| label.w_full());
         let label = if matches!(setting.control, Control::AppExclusion) {
             div()
                 .flex()

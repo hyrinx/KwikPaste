@@ -3170,6 +3170,9 @@ pub struct PathPromptOptions {
     pub multiple: bool,
     /// The prompt to show to a user when selecting a path
     pub prompt: Option<SharedString>,
+    /// [kwikpaste patch 0009] Optional file type filters as `(display name, glob)` pairs,
+    /// for example `("WAV (*.wav)", "*.wav")`. Empty means all files.
+    pub file_types: Vec<(SharedString, SharedString)>,
 }
 
 /// What kind of prompt styling to show

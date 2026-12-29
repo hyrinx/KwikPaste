@@ -1665,8 +1665,35 @@ fn file_open_dialog(
         dialog_options |= FOS_PICKFOLDERS;
     }
 
+    // [kwikpaste patch 0002] Let callers restrict the open dialog to specific file types.
+    let owned_filters: Vec<(HSTRING, HSTRING)> = options
+        .file_types
+        .iter()
+        .map(|(name, spec)| {
+            (
+                HSTRING::from(name.as_str()),
+                HSTRING::from(spec.as_str()),
+            )
+        })
+        .collect();
+    let filters: Vec<Common::COMDLG_FILTERSPEC> = if owned_filters.is_empty() {
+        vec![Common::COMDLG_FILTERSPEC {
+            pszName: w!("All files"),
+            pszSpec: w!("*.*"),
+        }]
+    } else {
+        owned_filters
+            .iter()
+            .map(|(name, spec)| Common::COMDLG_FILTERSPEC {
+                pszName: PCWSTR(name.as_ptr()),
+                pszSpec: PCWSTR(spec.as_ptr()),
+            })
+            .collect()
+    };
+
     unsafe {
         folder_dialog.SetOptions(dialog_options)?;
+        folder_dialog.SetFileTypes(&filters)?;
 
         if let Some(prompt) = options.prompt {
             let prompt: &str = &prompt;

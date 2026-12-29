@@ -1,8 +1,9 @@
+use kwikpaste_core::settings::CopySoundTone;
 use kwikpaste_core::settings::paths::SettingKey;
 
 use super::*;
 
-const COPY_SOUND_TONES: &[&str] = &["classic", "chirp", "bubble", "chime", "tick"];
+const COPY_SOUND_TONES: &[&str] = &["classic", "chirp", "bubble", "chime", "tick", "custom"];
 
 pub(super) fn paste_sections() -> Vec<Section> {
     vec![
@@ -33,6 +34,12 @@ pub(super) fn paste_sections() -> Vec<Section> {
                 .child_of("copy.sound", |settings| {
                     !settings.clipboard.feedback.copy_sound
                 }),
+                Setting::new("copy.sound.custom", Control::Action { danger: false })
+                    .keywords(&["自定义", "wav", "提示音", "音色", "custom", "sound"])
+                    .child_of("copy.sound", |settings| {
+                        !settings.clipboard.feedback.copy_sound
+                            || settings.clipboard.feedback.copy_sound_tone != CopySoundTone::Custom
+                    }),
                 Setting::new("copy.sound.volume", Control::Slider { min: 0, max: 100 })
                     .path(SettingKey::CopySoundVolume)
                     .keywords(&["音量", "音效", "试听", "volume", "sound", "preview"])
@@ -100,6 +107,12 @@ pub(super) fn paste_sections() -> Vec<Section> {
                 .child_of("paste.sound", |settings| {
                     !settings.clipboard.feedback.paste_sound
                 }),
+                Setting::new("paste.sound.custom", Control::Action { danger: false })
+                    .keywords(&["自定义", "wav", "提示音", "音色", "custom", "sound"])
+                    .child_of("paste.sound", |settings| {
+                        !settings.clipboard.feedback.paste_sound
+                            || settings.clipboard.feedback.paste_sound_tone != CopySoundTone::Custom
+                    }),
                 Setting::new("paste.sound.volume", Control::Slider { min: 0, max: 100 })
                     .path(SettingKey::PasteSoundVolume)
                     .keywords(&["音量", "音效", "试听", "volume", "sound", "preview"])

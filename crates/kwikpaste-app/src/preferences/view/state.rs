@@ -749,15 +749,18 @@ impl Preferences {
             let Some(path) = path else {
                 return;
             };
+            let paste = path == SettingKey::PasteSoundTone;
+            if value == "custom" && (paste || path == SettingKey::CopySoundTone) {
+                let _ = entity.update(cx, |this, cx| this.select_custom_sound(paste, cx));
+                return;
+            }
             let _ = entity.update(cx, |this, cx| {
                 if path == SettingKey::CopySoundTone
                     && let Ok(tone) = serde_json::from_value(json!(value))
                 {
                     this.preview_copy_sound(tone, cx);
                 }
-                if path == SettingKey::PasteSoundTone
-                    && let Ok(tone) = serde_json::from_value(json!(value))
-                {
+                if paste && let Ok(tone) = serde_json::from_value(json!(value)) {
                     this.preview_paste_sound(tone, cx);
                 }
                 if numeric {
@@ -770,12 +773,234 @@ impl Preferences {
         })
     }
 
+    /// 当前配置指向的自定义 WAV 路径；拒绝带目录的文件名，与 core 播放时的校验一致。
+    pub(super) fn custom_sound_path(&self, paste: bool, cx: &App) -> Option<std::path::PathBuf> {
+        let file = if paste {
+            self.settings.clipboard.feedback.paste_sound_file.as_deref()
+        } else {
+            self.settings.clipboard.feedback.copy_sound_file.as_deref()
+        }?;
+        let path = std::path::Path::new(file);
+        if path.file_name()? != file || !file.ends_with(".wav") {
+            return None;
+        }
+        Some(core_host::core(cx)?.paths().config_dir().ok()?.join(file))
+    }
+
+    /// 仅在自定义 WAV 文件缺失时返回置灰说明（导入时路径 + 失效提示）；正常状态不展示路径。
+    pub(super) fn custom_sound_missing_description(
+        &self,
+        paste: bool,
+        cx: &App,
+    ) -> Option<gpui::SharedString> {
+        let path = self.custom_sound_path(paste, cx)?;
+        if path.is_file() {
+            return None;
+        }
+        let displayed = if paste {
+            self.settings
+                .clipboard
+                .feedback
+                .paste_sound_source
+                .as_deref()
+        } else {
+            self.settings
+                .clipboard
+                .feedback
+                .copy_sound_source
+                .as_deref()
+        }
+        .filter(|source| !source.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        let section = if paste { "paste" } else { "copy" };
+        let missing = i18n::t(&format!(
+            "preferences:schema.settings.{section}.sound.custom.missing"
+        ));
+        Some(format!("{displayed} · {missing}").into())
+    }
+
+    fn sound_volume_percent(&self, paste: bool, cx: &App) -> u8 {
+        if paste {
+            self.sliders.get("paste.sound.volume").map_or(
+                self.settings.clipboard.feedback.paste_sound_volume.min(100),
+                |state| state.value(cx),
+            )
+        } else {
+            self.sliders.get("copy.sound.volume").map_or(
+                self.settings.clipboard.feedback.copy_sound_volume.min(100),
+                |state| state.value(cx),
+            )
+        }
+    }
+
+    /// 点击「自定义 WAV」：只切换到自定义音色；已有有效文件时按当前音量试听，不弹文件选择器。
+    pub(super) fn select_custom_sound(&mut self, paste: bool, cx: &mut Context<Self>) {
+        if self
+            .custom_sound_path(paste, cx)
+            .is_some_and(|path| path.is_file())
+        {
+            let volume = self.sound_volume_percent(paste, cx);
+            if let Some(core) = core_host::core(cx) {
+                if paste {
+                    core.preview_paste_sound(CopySoundTone::Custom, volume);
+                } else {
+                    core.play_copy_sound(CopySoundTone::Custom, volume);
+                }
+            }
+        }
+        let tone_path = if paste {
+            SettingKey::PasteSoundTone
+        } else {
+            SettingKey::CopySoundTone
+        };
+        self.apply_patch(values::patch(tone_path.path(), json!("custom")), cx);
+    }
+
+    /// 是否已配置自定义 WAV（决定是否显示删除按钮，文件失效时也可清除配置）。
+    pub(super) fn has_custom_sound(&self, paste: bool) -> bool {
+        if paste {
+            self.settings.clipboard.feedback.paste_sound_file.is_some()
+        } else {
+            self.settings.clipboard.feedback.copy_sound_file.is_some()
+        }
+    }
+
+    /// 标题下方的音源文件名：优先导入时的原始文件名，缺省退回私有化文件名。
+    pub(super) fn custom_sound_filename(&self, paste: bool) -> Option<gpui::SharedString> {
+        let feedback = &self.settings.clipboard.feedback;
+        let (source, file) = if paste {
+            (
+                feedback.paste_sound_source.as_deref(),
+                feedback.paste_sound_file.as_deref(),
+            )
+        } else {
+            (
+                feedback.copy_sound_source.as_deref(),
+                feedback.copy_sound_file.as_deref(),
+            )
+        };
+        let name = source
+            .and_then(|source| std::path::Path::new(source).file_name())
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty())
+            .or(file)?;
+        Some(name.to_owned().into())
+    }
+
+    /// 删除自定义 WAV：移除私有化文件、清空配置，并在音色仍为自定义时回退到经典音。
+    pub(super) fn delete_custom_sound(&mut self, paste: bool, cx: &mut Context<Self>) {
+        if let Some(path) = self.custom_sound_path(paste, cx) {
+            if let Err(error) = std::fs::remove_file(&path)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                log::warn!("custom sound removal failed: {error:#}");
+            }
+        }
+        let (tone, tone_key, file_key, source_key) = if paste {
+            (
+                self.settings.clipboard.feedback.paste_sound_tone,
+                SettingKey::PasteSoundTone,
+                SettingKey::PasteSoundFile,
+                SettingKey::PasteSoundSource,
+            )
+        } else {
+            (
+                self.settings.clipboard.feedback.copy_sound_tone,
+                SettingKey::CopySoundTone,
+                SettingKey::CopySoundFile,
+                SettingKey::CopySoundSource,
+            )
+        };
+        let mut patch = values::merge(
+            values::patch(file_key.path(), json!(null)),
+            values::patch(source_key.path(), json!(null)),
+        );
+        if tone == CopySoundTone::Custom {
+            patch = values::merge(patch, values::patch(tone_key.path(), json!("classic")));
+        }
+        self.apply_patch(patch, cx);
+    }
+
+    /// 选一份自定义 WAV 并私有化导入；取消则保持原音色，失败弹 toast，成功后写设置并试听。
+    pub(super) fn pick_custom_sound(
+        &self,
+        paste: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let prompt_key = if paste {
+            "preferences:schema.settings.paste.sound.custom.prompt"
+        } else {
+            "preferences:schema.settings.copy.sound.custom.prompt"
+        };
+        let prompt = clipboard::view::pin::prompt_file_with_types(
+            Some(i18n::t(prompt_key)),
+            &[("WAV (*.wav)", "*.wav")],
+            cx,
+        );
+        let Some(core) = core_host::core(cx).cloned() else {
+            return;
+        };
+        let volume = self.sound_volume_percent(paste, cx);
+        let entity = cx.entity().downgrade();
+        window
+            .spawn(cx, async move |cx| {
+                let Some(path) = prompt.await else {
+                    return;
+                };
+                let source = path.to_string_lossy().into_owned();
+                let import_core = core.clone();
+                let imported = cx
+                    .background_executor()
+                    .spawn(async move { import_core.import_sound(&path) })
+                    .await;
+                let _ = cx.update(|window, cx| match imported {
+                    Ok(file) => {
+                        core.play_custom_sound(&file, volume);
+                        let tone_path = if paste {
+                            SettingKey::PasteSoundTone
+                        } else {
+                            SettingKey::CopySoundTone
+                        };
+                        let file_path = if paste {
+                            SettingKey::PasteSoundFile
+                        } else {
+                            SettingKey::CopySoundFile
+                        };
+                        let source_path = if paste {
+                            SettingKey::PasteSoundSource
+                        } else {
+                            SettingKey::CopySoundSource
+                        };
+                        let patch = values::merge(
+                            values::merge(
+                                values::patch(tone_path.path(), json!("custom")),
+                                values::patch(file_path.path(), json!(file)),
+                            ),
+                            values::patch(source_path.path(), json!(source)),
+                        );
+                        if let Some(entity) = entity.upgrade() {
+                            let _ = entity.update(cx, |this, cx| this.apply_patch(patch, cx));
+                        }
+                    }
+                    Err(err) => {
+                        log::warn!("custom sound import failed: {err:#}");
+                        let error_key = if paste {
+                            "preferences:schema.settings.paste.sound.custom.invalid"
+                        } else {
+                            "preferences:schema.settings.copy.sound.custom.invalid"
+                        };
+                        toast::show(Toast::error(i18n::t(error_key)), window, cx);
+                    }
+                });
+            })
+            .detach();
+    }
+
     /// 试听取滑块当前值，不等待异步落盘；平台层异步播放，不阻塞偏好窗。
     pub(super) fn preview_copy_sound(&self, tone: CopySoundTone, cx: &App) {
-        let volume_percent = self.sliders.get("copy.sound.volume").map_or(
-            self.settings.clipboard.feedback.copy_sound_volume.min(100),
-            |state| state.value(cx),
-        );
+        let volume_percent = self.sound_volume_percent(false, cx);
         if let Some(core) = core_host::core(cx) {
             core.play_copy_sound(tone, volume_percent);
         }
@@ -783,12 +1008,9 @@ impl Preferences {
 
     /// 粘贴提示音试听，音色与音量独立于复制提示音。
     pub(super) fn preview_paste_sound(&self, tone: CopySoundTone, cx: &App) {
-        let volume_percent = self.sliders.get("paste.sound.volume").map_or(
-            self.settings.clipboard.feedback.paste_sound_volume.min(100),
-            |state| state.value(cx),
-        );
+        let volume_percent = self.sound_volume_percent(true, cx);
         if let Some(core) = core_host::core(cx) {
-            core.play_copy_sound(tone, volume_percent);
+            core.preview_paste_sound(tone, volume_percent);
         }
     }
 }

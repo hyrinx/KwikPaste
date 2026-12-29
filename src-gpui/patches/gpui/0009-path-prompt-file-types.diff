@@ -1,0 +1,34 @@
+diff --git a/src/app/test_context.rs b/src/app/test_context.rs
+index 2a48c82..3691adb 100644
+--- a/src/app/test_context.rs
++++ b/src/app/test_context.rs
+@@ -1561,6 +1561,7 @@ mod tests {
+                 directories: true,
+                 multiple: true,
+                 prompt: None,
++                file_types: Vec::new(),
+             })
+         });
+         assert!(cx.did_prompt_for_paths());
+@@ -1587,6 +1588,7 @@ mod tests {
+                 directories: false,
+                 multiple: false,
+                 prompt: None,
++                file_types: Vec::new(),
+             })
+         });
+ 
+diff --git a/src/platform.rs b/src/platform.rs
+index 0fcf16e..86d73f5 100644
+--- a/src/platform.rs
++++ b/src/platform.rs
+@@ -3170,6 +3170,9 @@ pub struct PathPromptOptions {
+     pub multiple: bool,
+     /// The prompt to show to a user when selecting a path
+     pub prompt: Option<SharedString>,
++    /// [kwikpaste patch 0009] Optional file type filters as `(display name, glob)` pairs,
++    /// for example `("WAV (*.wav)", "*.wav")`. Empty means all files.
++    pub file_types: Vec<(SharedString, SharedString)>,
+ }
+ 
+ /// What kind of prompt styling to show

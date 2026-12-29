@@ -90,14 +90,27 @@ pub fn prompt_for_paths(options: PathPromptOptions, cx: &mut App) -> Task<Option
     })
 }
 
-/// 选一个文件；取消或失败时为 `None`。
-pub fn prompt_file(cx: &mut App) -> Task<Option<PathBuf>> {
+/// 选一个文件，可给对话框标题；取消或失败时为 `None`。
+pub fn prompt_file(prompt: Option<SharedString>, cx: &mut App) -> Task<Option<PathBuf>> {
+    prompt_file_with_types(prompt, &[], cx)
+}
+
+/// 选一个文件并限定类型，每项为 `(显示名, 通配符)`；取消或失败时为 `None`。
+pub fn prompt_file_with_types(
+    prompt: Option<SharedString>,
+    file_types: &[(&str, &str)],
+    cx: &mut App,
+) -> Task<Option<PathBuf>> {
     prompt_single(
         PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
-            prompt: None,
+            prompt,
+            file_types: file_types
+                .iter()
+                .map(|(name, spec)| (SharedString::from(*name), SharedString::from(*spec)))
+                .collect(),
         },
         cx,
     )
@@ -111,6 +124,7 @@ pub fn prompt_directory(prompt: Option<SharedString>, cx: &mut App) -> Task<Opti
             directories: true,
             multiple: false,
             prompt,
+            file_types: Vec::new(),
         },
         cx,
     )

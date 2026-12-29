@@ -246,7 +246,7 @@ pub(in crate::preferences) fn pick_and_add_app(
     window_handle: gpui::AnyWindowHandle,
     cx: &mut App,
 ) -> gpui::Task<Option<kwikpaste_core::ops::ClipboardAppView>> {
-    let prompt = clipboard::view::pin::prompt_file(cx);
+    let prompt = clipboard::view::pin::prompt_file(None, cx);
     cx.spawn(async move |cx| {
         let path = prompt.await?;
         match core.add_app_from_path(path).await {

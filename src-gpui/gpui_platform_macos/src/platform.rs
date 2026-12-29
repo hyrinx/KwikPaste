@@ -896,6 +896,16 @@ impl Platform for MacPlatform {
                 panel.setCanChooseFiles(options.files);
                 panel.setAllowsMultipleSelection(options.multiple);
 
+                // [kwikpaste patch 0006] NSOpenPanel expects bare extensions or UTIs, not globs.
+                if !options.file_types.is_empty() {
+                    let types: Vec<Retained<NSString>> = options
+                        .file_types
+                        .iter()
+                        .map(|(_, spec)| NSString::from_str(spec.trim_start_matches(['*', '.'])))
+                        .collect();
+                    unsafe { panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&types))) };
+                }
+
                 panel.setCanCreateDirectories(true);
                 panel.setResolvesAliases(false);
 

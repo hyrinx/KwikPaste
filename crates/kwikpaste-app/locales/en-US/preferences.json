@@ -1301,6 +1301,13 @@
         },
         "sound": {
           "title": "Copy Sound",
+          "custom": {
+            "controlLabel": "Change",
+            "invalid": "Please choose a 16-bit PCM WAV no larger than 2 MB.",
+            "missing": "File missing",
+            "prompt": "Choose a custom sound",
+            "title": "Custom Sound"
+          },
           "tone": {
             "description": "Click a tone to hear it.",
             "options": {
@@ -1308,6 +1315,7 @@
               "chime": "Chime",
               "chirp": "Chirp",
               "classic": "Classic",
+              "custom": "Custom WAV",
               "tick": "Tick"
             },
             "title": "Sound Tone"
@@ -1465,6 +1473,13 @@
         },
         "sound": {
           "title": "Paste Sound",
+          "custom": {
+            "controlLabel": "Change",
+            "invalid": "Please choose a 16-bit PCM WAV no larger than 2 MB.",
+            "missing": "File missing",
+            "prompt": "Choose a custom sound",
+            "title": "Custom Sound"
+          },
           "tone": {
             "description": "Click a tone to hear it.",
             "options": {
@@ -1472,6 +1487,7 @@
               "chime": "Chime",
               "chirp": "Chirp",
               "classic": "Classic",
+              "custom": "Custom WAV",
               "tick": "Tick"
             },
             "title": "Sound Tone"

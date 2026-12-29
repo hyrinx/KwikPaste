@@ -126,6 +126,36 @@ fn capture_uses_current_tone_and_volume_and_preview_passes_its_own() {
     assert_eq!(fixture.platform.sounds(), 5);
 }
 
+#[test]
+fn custom_sound_import_is_private_and_plays_from_settings() {
+    let fixture = Fixture::new();
+    let core = fixture.start();
+    let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0\x44\xac\0\0\x10\xb1\x02\0\x04\0\x10\0data\x04\0\0\0\0\0\0\0".to_vec();
+    let len = wav.len() as u32 - 8;
+    wav[4..8].copy_from_slice(&len.to_le_bytes());
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("beep.wav");
+    std::fs::write(&source, &wav).unwrap();
+    let file = core.import_sound(&source).unwrap();
+    assert_eq!(
+        std::fs::read(core.paths().config_dir().unwrap().join(&file)).unwrap(),
+        wav
+    );
+
+    block_on(core.update_settings(json!({"clipboard": {"feedback": {
+        "copySound": true, "copySoundTone": "custom", "copySoundFile": file,
+        "pasteSound": true, "pasteSoundTone": "custom", "pasteSoundFile": "../escape.wav"
+    }}})))
+    .unwrap();
+    core.play_copy_sound(CopySoundTone::Custom, 60);
+    core.play_paste_sound();
+    assert_eq!(
+        *fixture.platform.played_sounds.lock().unwrap(),
+        [(CopySoundTone::Custom, 60), (CopySoundTone::Classic, 100)]
+    );
+}
+
 /// 同步计数器的当前值与某条记录的序号。
 fn sync_numbers(core: &Core, id: &str) -> (i64, Option<i64>) {
     block_on(core.hop({

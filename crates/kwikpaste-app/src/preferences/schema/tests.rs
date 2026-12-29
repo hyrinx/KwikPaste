@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use kwikpaste_core::settings::{ListDensity, ListStyle};
+use kwikpaste_core::settings::{CopySoundTone, ListDensity, ListStyle};
 
 use super::shortcuts::{DOUBLE_TAP_KEYS, DOUBLE_TAP_KEYWORDS};
 use super::*;
@@ -450,10 +450,11 @@ fn copy_and_paste_sound_rows_live_in_their_own_tabs_and_collapse_with_the_switch
             [
                 sound_id,
                 &format!("{sound_id}.tone"),
+                &format!("{sound_id}.custom"),
                 &format!("{sound_id}.volume")
             ]
         );
-        let volume = &sound[toggle_index + 2];
+        let volume = &sound[toggle_index + 3];
         assert_eq!(volume.path_str(), volume_path);
         assert!(matches!(
             volume.control,
@@ -474,8 +475,16 @@ fn copy_and_paste_sound_rows_live_in_their_own_tabs_and_collapse_with_the_switch
         assert!(
             sound[toggle_index..]
                 .iter()
+                .filter(|row| row.id != format!("{sound_id}.custom").as_str())
                 .all(|row| !row.is_collapsed(&settings))
         );
+        assert!(sound[toggle_index + 2].is_collapsed(&settings));
+        if is_copy {
+            settings.clipboard.feedback.copy_sound_tone = CopySoundTone::Custom;
+        } else {
+            settings.clipboard.feedback.paste_sound_tone = CopySoundTone::Custom;
+        }
+        assert!(!sound[toggle_index + 2].is_collapsed(&settings));
 
         for keyword in ["音效", "提示音", "声音"] {
             assert!(super::super::view::search_matches(

@@ -3,7 +3,8 @@
     {
       "name": "gpui_platform_windows",
       "patches": [
-        "0001-kwikpaste-official.diff"
+        "0001-kwikpaste-official.diff",
+        "0002-path-prompt-file-types.diff"
       ],
       "sha256": "95287a8a84146797f782a341fabb59650cb433cb24c5b02711406c3a5b30b700",
       "version": "0.3.0",
@@ -14,7 +15,8 @@
       "patches": [
         "0001-ime-shared-application-before-keyboard-layout.diff",
         "0004-panel-cannot-become-main.diff",
-        "0005-image-format-features.diff"
+        "0005-image-format-features.diff",
+        "0006-path-prompt-file-types.diff"
       ],
       "sha256": "c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd",
       "version": "0.3.0",
@@ -30,7 +32,8 @@
         "0005-stable-drop-guard.diff",
         "0006-open-window-sync.diff",
         "0007-public-load-internal.diff",
-        "0008-keep-scroll-anchor-after-layout.diff"
+        "0008-keep-scroll-anchor-after-layout.diff",
+        "0009-path-prompt-file-types.diff"
       ],
       "sha256": "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
       "version": "0.3.0",

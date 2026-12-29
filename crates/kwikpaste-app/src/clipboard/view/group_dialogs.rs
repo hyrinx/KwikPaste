@@ -162,7 +162,7 @@ impl GroupEditor {
 
     /// 导入 SVG：系统文件对话框打开期间点它不会让面板隐藏。
     fn import_svg(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let prompt = pin::prompt_file(cx);
+        let prompt = pin::prompt_file(None, cx);
         let source = self.source.clone();
 
         cx.spawn_in(window, async move |editor, cx| {

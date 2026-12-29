@@ -115,7 +115,12 @@ impl PlatformServices for FakePlatform {
             .any(|name| name.eq_ignore_ascii_case(exe_name))
     }
 
-    fn play_copy_sound(&self, tone: CopySoundTone, volume_percent: u8) {
+    fn play_copy_sound(
+        &self,
+        tone: CopySoundTone,
+        volume_percent: u8,
+        _custom_wav: Option<Vec<u8>>,
+    ) {
         self.sounds.fetch_add(1, Ordering::SeqCst);
         self.played_sounds
             .lock()

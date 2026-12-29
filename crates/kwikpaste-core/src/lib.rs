@@ -29,6 +29,7 @@ mod root;
 pub mod runtime;
 pub mod screenshot;
 pub mod settings;
+pub mod sound;
 pub mod sync;
 #[cfg(test)]
 mod testing;

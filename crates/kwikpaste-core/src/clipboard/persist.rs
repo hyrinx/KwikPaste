@@ -73,10 +73,7 @@ pub(crate) async fn persist_and_notify(
     }
     let feedback = core.settings.snapshot().clipboard.feedback;
     if feedback.copy_sound {
-        core.platform().play_copy_sound(
-            feedback.copy_sound_tone,
-            feedback.copy_sound_volume.min(100),
-        );
+        core.play_copy_sound(feedback.copy_sound_tone, feedback.copy_sound_volume);
     }
     Ok(result)
 }
