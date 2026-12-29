@@ -6,6 +6,7 @@
 //! 图片读取走「PNG 直通优先」：源本身是 PNG 时直取原始字节、从头部解析尺寸（零解码/编码）；
 //! 仅当源是 TIFF/DIB 等非 PNG 时才回退到库的解码 + 重编码 PNG。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::backend::{ClipboardBackend, ClipboardFormat, SystemClipboard};
@@ -65,6 +66,18 @@ impl<B: ClipboardBackend> ClipboardReader<B> {
                     {
                         return Ok(Some(ClipboardPayload::Image(image)));
                     }
+                    if self.backend.has(ClipboardFormat::Rtf) {
+                        if text_payload.is_none() {
+                            text_payload = Some(self.read_text_payload()?);
+                        }
+                        if let Some(image) = text_payload
+                            .as_ref()
+                            .and_then(Option::as_ref)
+                            .and_then(|text| rtf_picture_only(text, capture.max_image_bytes()))
+                        {
+                            return Ok(Some(ClipboardPayload::Image(image)));
+                        }
+                    }
                 }
                 CaptureKind::Html | CaptureKind::Rtf | CaptureKind::Text => {
                     if text_payload.is_none() {
@@ -77,13 +90,29 @@ impl<B: ClipboardBackend> ClipboardReader<B> {
                     };
 
                     if text_contains_kind(text, kind) {
-                        return Ok(Some(ClipboardPayload::Text(text.clone())));
+                        let Some(mut text) = text_payload.take().flatten() else {
+                            continue;
+                        };
+                        text.html = self.embed_temp_images(text.html, capture);
+                        return Ok(Some(ClipboardPayload::Text(text)));
                     }
                 }
             }
         }
 
         files_error.map_or(Ok(None), Err)
+    }
+
+    /// 把 HTML 里指向系统临时目录的图片内嵌为 data URI，避免临时文件清理后历史图片失效。
+    fn embed_temp_images(&self, html: Option<String>, capture: &Capture) -> Option<String> {
+        let html = html?;
+        let temp = self.backend.temp_dir()?;
+        embed_temp_images(
+            &html,
+            &temp,
+            capture.max_text_bytes(),
+            capture.max_image_bytes(),
+        )
     }
 
     /// 系统剪贴板是否确实没有可用内容，不受采集开关影响。
@@ -287,14 +316,83 @@ fn is_windows_app_image(path: &str, temp_dir: Option<&Path>) -> bool {
         })
 }
 
-/// 读图片文件为 PNG 载荷：PNG 原样直通，其他格式按 [`crate::imaging`] 的上限解码后重编码。
-/// 超过大小上限、读不到或解不开都返回 `None`，调用方退回按文件收录。
-fn read_image_file(path: &Path, max_bytes: Option<u64>) -> Option<ImagePayload> {
-    let len = std::fs::metadata(path).ok()?.len();
-    if max_bytes.is_some_and(|max| len > max) {
+/// 选区里只有图、没有字时（WPS 按文字范围复制嵌入图），剪贴板上既没有位图也没有纯文本，
+/// 图只在 RTF 里：取第一张 PNG / JPEG 按图片收录。带字的照常按文本收录。
+fn rtf_picture_only(text: &TextPayload, max_bytes: Option<u64>) -> Option<ImagePayload> {
+    if !text.text.trim().is_empty() {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = first_rtf_picture(text.rtf.as_deref()?)?;
+    if max_bytes.is_some_and(|max| (bytes.len() as u64) > max) {
+        return None;
+    }
+    image_payload(bytes)
+}
+
+/// RTF 里第一张 PNG / JPEG 图片（`{\pict … \pngblip … <十六进制数据>}`）的原始字节；
+/// WMF、EMF 等别的图片格式跳过。
+fn first_rtf_picture(rtf: &str) -> Option<Vec<u8>> {
+    let bytes = rtf.as_bytes();
+    let mut from = 0;
+    while let Some(found) = rtf[from..].find(r"\pict") {
+        from += found + r"\pict".len();
+        if bytes.get(from).is_some_and(u8::is_ascii_alphabetic) {
+            continue;
+        }
+        if let Some(data) = pict_data(&bytes[from..]) {
+            return Some(data);
+        }
+    }
+    None
+}
+
+/// `bytes` 开头连续满足 `pred` 的字节数。
+fn count_while(bytes: &[u8], pred: impl Fn(u8) -> bool) -> usize {
+    bytes.iter().take_while(|&&byte| pred(byte)).count()
+}
+
+/// 解析 `\pict` 之后到它所在的组结束：本层的控制字给出图片格式，其余字符是十六进制数据，
+/// 嵌套的组（`{\*\blipuid …}` 等）整个跳过。是 PNG / JPEG 时返回解出的字节。
+fn pict_data(rest: &[u8]) -> Option<Vec<u8>> {
+    let mut supported = false;
+    let mut hex = Vec::new();
+    let mut depth = 0usize;
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i] {
+            b'{' => depth += 1,
+            b'}' if depth == 0 => break,
+            b'}' => depth -= 1,
+            b'\\' => {
+                let after = &rest[i + 1..];
+                let name = &after[..count_while(after, |c| c.is_ascii_alphabetic())];
+                if name.is_empty() {
+                    // 控制符号（`\*`、`\'xx`、`\{` 等）：跳过反斜杠和后面那个字符。
+                    i += 2;
+                    continue;
+                }
+                if depth == 0 && matches!(name, b"pngblip" | b"jpegblip") {
+                    supported = true;
+                }
+                i += 1 + name.len();
+                i += count_while(&rest[i..], |c| c == b'-' || c.is_ascii_digit());
+                continue;
+            }
+            c if depth == 0 && c.is_ascii_hexdigit() => hex.push(c),
+            _ => {}
+        }
+        i += 1;
+    }
+    if !supported || hex.is_empty() || hex.len() % 2 != 0 {
+        return None;
+    }
+    hex.chunks_exact(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+        .collect()
+}
+
+/// 图片字节转 PNG 载荷：PNG 原样直通，其他格式按 [`crate::imaging`] 的上限解码后重编码。
+fn image_payload(bytes: Vec<u8>) -> Option<ImagePayload> {
     if let Some((width, height)) = png_dimensions(&bytes) {
         return Some(ImagePayload {
             bytes,
@@ -313,6 +411,155 @@ fn read_image_file(path: &Path, max_bytes: Option<u64>) -> Option<ImagePayload> 
         width: image.width(),
         height: image.height(),
     })
+}
+
+/// 读图片文件为 PNG 载荷。超过大小上限、读不到或解不开都返回 `None`，调用方退回按文件收录。
+fn read_image_file(path: &Path, max_bytes: Option<u64>) -> Option<ImagePayload> {
+    let len = std::fs::metadata(path).ok()?.len();
+    if max_bytes.is_some_and(|max| len > max) {
+        return None;
+    }
+    image_payload(std::fs::read(path).ok()?)
+}
+
+/// 把 `html` 里指向 `temp` 下图片的 `src="file:…"` 换成 data URI。
+/// 只按文本/图片预算逐张内嵌：超预算的图片跳过，其余照常内嵌；一张都没换时返回 `None`。
+fn embed_temp_images(
+    html: &str,
+    temp: &Path,
+    max_text: Option<u64>,
+    max_image: Option<u64>,
+) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut copied = 0;
+    let mut cache: HashMap<String, Option<String>> = HashMap::new();
+    let mut budget = max_text.map(|max| max.saturating_sub(html.len() as u64));
+
+    for (at, _) in lower.match_indices("src=") {
+        if at < copied {
+            continue;
+        }
+        let value = at + "src=".len();
+        let Some(quote) = html[value..]
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '"' | '\''))
+        else {
+            continue;
+        };
+        let start = value + 1;
+        let Some(len) = html[start..].find(quote) else {
+            continue;
+        };
+        let end = start + len;
+        let url = &html[start..end];
+        let data_uri = cache
+            .entry(url.to_owned())
+            .or_insert_with(|| temp_image_data_uri(url, temp, max_image))
+            .clone();
+        let Some(data_uri) = data_uri else {
+            continue;
+        };
+
+        if let Some(remaining) = budget {
+            if data_uri.len() > len {
+                let delta = (data_uri.len() - len) as u64;
+                if delta > remaining {
+                    continue;
+                }
+                budget = Some(remaining - delta);
+            } else {
+                budget = Some(remaining + (len - data_uri.len()) as u64);
+            }
+        }
+        out.push_str(&html[copied..start]);
+        out.push_str(&data_uri);
+        copied = end;
+    }
+
+    if copied == 0 {
+        return None;
+    }
+    out.push_str(&html[copied..]);
+    Some(out)
+}
+
+/// `file:` 地址指向 `temp` 下一张能认出格式的图片时，返回它的 data URI。
+fn temp_image_data_uri(url: &str, temp: &Path, max_image: Option<u64>) -> Option<String> {
+    use base64::Engine as _;
+
+    if !url.get(..5)?.eq_ignore_ascii_case("file:") {
+        return None;
+    }
+    let target = &url[5..];
+    #[cfg(windows)]
+    let target = target.trim_start_matches('/');
+    #[cfg(not(windows))]
+    let target = target.strip_prefix("//").unwrap_or(target);
+    let decoded = percent_decode_utf8(target);
+    let path = Path::new(&decoded);
+    if !path.is_absolute() {
+        return None;
+    }
+    let path = std::fs::canonicalize(path).ok()?;
+    if !path.starts_with(temp) {
+        return None;
+    }
+    let len = std::fs::metadata(&path).ok()?.len();
+    if max_image.is_some_and(|max| len > max) {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let mime = image_mime(&bytes)?;
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Some(format!("data:{mime};base64,{data}"))
+}
+
+/// 解码 `file:` URL 里的 `%XX` 转义；非法序列或非法 UTF-8 时保留原文。
+fn percent_decode_utf8(input: &str) -> String {
+    if !input.contains('%') {
+        return input.to_owned();
+    }
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2]))
+        {
+            out.push(hi * 16 + lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| input.to_owned())
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// 按文件头识别可内嵌的常见位图格式，避免把任意文件塞进 HTML。
+fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Png => Some("image/png"),
+        image::ImageFormat::Jpeg => Some("image/jpeg"),
+        image::ImageFormat::Gif => Some("image/gif"),
+        image::ImageFormat::WebP => Some("image/webp"),
+        image::ImageFormat::Bmp => Some("image/bmp"),
+        image::ImageFormat::Ico => Some("image/x-icon"),
+        image::ImageFormat::Tiff => Some("image/tiff"),
+        _ => None,
+    }
 }
 
 /// 应用私有存储的根目录：沙盒容器、应用组容器、缓存和每用户临时目录。
@@ -775,5 +1022,147 @@ mod tests {
 
         assert_eq!(read(state, &no_images), None);
         assert_eq!(read(MemoryState::default(), &Capture::default()), None);
+    }
+
+    // WPS 选区带字和图：HTML 里的图指向系统临时目录，收录时内嵌成 data URI；临时目录以外的文件不读。
+    #[test]
+    fn html_temp_images_are_embedded() {
+        use base64::Engine as _;
+
+        let root =
+            std::env::temp_dir().join(format!("kwikpaste-read-html-{}", uuid::Uuid::new_v4()));
+        let temp = root.join("temp");
+        std::fs::create_dir_all(&temp).unwrap();
+        let png = sample_png(6, 4);
+        let inside = temp.join("wps1.png");
+        let outside = root.join("other.png");
+        std::fs::write(&inside, &png).unwrap();
+        std::fs::write(&outside, &png).unwrap();
+        let inside_url = format!("file://{}", inside.display());
+        let outside_url = format!("file://{}", outside.display());
+        let html = format!(r#"<p>caption<img src="{inside_url}"><img src='{outside_url}'></p>"#);
+        let state = MemoryState {
+            text: Some("caption".to_owned()),
+            html: Some(html),
+            temp_dir: Some(std::fs::canonicalize(&temp).unwrap()),
+            ..MemoryState::default()
+        };
+
+        let payload = read(state, &Capture::default());
+        std::fs::remove_dir_all(&root).unwrap();
+        let Some(ClipboardPayload::Text(text)) = payload else {
+            panic!("expected text, got {payload:?}");
+        };
+        let html = text.html.unwrap();
+        let data = base64::engine::general_purpose::STANDARD.encode(&png);
+        assert!(html.contains(&format!(r#"src="data:image/png;base64,{data}""#)));
+        assert!(html.contains(&format!("src='{outside_url}'")));
+    }
+
+    #[test]
+    fn html_temp_images_embed_percent_encoded_paths() {
+        use base64::Engine as _;
+
+        let root =
+            std::env::temp_dir().join(format!("kwikpaste-read-pct-{}", uuid::Uuid::new_v4()));
+        let temp = root.join("temp dir");
+        std::fs::create_dir_all(&temp).unwrap();
+        let png = sample_png(5, 3);
+        let inside = temp.join("wps 1.png");
+        std::fs::write(&inside, &png).unwrap();
+        let url = format!("file://{}", inside.display()).replace(' ', "%20");
+        let html = format!(r#"<p>caption<img src="{url}"></p>"#);
+        let embedded = embed_temp_images(&html, &std::fs::canonicalize(&temp).unwrap(), None, None);
+        std::fs::remove_dir_all(&root).unwrap();
+        let data = base64::engine::general_purpose::STANDARD.encode(&png);
+        assert_eq!(
+            embedded.unwrap(),
+            format!(r#"<p>caption<img src="data:image/png;base64,{data}"></p>"#)
+        );
+    }
+
+    #[test]
+    fn embed_temp_images_respects_text_and_image_budgets() {
+        use base64::Engine as _;
+
+        let root =
+            std::env::temp_dir().join(format!("kwikpaste-read-budget-{}", uuid::Uuid::new_v4()));
+        let temp = root.join("temp");
+        std::fs::create_dir_all(&temp).unwrap();
+        let small = sample_png(2, 2);
+        let big = sample_png(40, 40);
+        let small_path = temp.join("small.png");
+        let big_path = temp.join("big.png");
+        std::fs::write(&small_path, &small).unwrap();
+        std::fs::write(&big_path, &big).unwrap();
+        let small_url = format!("file://{}", small_path.display());
+        let big_url = format!("file://{}", big_path.display());
+        let html = format!(r#"<p>text<img src="{small_url}"><img src="{big_url}"></p>"#);
+        let small_data = base64::engine::general_purpose::STANDARD.encode(&small);
+        let small_delta = format!("data:image/png;base64,{small_data}").len() - small_url.len();
+        let canonical = std::fs::canonicalize(&temp).unwrap();
+
+        let within_text = embed_temp_images(
+            &html,
+            &canonical,
+            Some((html.len() + small_delta) as u64),
+            None,
+        );
+        let within_image = embed_temp_images(&html, &canonical, None, Some(small.len() as u64));
+        std::fs::remove_dir_all(&root).unwrap();
+
+        for result in [within_text.unwrap(), within_image.unwrap()] {
+            assert!(result.contains(&format!(r#"src="data:image/png;base64,{small_data}""#)));
+            assert!(result.contains(&format!(r#"src="{big_url}""#)));
+        }
+    }
+
+    // WPS 文字按文字范围只复制嵌入图：没有位图、纯文本为空，原图只在 RTF 的 \shppict 里
+    // （\nonshppict 里是 WMF 备份）。选区带字时照常按文本收录。
+    #[test]
+    fn picture_only_rtf_is_read_as_image() {
+        let png = sample_png(6, 4);
+        let hex: String = png.iter().map(|byte| format!("{byte:02x}")).collect();
+        let rtf = [
+            r"{\rtf1 {\*\shppict{\pict{\*\picprop{\sp{\sn wzName}{\sv \'cd\'bc}}}\picw360\pich240 \pngblip {\*\blipuid 7637}",
+            &hex,
+            r"}}{\nonshppict{\pict\picw360 \wmetafile8 {\*\blipuid 7637}0100}}\par}",
+        ]
+        .concat();
+        let state = MemoryState {
+            text: Some(String::new()),
+            html: Some(r#"<img src="file:///C:\Temp\ksohtml1\wps1.jpg">"#.to_owned()),
+            rtf: Some(rtf.clone()),
+            ..MemoryState::default()
+        };
+
+        assert_eq!(
+            read(state.clone(), &Capture::default()),
+            Some(ClipboardPayload::Image(ImagePayload {
+                bytes: png,
+                width: 6,
+                height: 4,
+            }))
+        );
+        assert!(
+            rtf_picture_only(
+                &TextPayload {
+                    text: String::new(),
+                    html: None,
+                    rtf: Some(rtf),
+                },
+                Some(1),
+            )
+            .is_none()
+        );
+
+        let with_text = MemoryState {
+            text: Some("caption".to_owned()),
+            ..state
+        };
+        assert!(matches!(
+            read(with_text, &Capture::default()),
+            Some(ClipboardPayload::Text(_))
+        ));
     }
 }
