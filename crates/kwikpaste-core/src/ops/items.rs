@@ -1,7 +1,6 @@
 //! 单条记录的操作：写回剪贴板（复制、粘贴前准备、片段、快速粘贴）、手动读取、收藏置顶备注分组、
 //! 删除与清空、链接与文件定位、图片另存。
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -18,8 +17,8 @@ use crate::clipboard::{
 use crate::db::items::{
     ReorderAnchor, ReorderSection, clear_items, delete_item, delete_items, find_item_by_id,
     find_item_id_at, increment_item_use_count, list_item_refs, mark_item_favorite, reorder_item,
-    restore_item_original_content, toggle_item_favorite, toggle_item_pinned, touch_item_last_used,
-    update_item_group, update_item_note, update_item_text_content,
+    restore_item_original_content, selected_items, toggle_item_favorite, toggle_item_pinned,
+    touch_item_last_used, update_item_group, update_item_note, update_item_text_content,
 };
 use crate::db::models::{
     ClipboardItem, ClipboardItemQuery, ClipboardItemRef, ClipboardKind, Platform,
@@ -266,17 +265,11 @@ async fn merge_selection(
     ids: Vec<String>,
     query: &ClipboardItemQuery,
 ) -> Result<Option<(Vec<ClipboardItem>, MergedSelection)>> {
-    let ids: HashSet<_> = ids.into_iter().collect();
     if ids.len() < 2 {
         return Ok(None);
     }
 
-    let mut items = Vec::new();
-    for item_ref in list_item_refs(pool, query).await? {
-        if ids.contains(&item_ref.id) {
-            items.push(find_required(pool, &item_ref.id).await?);
-        }
-    }
+    let items = selected_items(pool, query, &ids).await?;
     if items.len() < 2 {
         return Ok(None);
     }

@@ -208,7 +208,11 @@ pub async fn query_items_page(
 ) -> Result<(Vec<ClipboardItem>, i64)> {
     let keyword = KeywordFilter::from_keyword(q.keyword.as_deref());
     let items = fetch_items(pool, q, keyword.clone()).await?;
-    let total = fetch_items_count(pool, q, keyword).await?;
+    let total = if q.offset == 0 && (items.len() as i64) < q.limit {
+        items.len() as i64
+    } else {
+        fetch_items_count(pool, q, keyword).await?
+    };
     Ok((items, total))
 }
 
@@ -642,12 +646,7 @@ pub async fn list_item_refs(
         "SELECT clipboard_items.id, clipboard_items.is_favorite, clipboard_items.is_pinned \
          FROM clipboard_items WHERE 1 = 1",
     );
-    push_filter_clauses(&mut qb, q, &keyword);
-    push_order_clause(
-        &mut qb,
-        q.sort,
-        q.group == Some(ClipboardGroupFilter::Favorite) || q.favorite == Some(true),
-    );
+    push_filter_and_order(&mut qb, q, &keyword);
 
     let refs = qb
         .build_query_as::<ClipboardItemRef>()
@@ -655,6 +654,29 @@ pub async fn list_item_refs(
         .await
         .context("failed to list clipboard item refs")?;
     Ok(refs)
+}
+
+/// 按当前视图顺序读取选中记录的全文。`json_each` 只占一个绑定参数，跨页全选也能一次排序去重。
+pub(crate) async fn selected_items(
+    pool: &SqlitePool,
+    q: &ClipboardItemQuery,
+    ids: &[String],
+) -> Result<Vec<ClipboardItem>> {
+    let mut qb = QueryBuilder::<Sqlite>::new(SELECT_ITEM);
+    qb.push(" WHERE id IN (SELECT value FROM json_each(")
+        .push_bind(serde_json::to_string(ids).context("failed to serialize selected ids")?)
+        .push("))");
+    push_filter_and_order(
+        &mut qb,
+        q,
+        &KeywordFilter::from_keyword(q.keyword.as_deref()),
+    );
+
+    Ok(qb
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("failed to read selected items")?)
 }
 
 /// 一批删除的结果：删除行数、其中图片记录的落盘文件名（供调用方删图），
@@ -809,30 +831,46 @@ async fn fetch_items(
     Ok(items)
 }
 
+/// 每页 30 行时，前几页直接查比额外排序一次更快，跳过约 300 行后再延迟回表。
+const DEFERRED_PAGE_OFFSET: i64 = 300;
+
 /// 拼装列表查询：过滤（含可选关键词匹配） + 排序（置顶恒前置） + 分页。
-/// 排序列与 `0003_list_sort_indexes` 的复合索引一一对应，改 ORDER BY 时同步改索引。
+/// 排序列与 `0003_list_sort_indexes`、`0007_manual_order` 的复合索引一一对应，改 ORDER BY 时同步改索引。
 /// 所有 bind 均传入拥有所有权/Copy 的值，避免 `QueryBuilder` 借用 `q` 引发的生命周期问题。
 fn push_list_query(qb: &mut QueryBuilder<Sqlite>, q: &ClipboardItemQuery, keyword: &KeywordFilter) {
+    let deep = q.offset >= DEFERRED_PAGE_OFFSET;
     qb.push(LIST_SELECT_ITEM);
+    if deep {
+        qb.push(" WHERE clipboard_items.rowid IN (SELECT rowid FROM clipboard_items");
+    }
     qb.push(" WHERE 1 = 1");
-    push_filter_clauses(qb, q, keyword);
-    push_order_clause(
-        qb,
-        q.sort,
-        q.group == Some(ClipboardGroupFilter::Favorite) || q.favorite == Some(true),
-    );
-
+    push_filter_and_order(qb, q, keyword);
     qb.push(" LIMIT ").push_bind(q.limit);
     qb.push(" OFFSET ").push_bind(q.offset);
+    if deep {
+        // IN 不保留子查询的顺序，按同一规则排列本页。
+        qb.push(")");
+        push_order_clause(qb, q);
+    }
 }
 
-/// 列表排序：置顶恒前置，其余按 `sort`。列表分页与 [`list_item_refs`] 共用，保证两边顺序一致。
-fn push_order_clause(qb: &mut QueryBuilder<Sqlite>, sort: ClipboardItemSort, favorite_tab: bool) {
+/// 列表、全选和合并选区共用过滤与排序，只有列表再追加分页。
+fn push_filter_and_order(
+    qb: &mut QueryBuilder<Sqlite>,
+    q: &ClipboardItemQuery,
+    keyword: &KeywordFilter,
+) {
+    push_filter_clauses(qb, q, keyword);
+    push_order_clause(qb, q);
+}
+
+/// 与 `0003_list_sort_indexes`、`0007_manual_order` 中的索引一致：置顶与收藏的手动顺序优先。
+fn push_order_clause(qb: &mut QueryBuilder<Sqlite>, q: &ClipboardItemQuery) {
     qb.push(" ORDER BY clipboard_items.is_pinned DESC, clipboard_items.pin_order DESC, ");
-    if favorite_tab {
+    if q.group == Some(ClipboardGroupFilter::Favorite) || q.favorite == Some(true) {
         qb.push("clipboard_items.favorite_order DESC, ");
     }
-    match sort {
+    match q.sort {
         ClipboardItemSort::CreatedAt => {
             qb.push("clipboard_items.created_at DESC");
         }
@@ -843,6 +881,8 @@ fn push_order_clause(qb: &mut QueryBuilder<Sqlite>, sort: ClipboardItemSort, fav
             qb.push("clipboard_items.use_count DESC, clipboard_items.created_at DESC");
         }
     }
+    // 排序值相同时沿用列表索引的行号顺序，避免按 id 查选区时改成主键顺序。
+    qb.push(", clipboard_items.rowid");
 }
 
 /// 统计满足同样过滤条件的总条数（不参与排序 / 分页），与 [`fetch_items`] 共用 [`push_filter_clauses`]。

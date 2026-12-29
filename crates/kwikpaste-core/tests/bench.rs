@@ -772,6 +772,77 @@ async fn bench_all() {
     // bench_large_text），它们自带 DB_OLD 与临时副本，可以直接单独跑。
 }
 
+/// 多选合并基准：在库副本上选「文本」分类前 N 条合并，测 `Core::merge_selection`。
+/// 单独运行：`DB_OLD=<库副本> cargo test -p kwikpaste-core --test bench --release bench_selection -- --nocapture`
+#[tokio::test]
+async fn bench_selection() {
+    let Ok(db) = std::env::var("DB_OLD") else {
+        eprintln!("DB_OLD not set; skipping");
+        return;
+    };
+    let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "new".into());
+    let n = env_usize("BENCH_SELECT", 300);
+    std::thread::spawn(move || {
+        let tmp = std::env::temp_dir().join("kwikpaste-bench-selection");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let db_dir = tmp.join("dev").join("db");
+        std::fs::create_dir_all(&db_dir).expect("db dir");
+        std::fs::copy(&db, db_dir.join("clipboard.db")).expect("copy db");
+        let paths = CorePaths::new(AppEnv::Dev, tmp.clone(), tmp.join("logs"), None);
+        let rt = CoreRuntime::new().expect("runtime");
+        let info = AppInfo {
+            name: "KwikPaste",
+            identifier: "bench-selection",
+            version: semver::Version::new(2, 0, 0),
+            env: AppEnv::Dev,
+        };
+        let sink: Arc<dyn EventSink> = Arc::new(NoopSink);
+        let handle = rt.handle();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("bench runtime");
+        let core = runtime
+            .block_on(Core::start(
+                info,
+                paths,
+                CoreOptions::default(),
+                sink,
+                handle,
+            ))
+            .expect("start core");
+
+        let q = ClipboardItemQuery {
+            group: Some(ClipboardGroupFilter::Text),
+            limit: n as i64,
+            ..ClipboardItemQuery::default()
+        };
+        let ids: Vec<String> = runtime
+            .block_on(core.list_items(q.clone()))
+            .expect("list")
+            .list
+            .into_iter()
+            .map(|view| view.item.id)
+            .collect();
+        let (min, median, max) = runtime.block_on(bench_stats(|| async {
+            let _ = core
+                .merge_selection(ids.clone(), q.clone())
+                .await
+                .expect("merge");
+        }));
+        println!(
+            "[{label}] merge_selection n={} min={min:.3}ms median={median:.3}ms max={max:.3}ms",
+            ids.len()
+        );
+        drop(core);
+        drop(runtime);
+        drop(rt);
+        let _ = std::fs::remove_dir_all(&tmp);
+    })
+    .join()
+    .expect("selection bench thread");
+}
+
 /// 把转换好的新库跑一遍 `db::init`（应用 0013 索引迁移），供基准使用。
 /// 运行：SRC_DB=<转换后的库> OUT_DB=<目标> cargo test -p kwikpaste-core --test bench -- prepare_init_db --nocapture
 #[tokio::test]

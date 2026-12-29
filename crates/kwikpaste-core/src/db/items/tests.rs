@@ -1125,6 +1125,84 @@ async fn list_item_refs_follows_list_filters_and_order() {
 }
 
 #[tokio::test]
+async fn selected_items_filter_deduplicate_and_keep_manual_order_across_pages() {
+    let pool = memory_pool().await;
+    for id in ["z", "a", "not-selected", "filtered"] {
+        let mut item = sample_item(id);
+        item.search_text = Some("included".into());
+        item.is_favorite = id != "filtered";
+        insert_item(&pool, &item).await.unwrap();
+    }
+
+    let q = ClipboardItemQuery {
+        group: Some(ClipboardGroupFilter::Favorite),
+        keyword: Some("included".into()),
+        limit: 1,
+        offset: 2,
+        ..Default::default()
+    };
+    let selected = ["a", "filtered", "z", "a", "missing"].map(String::from);
+    let rows = selected_items(&pool, &q, &selected).await.unwrap();
+    assert_eq!(ids(&rows), ["a", "z"]);
+    assert_eq!(rows[0].content, "content-a");
+
+    // 切回全部，时间戳相同的记录须与列表顺序一致。
+    let all = ClipboardItemQuery::default();
+    let rows = selected_items(&pool, &all, &selected[..3]).await.unwrap();
+    assert_eq!(ids(&rows), ["z", "a", "filtered"]);
+}
+
+#[tokio::test]
+async fn later_pages_keep_filtered_order_and_total() {
+    let pool = memory_pool().await;
+    let count = 2 * DEFERRED_PAGE_OFFSET + 10;
+    for n in 0..count {
+        let mut item = sample_item(&format!("id{n}"));
+        item.is_pinned = n % 5 == 0;
+        item.is_favorite = n % 3 != 0;
+        item.use_count = n % 4;
+        item.search_text = Some(if n % 2 == 0 { "match" } else { "other" }.to_owned());
+        insert_item(&pool, &item).await.unwrap();
+    }
+
+    for q in [
+        ClipboardItemQuery::default(),
+        ClipboardItemQuery {
+            group: Some(ClipboardGroupFilter::Favorite),
+            ..Default::default()
+        },
+        ClipboardItemQuery {
+            keyword: Some("match".into()),
+            sort: ClipboardItemSort::UseCount,
+            ..Default::default()
+        },
+    ] {
+        let all = list_item_refs(&pool, &q).await.unwrap();
+        for offset in [
+            DEFERRED_PAGE_OFFSET - 1,
+            DEFERRED_PAGE_OFFSET,
+            all.len() as i64 - 1,
+            count,
+        ] {
+            let page = ClipboardItemQuery {
+                offset,
+                limit: 3,
+                ..q.clone()
+            };
+            let (items, total) = query_items_page(&pool, &page).await.unwrap();
+            let expected: Vec<_> = all
+                .iter()
+                .skip(offset as usize)
+                .take(3)
+                .map(|item| item.id.as_str())
+                .collect();
+            assert_eq!(ids(&items), expected);
+            assert_eq!(total, all.len() as i64);
+        }
+    }
+}
+
+#[tokio::test]
 async fn clear_items_optionally_keeps_favorites_and_pinned() {
     let pool = memory_pool().await;
     let mut fav = sample_item("fav");
@@ -1768,5 +1846,15 @@ async fn list_queries_walk_sort_indexes() {
                 "{label}: list query sorts in a temp b-tree: {plan:?}"
             );
         }
+
+        let page = ClipboardItemQuery {
+            offset: 45_000,
+            ..q
+        };
+        let plan = query_plan(&pool, &page).await.join("\n");
+        assert!(
+            plan.contains(index),
+            "{label}: deep page plan does not use {index}: {plan}"
+        );
     }
 }
