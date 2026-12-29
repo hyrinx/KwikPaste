@@ -732,7 +732,7 @@ impl PreviewPanel {
                     .is_some_and(|(_, shown)| !Arc::ptr_eq(shown, &image))
                 {
                     self.images
-                        .update(cx, |images, cx| images.drop_other_sizes(&key, window, cx));
+                        .update(cx, |images, cx| images.retain_only(&key, window, cx));
                 }
                 self.shown = Some((path, image.clone()));
                 Some(image)

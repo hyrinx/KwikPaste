@@ -123,9 +123,7 @@ impl ImageStore {
         }
 
         let origin_path = self.origin_path(file_name);
-        let origin_bytes = std::fs::read(&origin_path)
-            .with_context(|| format!("failed to read origin image {origin_path:?}"))?;
-        let thumb_bytes = encode_thumbnail(&origin_bytes)?;
+        let thumb_bytes = encode_thumbnail_file(&origin_path)?;
         write_if_absent(&thumb_path, &thumb_bytes)?;
         Ok(thumb_path)
     }
@@ -429,12 +427,14 @@ fn encode_file_thumbnail(source: &Path) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
-/// 把原图 PNG 字节解码 → 生成缩略图（最长边 <= [`THUMBNAIL_MAX`]，保持比例）→ 重新编码 PNG。
-/// 原图可能来自同步或备份导入，解码按 [`crate::imaging`] 的上限。
-fn encode_thumbnail(png_bytes: &[u8]) -> Result<Vec<u8>> {
-    let image = crate::imaging::from_bytes(png_bytes)
+/// 从原图文件流式解码 → 生成缩略图（最长边 <= [`THUMBNAIL_MAX`]，保持比例）→ 重新编码 PNG。
+/// 不把整张原图文件读进内存；原图可能来自同步或备份导入，解码按 [`crate::imaging`] 的上限。
+fn encode_thumbnail_file(path: &Path) -> Result<Vec<u8>> {
+    let image = crate::imaging::open(path)
         .and_then(image::ImageReader::decode)
-        .map_err(clip_err)?;
+        .map_err(|err| {
+            AppError::Clipboard(format!("failed to read origin image {path:?}: {err}"))
+        })?;
     let thumb = image.thumbnail(THUMBNAIL_MAX, THUMBNAIL_MAX);
     let mut out = std::io::Cursor::new(Vec::new());
     thumb
