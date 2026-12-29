@@ -31,7 +31,7 @@ pub use crate::db::models::{
 };
 
 pub(crate) use files::{resolve_file_icon_path, single_image_file};
-pub(crate) use list::{ListContext, present_list_item};
+pub(crate) use list::{ListContext, present_list_item, present_list_items};
 pub(crate) use preview::{
     build_image_text_preview, build_preview_payload, preview_content_metrics,
 };

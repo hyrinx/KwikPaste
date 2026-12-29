@@ -30,7 +30,12 @@ pub const DIR_CACHE_KEY: &str = "<dir>";
 /// - 有扩展名：`.pdf`、`.txt`（小写、带点）
 /// - 无扩展名：文件名本身（`Makefile`、`README` 等由 OS 决定是否有专属 icon）
 pub fn get_icon_cache_key(path: &Path) -> String {
-    if path.is_dir() {
+    get_icon_cache_key_with_is_dir(path, path.is_dir())
+}
+
+/// 已知路径是否为目录时的缓存 key；省掉一次额外的 `is_dir` 文件系统查询（目录查询会阻塞）。
+pub fn get_icon_cache_key_with_is_dir(path: &Path, is_dir: bool) -> String {
+    if is_dir {
         return DIR_CACHE_KEY.to_string();
     }
 

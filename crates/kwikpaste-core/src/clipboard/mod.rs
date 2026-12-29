@@ -49,7 +49,7 @@ pub use fragment::{
 pub use guard::WritebackGuard;
 #[cfg(target_os = "windows")]
 pub use icon::set_helper_exe;
-pub use icon::{DIR_CACHE_KEY, get_icon_cache_key, icon_png};
+pub use icon::{DIR_CACHE_KEY, get_icon_cache_key, get_icon_cache_key_with_is_dir, icon_png};
 #[cfg(test)]
 pub use ingest::build_item;
 pub(crate) use ingest::rewrite_text_content;

@@ -524,10 +524,7 @@ impl Core {
             query.ocr_enabled = core.ocr_enabled();
             let (rows, total) = db::items::query_items_page(&pool, &query).await?;
             let ctx = core.list_context(&pool, &clipboard);
-            let mut list = Vec::with_capacity(rows.len());
-            for row in rows {
-                list.push(presenter::present_list_item(&ctx, row).await?);
-            }
+            let mut list = presenter::present_list_items(&ctx, rows).await?;
             crate::ocr::attach_views(&pool, &mut list, &query).await?;
             crate::translate::attach_views(&core.0, &pool, &mut list).await?;
             let has_more = query.offset + (list.len() as i64) < total;

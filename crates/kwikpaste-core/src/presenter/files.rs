@@ -1,12 +1,15 @@
 //! 文件记录的展示：文件条目、文件类型图标与路径判断。
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::clipboard::FileCategory;
-use crate::clipboard::{DIR_CACHE_KEY, FileIconStore, get_icon_cache_key, icon_png};
+use crate::clipboard::{FileIconStore, get_icon_cache_key_with_is_dir, icon_png};
 use crate::db::models::Platform;
 use crate::error::{AppError, Result};
 
@@ -80,56 +83,136 @@ pub(crate) async fn resolve_file_icon_path(
     file_types: Option<&str>,
     index: usize,
 ) -> Result<(Option<String>, bool, Option<i64>)> {
-    let path_obj = Path::new(path);
-    let metadata = path_obj.metadata().ok();
-    let exists = metadata.is_some();
-    let modified = metadata
-        .and_then(|metadata| metadata.modified().ok())
-        .map(|time| chrono::DateTime::<chrono::Utc>::from(time).timestamp_millis());
-    let platform = if cfg!(target_os = "macos") {
+    let recorded_dir = file_types
+        .and_then(|types| types.split(',').nth(index))
+        .is_some_and(|file_type| file_type == "d");
+
+    let results = resolve_file_icon_paths(pool, file_icon_store, &[(path, recorded_dir)]).await?;
+    Ok(results.into_iter().next().unwrap_or((None, false, None)))
+}
+
+/// 当前平台的图标缓存键；一次列表页里所有路径共用。
+fn icon_platform() -> Platform {
+    if cfg!(target_os = "macos") {
         Platform::Macos
     } else {
         Platform::Windows
-    };
+    }
+}
 
-    let is_directory = file_types
-        .and_then(|types| types.split(',').nth(index))
-        .map(|t| t == "d");
+/// 一次解析一批文件路径的图标与存在状态，返回与输入同序的 `(icon_path, exists, modified)`。
+///
+/// 列表一页最多几十个文件条目，逐条查会让每条都经历「stat 路径 → 查图标表 → stat 图标文件」
+/// 三次阻塞往返。这里把整页合并成：一次阻塞任务 stat 全部路径、一次数据库查询取图标映射、
+/// 一次阻塞任务检查图标文件是否还在；只有未命中缓存的才逐条抽取。
+pub(crate) async fn resolve_file_icon_paths(
+    pool: &SqlitePool,
+    file_icon_store: &FileIconStore,
+    paths: &[(&str, bool)],
+) -> Result<Vec<(Option<String>, bool, Option<i64>)>> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
 
-    let cache_key = if is_directory == Some(true) {
-        DIR_CACHE_KEY.to_string()
-    } else {
-        // 路径存在时实时判断（覆盖入库后类型变化的情况）；已删除时按扩展名推断。
-        get_icon_cache_key(path_obj)
-    };
+    // 路径存在性、是否为目录、修改时间都在同一个阻塞任务里读，避免阻塞 core runtime 线程。
+    let owned_paths: Vec<String> = paths.iter().map(|(path, _)| (*path).to_owned()).collect();
+    let stats = tokio::task::spawn_blocking(move || {
+        owned_paths
+            .iter()
+            .map(|path| {
+                std::fs::metadata(path).ok().map(|metadata| {
+                    let modified = metadata
+                        .modified()
+                        .ok()
+                        .map(|time| chrono::DateTime::<chrono::Utc>::from(time).timestamp_millis());
+                    (metadata.is_dir(), modified)
+                })
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|err| AppError::Clipboard(format!("file metadata task join failed: {err}")))?;
+
+    let platform = icon_platform();
+    let mut keys: Vec<String> = Vec::with_capacity(paths.len());
+    for ((path, recorded_dir), stat) in paths.iter().zip(stats.iter()) {
+        let is_dir = *recorded_dir || stat.as_ref().is_some_and(|(is_dir, _)| *is_dir);
+        keys.push(get_icon_cache_key_with_is_dir(Path::new(path), is_dir));
+    }
+
+    // 图标表只查一次：去重后的 cache_key 一次 IN 查询取回映射。
+    let mut unique_keys: Vec<String> = keys.clone();
+    unique_keys.sort();
+    unique_keys.dedup();
+    let cached = crate::db::file_icons::get_icons(pool, &unique_keys, platform).await?;
 
     // DB 命中后还要确认 icon 文件仍在磁盘上：用户清缓存 / 手动删 file-icons 目录后，
-    // 表里的 <hash>.png 映射就成了死引用。缺了就当 miss 重抽。
-    if let Some(icon_file) = crate::db::file_icons::get_icon(pool, &cache_key, platform).await? {
-        let icon_path = file_icon_store.icon_path(&icon_file);
-        if icon_path.exists() {
-            return Ok((icon_path.to_str().map(str::to_owned), exists, modified));
+    // 表里的 <hash>.png 映射就成了死引用。缺了就当 miss 重抽。图标文件按文件名去重检查。
+    let mut icon_files: Vec<String> = cached.values().cloned().collect();
+    icon_files.sort();
+    icon_files.dedup();
+    let icon_paths: Vec<(String, PathBuf)> = icon_files
+        .iter()
+        .map(|icon_file| (icon_file.clone(), file_icon_store.icon_path(icon_file)))
+        .collect();
+    let check_paths: Vec<PathBuf> = icon_paths.iter().map(|(_, path)| path.clone()).collect();
+    let on_disk = tokio::task::spawn_blocking(move || {
+        check_paths
+            .iter()
+            .map(|path| path.exists())
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|err| AppError::Clipboard(format!("file icon check task join failed: {err}")))?;
+    let live_icons: HashMap<String, PathBuf> = icon_paths
+        .into_iter()
+        .zip(on_disk)
+        .filter_map(|((icon_file, path), exists)| exists.then_some((icon_file, path)))
+        .collect();
+
+    let mut results: Vec<(Option<String>, bool, Option<i64>)> = Vec::with_capacity(paths.len());
+    for (key, stat) in keys.iter().zip(stats.iter()) {
+        let icon_path = cached
+            .get(key)
+            .and_then(|icon_file| live_icons.get(icon_file))
+            .and_then(|path| path.to_str().map(str::to_owned));
+        let exists = stat.is_some();
+        let modified = stat.as_ref().and_then(|(_, modified)| *modified);
+        results.push((icon_path, exists, modified));
+    }
+
+    // 仍未拿到图标的条目：路径存在就抽取一次并落盘缓存，同一 cache_key 只抽一次。
+    let mut extracted: HashMap<String, Option<String>> = HashMap::new();
+    for (index, (key, stat)) in keys.iter().zip(stats.iter()).enumerate() {
+        let (icon_path, _, _) = &results[index];
+        if icon_path.is_some() || stat.is_none() {
+            continue;
         }
+        if let Some(cached_result) = extracted.get(key) {
+            results[index].0 = cached_result.clone();
+            continue;
+        }
+
+        let path_for_extract = PathBuf::from(paths[index].0);
+        let png_bytes = tokio::task::spawn_blocking(move || icon_png(&path_for_extract, None))
+            .await
+            .map_err(|err| AppError::Clipboard(format!("icon extract task join failed: {err}")))?;
+        let extracted_path = match png_bytes {
+            Some(png) => {
+                let icon_file = file_icon_store.store(&png)?;
+                crate::db::file_icons::upsert_icon(pool, key, platform, &icon_file).await?;
+                file_icon_store
+                    .icon_path(&icon_file)
+                    .to_str()
+                    .map(str::to_owned)
+            }
+            None => None,
+        };
+        results[index].0 = extracted_path.clone();
+        extracted.insert(key.clone(), extracted_path);
     }
 
-    if !exists {
-        return Ok((None, false, None));
-    }
-
-    let path_for_extract = path_obj.to_path_buf();
-    let png_bytes = tokio::task::spawn_blocking(move || icon_png(&path_for_extract, None))
-        .await
-        .map_err(|err| AppError::Clipboard(format!("icon extract task join failed: {err}")))?;
-
-    let Some(png) = png_bytes else {
-        return Ok((None, exists, modified));
-    };
-
-    let icon_file = file_icon_store.store(&png)?;
-    crate::db::file_icons::upsert_icon(pool, &cache_key, platform, &icon_file).await?;
-
-    let icon_path = file_icon_store.icon_path(&icon_file);
-    Ok((icon_path.to_str().map(str::to_owned), exists, modified))
+    Ok(results)
 }
 
 #[cfg(test)]

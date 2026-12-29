@@ -5,7 +5,7 @@ use anyhow::Context as _;
 use chrono::{DateTime, Datelike, Offset as _, TimeZone};
 use sqlx::SqlitePool;
 
-use super::files::resolve_file_icon_path;
+use super::files::resolve_file_icon_paths;
 use super::image_display_size;
 use super::view::{ClipboardAction, ClipboardItemView, FileEntry, FilesPreviewKind};
 use crate::clipboard::{
@@ -79,20 +79,43 @@ pub(crate) async fn present_list_item<Tz: TimeZone>(
 where
     Tz::Offset: std::fmt::Display,
 {
-    let mut view = ClipboardItemView::bare(item);
+    let mut views = present_list_items(ctx, vec![item]).await?;
+    Ok(views.remove(0))
+}
 
-    attach_image_thumbnail_path(ctx.images, &mut view);
-    attach_source_app_icon_path(ctx.app_icons, &mut view);
-    attach_origin_device_name(ctx.devices, ctx.wetype_devices, &mut view);
-    attach_file_entries(ctx.pool, ctx.file_icons, &mut view, ctx.file_entry_limit).await?;
-    attach_color_preview(&mut view);
-    attach_display_created_at(&mut view, &ctx.now);
-    attach_quick_snippets(
-        &mut view,
-        ctx.quick_snippets,
-        ctx.redact_sensitive,
-        &ctx.rules,
-    );
+/// 加工一页列表记录：文件条目的路径检查与图标解析合并成整页一次；其余附加字段逐条补齐。
+pub(crate) async fn present_list_items<Tz: TimeZone>(
+    ctx: &ListContext<'_, Tz>,
+    items: Vec<ClipboardItem>,
+) -> Result<Vec<ClipboardItemView>>
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let mut views: Vec<ClipboardItemView> =
+        items.into_iter().map(ClipboardItemView::bare).collect();
+    for view in &mut views {
+        attach_image_thumbnail_path(ctx.images, view);
+        attach_source_app_icon_path(ctx.app_icons, view);
+        attach_origin_device_name(ctx.devices, ctx.wetype_devices, view);
+    }
+    attach_file_entries(ctx.pool, ctx.file_icons, &mut views, ctx.file_entry_limit).await?;
+    for view in &mut views {
+        finish_list_item(ctx, view).await?;
+    }
+    Ok(views)
+}
+
+/// 逐条补齐剩余展示字段：脱敏、可用动作、图片显示尺寸。
+async fn finish_list_item<Tz: TimeZone>(
+    ctx: &ListContext<'_, Tz>,
+    view: &mut ClipboardItemView,
+) -> Result<()>
+where
+    Tz::Offset: std::fmt::Display,
+{
+    attach_color_preview(view);
+    attach_display_created_at(view, &ctx.now);
+    attach_quick_snippets(view, ctx.quick_snippets, ctx.redact_sensitive, &ctx.rules);
     let mut span_masked = false;
     if ctx.redact_sensitive && view.item.is_sensitive && view.item.kind.is_text() {
         // 列表查询没有完整正文；按正文定位遮罩区间，避免截断的摘要把凭据前缀漏出来。
@@ -103,12 +126,12 @@ where
         }
     }
     if !span_masked {
-        redact_sensitive_list_item(&mut view, ctx.redact_sensitive);
+        redact_sensitive_list_item(view, ctx.redact_sensitive);
     }
     view.available_actions = compute_available_actions(&view.item, ctx.redact_sensitive);
-    attach_image_display_size(&mut view, ctx.image_max_height);
-    attach_file_image_preview(ctx.images, &mut view, ctx.image_max_height);
-    Ok(view)
+    attach_image_display_size(view, ctx.image_max_height);
+    attach_file_image_preview(ctx.images, view, ctx.image_max_height);
+    Ok(())
 }
 
 /// 敏感摘要先只按正文开头这么多字符遮罩：摘要只取结果的前 [`SUMMARY_MAX_CHARS`] 个字符。
@@ -381,66 +404,104 @@ pub(crate) fn compute_available_actions(
 }
 
 /// 为 files 条目按设置组装前若干项 [`FileEntry`]：路径 / 文件名 / 目录标记 / 图片标记 / icon 绝对路径。
-/// 非 files 条目或无路径时保持 `file_entries = None`。
+/// 非 files 条目或无路径时保持 `file_entries = None`。整页的路径检查、图标表查询与图标文件确认
+/// 合并成一次批量解析，避免逐条文件来回阻塞。
 async fn attach_file_entries(
     pool: &SqlitePool,
     store: &FileIconStore,
-    view: &mut ClipboardItemView,
+    views: &mut [ClipboardItemView],
     limit: usize,
 ) -> Result<()> {
-    let item = &view.item;
-    if item.kind != ClipboardKind::Files {
-        return Ok(());
+    struct RowPlan {
+        view: usize,
+        paths: Vec<String>,
+        types: Vec<String>,
+        single_file: bool,
     }
 
-    let mut paths: Vec<&str> = item.content.split('\n').filter(|p| !p.is_empty()).collect();
-    let single_file = paths.len() == 1;
-    paths.truncate(limit);
-    if paths.is_empty() {
-        return Ok(());
-    }
-
-    let types: Vec<&str> = item
-        .file_types
-        .as_deref()
-        .unwrap_or("")
-        .split(',')
-        .collect();
-
-    let mut entries = Vec::with_capacity(paths.len());
-    for (index, path) in paths.iter().enumerate() {
-        let (icon_path, exists, modified) =
-            resolve_file_icon_path(pool, store, path, item.file_types.as_deref(), index).await?;
-        let is_dir = types.get(index).copied() == Some("d");
-        let name = std::path::Path::new(path)
-            .file_name()
-            .and_then(|n| n.to_str())
+    let mut plans: Vec<RowPlan> = Vec::new();
+    for (view_index, view) in views.iter().enumerate() {
+        let item = &view.item;
+        if item.kind != ClipboardKind::Files {
+            continue;
+        }
+        let mut paths: Vec<String> = item
+            .content
+            .split('\n')
+            .filter(|path| !path.is_empty())
             .map(str::to_owned)
-            .unwrap_or_else(|| (*path).to_owned());
-        let file_category = FileCategory::of_path(path, is_dir);
-
-        entries.push(FileEntry {
-            path: (*path).to_owned(),
-            name,
-            is_dir,
-            file_category,
-            exists,
-            modified,
-            icon_path,
-            width: None,
-            height: None,
+            .collect();
+        let single_file = paths.len() == 1;
+        paths.truncate(limit);
+        if paths.is_empty() {
+            continue;
+        }
+        let types: Vec<String> = item
+            .file_types
+            .as_deref()
+            .unwrap_or("")
+            .split(',')
+            .map(str::to_owned)
+            .collect();
+        plans.push(RowPlan {
+            view: view_index,
+            paths,
+            types,
+            single_file,
         });
     }
+    if plans.is_empty() {
+        return Ok(());
+    }
 
-    view.file_entries = Some(entries);
-    view.files_preview_kind = Some(match view.file_entries.as_deref() {
-        Some([only])
-            if single_file && only.file_category == Some(FileCategory::Image) && only.exists =>
-        {
-            FilesPreviewKind::ImagePreview
+    let mut jobs: Vec<(&str, bool)> = Vec::new();
+    for plan in &plans {
+        for (index, path) in plan.paths.iter().enumerate() {
+            let recorded_dir = plan.types.get(index).map(String::as_str) == Some("d");
+            jobs.push((path.as_str(), recorded_dir));
         }
-        _ => FilesPreviewKind::List,
-    });
+    }
+    let mut results = resolve_file_icon_paths(pool, store, &jobs)
+        .await?
+        .into_iter();
+
+    for plan in &plans {
+        let mut entries = Vec::with_capacity(plan.paths.len());
+        for (index, path) in plan.paths.iter().enumerate() {
+            let (icon_path, exists, modified) = results.next().unwrap_or((None, false, None));
+            let is_dir = plan.types.get(index).map(String::as_str) == Some("d");
+            let name = std::path::Path::new(path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| path.clone());
+            let file_category = FileCategory::of_path(path, is_dir);
+            entries.push(FileEntry {
+                path: path.clone(),
+                name,
+                is_dir,
+                file_category,
+                exists,
+                modified,
+                icon_path,
+                width: None,
+                height: None,
+            });
+        }
+
+        let view = &mut views[plan.view];
+        view.files_preview_kind = Some(match entries.as_slice() {
+            [only]
+                if plan.single_file
+                    && only.file_category == Some(FileCategory::Image)
+                    && only.exists =>
+            {
+                FilesPreviewKind::ImagePreview
+            }
+            _ => FilesPreviewKind::List,
+        });
+        view.file_entries = Some(entries);
+    }
     Ok(())
 }
 
@@ -478,7 +539,7 @@ mod tests {
         ] {
             item.content = content;
             let mut view = view(item.clone());
-            attach_file_entries(&pool, &icons, &mut view, 1)
+            attach_file_entries(&pool, &icons, std::slice::from_mut(&mut view), 1)
                 .await
                 .unwrap();
             assert_eq!(view.file_entries.as_ref().unwrap().len(), 1);
@@ -501,7 +562,7 @@ mod tests {
         item.content = file.display().to_string();
         item.file_types = Some("f".to_owned());
         let mut view = view(item);
-        attach_file_entries(&pool, &icons, &mut view, 4)
+        attach_file_entries(&pool, &icons, std::slice::from_mut(&mut view), 4)
             .await
             .unwrap();
         let icon_path = view.file_entries.as_ref().unwrap()[0]
@@ -518,6 +579,53 @@ mod tests {
             bytes.len() >= 8 && bytes[..8] != [0, 0, 1, 0, 0, 0, 0, 0],
             "must not be an ico: {icon_path}"
         );
+    }
+
+    /// 整页批量解析：同一页的文件行共用路径检查与图标缓存，文件删除后仍保留已缓存的类型图标。
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn batched_file_entries_resolve_each_row_and_keep_cached_icon_after_delete() {
+        let temp = tempfile::tempdir().unwrap();
+        let pdf = temp.path().join("report.pdf");
+        let png = temp.path().join("shot.png");
+        std::fs::write(&pdf, b"pdf").unwrap();
+        std::fs::write(&png, crate::presenter::tests::sample_png(8, 8)).unwrap();
+        let pool = crate::db::test_support::memory_pool().await;
+        let icons = FileIconStore::for_test(temp.path().join("file-icons"));
+        let file_view = |path: &std::path::Path| {
+            let mut item = text_item(ClipboardKind::Files, false);
+            item.content = path.display().to_string();
+            item.file_types = Some("f".to_owned());
+            view(item)
+        };
+
+        let mut views = vec![file_view(&pdf), file_view(&png)];
+        attach_file_entries(&pool, &icons, &mut views, 4)
+            .await
+            .unwrap();
+
+        let pdf_entry = &views[0].file_entries.as_ref().unwrap()[0];
+        assert!(pdf_entry.exists);
+        assert!(pdf_entry.modified.is_some());
+        assert!(pdf_entry.icon_path.is_some());
+        assert_eq!(views[0].files_preview_kind, Some(FilesPreviewKind::List));
+
+        let png_entry = &views[1].file_entries.as_ref().unwrap()[0];
+        assert_eq!(png_entry.file_category, Some(FileCategory::Image));
+        assert_eq!(
+            views[1].files_preview_kind,
+            Some(FilesPreviewKind::ImagePreview)
+        );
+
+        std::fs::remove_file(&pdf).unwrap();
+        let mut gone = vec![file_view(&pdf)];
+        attach_file_entries(&pool, &icons, &mut gone, 4)
+            .await
+            .unwrap();
+        let gone_entry = &gone[0].file_entries.as_ref().unwrap()[0];
+        assert!(!gone_entry.exists);
+        assert!(gone_entry.modified.is_none());
+        assert!(gone_entry.icon_path.is_some());
     }
 
     // 只读正文开头时，摘要仍与按全文遮罩一致：密钥在开头、只在开头这段之后、区间跨过截断处、短文本。
