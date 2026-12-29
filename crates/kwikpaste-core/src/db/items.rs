@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use anyhow::Context;
 use blake3::Hasher;
 use chrono::Utc;
@@ -1090,28 +1092,43 @@ fn push_ocr_match(qb: &mut QueryBuilder<Sqlite>, keyword: &KeywordFilter) {
     qb.push(")");
 }
 
-/// 展示层仅查询布尔值，不把识别正文装入列表；短词与分页/全选共享同一谓词。
-pub(crate) async fn image_text_flags(
+/// 只返回本页有识别文字的图片，命中关键词时才取正文。`CROSS JOIN` 让 SQLite
+/// 从这一页的 id 查主键，避免从 status 索引遍历全部已识别的图片。
+pub(crate) async fn list_image_texts(
     pool: &SqlitePool,
-    id: &str,
+    ids: &[&str],
     keyword: Option<&str>,
-) -> Result<(bool, bool)> {
-    let keyword = KeywordFilter::from_keyword(keyword);
-    let mut qb = QueryBuilder::<Sqlite>::new(
-        "SELECT EXISTS(SELECT 1 FROM image_texts WHERE item_id = clipboard_items.id AND status = 'done' AND text <> ''), (",
-    );
-    if keyword == KeywordFilter::None {
-        qb.push("0");
-    } else {
-        push_ocr_match(&mut qb, &keyword);
+) -> Result<HashMap<String, Option<String>>> {
+    let mut qb = QueryBuilder::<Sqlite>::new("SELECT item_id, CASE WHEN ");
+    match KeywordFilter::from_keyword(keyword) {
+        KeywordFilter::Fts(expr) => {
+            qb.push("image_texts.rowid IN (SELECT rowid FROM image_texts_fts WHERE image_texts_fts MATCH ")
+                .push_bind(expr)
+                .push(")");
+        }
+        KeywordFilter::Like(kw) => {
+            qb.push("text LIKE ")
+                .push_bind(format!("%{kw}%"))
+                .push(" ESCAPE '\\'");
+        }
+        KeywordFilter::None => {
+            qb.push("0");
+        }
     }
-    qb.push(") FROM clipboard_items WHERE id = ")
-        .push_bind(id.to_owned());
-    Ok(qb
-        .build_query_as()
-        .fetch_one(pool)
+
+    qb.push(" THEN text END FROM json_each(")
+        .push_bind(serde_json::to_string(ids).context("failed to serialize image ids")?)
+        .push(
+            ") AS page CROSS JOIN image_texts ON item_id = page.value \
+             WHERE status = 'done' AND text <> ''",
+        );
+
+    let rows = qb
+        .build_query_as::<(String, Option<String>)>()
+        .fetch_all(pool)
         .await
-        .context("failed to read image text flags")?)
+        .context("failed to read image text for list")?;
+    Ok(rows.into_iter().collect())
 }
 
 #[cfg(test)]

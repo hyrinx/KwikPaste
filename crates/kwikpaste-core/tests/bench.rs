@@ -772,6 +772,126 @@ async fn bench_all() {
     // bench_large_text），它们自带 DB_OLD 与临时副本，可以直接单独跑。
 }
 
+/// 列表组页基准：在库副本上补齐 OCR 文本与译文并安装扩展，测一页列表补齐 OCR / 译文的开销。
+/// 单独运行：`DB_OLD=<库副本> cargo test -p kwikpaste-core --test bench --release bench_attach -- --nocapture`
+#[tokio::test]
+async fn bench_attach() {
+    let Ok(db) = std::env::var("DB_OLD") else {
+        eprintln!("DB_OLD not set; skipping");
+        return;
+    };
+    let label = std::env::var("BENCH_LABEL").unwrap_or_else(|_| "new".into());
+    std::thread::spawn(move || {
+        let tmp = std::env::temp_dir().join("kwikpaste-bench-attach");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let db_dir = tmp.join("dev").join("db");
+        std::fs::create_dir_all(&db_dir).expect("db dir");
+        let copy = db_dir.join("clipboard.db");
+        std::fs::copy(&db, &copy).expect("copy db");
+        let staged_ocr = tmp.join("ocr-staged");
+        let staged_translate = tmp.join("translate-staged");
+        std::fs::write(&staged_ocr, b"stub").expect("write ocr stub");
+        std::fs::write(&staged_translate, b"stub").expect("write translate stub");
+
+        let paths = CorePaths::new(AppEnv::Dev, tmp.clone(), tmp.join("logs"), None);
+        let rt = CoreRuntime::new().expect("runtime");
+        let info = AppInfo {
+            name: "KwikPaste",
+            identifier: "bench-attach",
+            version: semver::Version::new(2, 0, 0),
+            env: AppEnv::Dev,
+        };
+        let sink: Arc<dyn EventSink> = Arc::new(NoopSink);
+        let handle = rt.handle();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("bench runtime");
+
+        let pool = runtime.block_on(open(copy.to_str().expect("utf8 path")));
+        runtime.block_on(async {
+            sqlx::query(
+                "INSERT OR REPLACE INTO image_texts(item_id, status, text, language, attempts, created_at, updated_at) \
+                 SELECT id, 'done', 'English words in screenshot 截图识别', NULL, 1, created_at, created_at \
+                 FROM clipboard_items WHERE kind = 'image'",
+            )
+            .execute(&pool)
+            .await
+            .expect("seed image texts");
+            sqlx::query(
+                "INSERT OR REPLACE INTO item_translations(item_id, source_hash, text, source_lang, target_lang, provider, created_at, updated_at) \
+                 SELECT id, content_hash, '译文预览内容', 'en', 'zh-Hans', 'bench', created_at, created_at \
+                 FROM clipboard_items WHERE kind IN ('text', 'html')",
+            )
+            .execute(&pool)
+            .await
+            .expect("seed translations");
+            pool.close().await;
+        });
+
+        let core = runtime
+            .block_on(Core::start(
+                info,
+                paths,
+                CoreOptions::default(),
+                sink,
+                handle,
+            ))
+            .expect("start core");
+        runtime
+            .block_on(core.install_extension(
+                "ocr",
+                "1.0.0",
+                kwikpaste_core::extensions::OCR_PROTOCOL,
+                &staged_ocr,
+            ))
+            .expect("install ocr");
+        runtime
+            .block_on(core.install_extension(
+                "translate",
+                "1.0.0",
+                kwikpaste_core::extensions::TRANSLATE_PROTOCOL,
+                &staged_translate,
+            ))
+            .expect("install translate");
+
+        for (name, group, keyword) in [
+            ("attach list All", ClipboardGroupFilter::All, None),
+            ("attach list Image", ClipboardGroupFilter::Image, None),
+            (
+                "attach list Image+kw",
+                ClipboardGroupFilter::Image,
+                Some("English"),
+            ),
+            ("attach list Text", ClipboardGroupFilter::Text, None),
+        ] {
+            let q = ClipboardItemQuery {
+                group: Some(group),
+                keyword: keyword.map(str::to_owned),
+                limit: 30,
+                ..ClipboardItemQuery::default()
+            };
+            let rows = runtime
+                .block_on(core.list_items(q.clone()))
+                .expect("list")
+                .list
+                .len();
+            let (min, median, max) = runtime.block_on(bench_stats(|| async {
+                let _ = core.list_items(q.clone()).await.expect("list");
+            }));
+            println!(
+                "[{label}] {name:26} rows={rows:<3} min={min:.3}ms median={median:.3}ms max={max:.3}ms"
+            );
+        }
+        drop(core);
+        drop(runtime);
+        drop(rt);
+        let _ = std::fs::remove_dir_all(&tmp);
+    })
+    .join()
+    .expect("attach bench thread");
+}
+
 /// 多选合并基准：在库副本上选「文本」分类前 N 条合并，测 `Core::merge_selection`。
 /// 单独运行：`DB_OLD=<库副本> cargo test -p kwikpaste-core --test bench --release bench_selection -- --nocapture`
 #[tokio::test]
