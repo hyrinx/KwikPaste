@@ -787,7 +787,7 @@ impl Preferences {
         Some(core_host::core(cx)?.paths().config_dir().ok()?.join(file))
     }
 
-    /// 仅在自定义 WAV 文件缺失时返回置灰说明（导入时路径 + 失效提示）；正常状态不展示路径。
+    /// 仅在自定义 WAV 文件缺失时返回置灰说明；不展示文件路径。
     pub(super) fn custom_sound_missing_description(
         &self,
         paste: bool,
@@ -797,27 +797,10 @@ impl Preferences {
         if path.is_file() {
             return None;
         }
-        let displayed = if paste {
-            self.settings
-                .clipboard
-                .feedback
-                .paste_sound_source
-                .as_deref()
-        } else {
-            self.settings
-                .clipboard
-                .feedback
-                .copy_sound_source
-                .as_deref()
-        }
-        .filter(|source| !source.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| path.to_string_lossy().into_owned());
         let section = if paste { "paste" } else { "copy" };
-        let missing = i18n::t(&format!(
+        Some(i18n::t(&format!(
             "preferences:schema.settings.{section}.sound.custom.missing"
-        ));
-        Some(format!("{displayed} · {missing}").into())
+        )))
     }
 
     fn sound_volume_percent(&self, paste: bool, cx: &App) -> u8 {
@@ -864,28 +847,6 @@ impl Preferences {
         } else {
             self.settings.clipboard.feedback.copy_sound_file.is_some()
         }
-    }
-
-    /// 标题下方的音源文件名：优先导入时的原始文件名，缺省退回私有化文件名。
-    pub(super) fn custom_sound_filename(&self, paste: bool) -> Option<gpui::SharedString> {
-        let feedback = &self.settings.clipboard.feedback;
-        let (source, file) = if paste {
-            (
-                feedback.paste_sound_source.as_deref(),
-                feedback.paste_sound_file.as_deref(),
-            )
-        } else {
-            (
-                feedback.copy_sound_source.as_deref(),
-                feedback.copy_sound_file.as_deref(),
-            )
-        };
-        let name = source
-            .and_then(|source| std::path::Path::new(source).file_name())
-            .and_then(|name| name.to_str())
-            .filter(|name| !name.is_empty())
-            .or(file)?;
-        Some(name.to_owned().into())
     }
 
     /// 删除自定义 WAV：移除私有化文件、清空配置，并在音色仍为自定义时回退到经典音。

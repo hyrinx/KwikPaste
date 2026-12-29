@@ -777,17 +777,11 @@ impl Preferences {
         }
         let sound_row = matches!(setting.id, "copy.sound.custom" | "paste.sound.custom");
         let paste_sound = setting.id == "paste.sound.custom";
-        let missing_sound_path = if sound_row {
-            self.custom_sound_missing_description(paste_sound, cx)
-        } else {
-            None
-        };
         if sound_row {
-            description = if missing_sound_path.is_some() {
-                "".into()
-            } else {
-                self.custom_sound_filename(paste_sound).unwrap_or_default()
-            };
+            description = self
+                .custom_sound_missing_description(paste_sound, cx)
+                .unwrap_or_default()
+                .into();
         }
         let path = setting.path;
         let settings_json = values::to_json(&self.settings);
@@ -1036,16 +1030,7 @@ impl Preferences {
             Control::SourceAppMerge => true,
             _ => setting.control.full_width(),
         };
-        let header = row_label(title, description, tokens)
-            .when_some(missing_sound_path, |label, path| {
-                label.child(
-                    div()
-                        .kp_text(TextSize::Xs)
-                        .text_color(tokens.text.disabled)
-                        .child(path),
-                )
-            })
-            .when(full_width, |label| label.w_full());
+        let header = row_label(title, description, tokens).when(full_width, |label| label.w_full());
         let label = if matches!(setting.control, Control::AppExclusion) {
             div()
                 .flex()
