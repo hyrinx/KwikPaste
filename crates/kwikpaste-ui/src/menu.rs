@@ -636,7 +636,7 @@ fn menu_calendar_panel(source: &MenuCalendar, window: &mut Window, cx: &mut App)
         });
 
     let drag_overlay = drag_rect.map(|rect| {
-        let mut quad = gpui::fill(rect, tokens.accent.solid.opacity(0.12))
+        let mut quad = gpui::fill(rect, theme::selection_tint(tokens.accent.solid))
             .corner_radii(theme::radius::SM.to_pixels(window.rem_size()));
         quad.border_widths = gpui::Edges::all(px(1.));
         quad.border_color = tokens.accent.solid;

@@ -575,10 +575,7 @@ fn tag_palette(env: &CardEnv, kind: TagKind) -> KindTag {
         return tag_default_palette(env.components, kind);
     };
 
-    KindTag {
-        background: custom.opacity(0.12),
-        foreground: custom,
-    }
+    kwikpaste_ui::theme::kind_tag(custom)
 }
 
 /// 类型标签：语义子类型与文件分类都画成淡色底的彩色文字胶囊；

@@ -221,11 +221,27 @@ fn material_wallpaper(s: &super::semantic::SemanticTokens) -> Hsla {
     s.surface.window.blend(s.hues.blue_6.opacity(0.35))
 }
 
-fn kind_tag(foreground: Hsla) -> KindTag {
+/// 由前景色生成标签淡色底（自定义分类/类型标签色也走这里，tint 收敛进 theme）。
+pub fn kind_tag(foreground: Hsla) -> KindTag {
     KindTag {
         background: foreground.opacity(0.12),
         foreground,
     }
+}
+
+/// 标签底色上的 hover 加深（类型筛选 tile 等浅反馈）。
+pub fn tag_hover(background: Hsla) -> Hsla {
+    background.opacity(0.2)
+}
+
+/// 标签底色上的 hover 重反馈（关闭按钮这类小目标）。
+pub fn tag_hover_strong(background: Hsla) -> Hsla {
+    background.opacity(0.25)
+}
+
+/// 框选 / 拖拽覆盖层的填充色：强调色打淡底。
+pub fn selection_tint(base: Hsla) -> Hsla {
+    base.opacity(0.12)
 }
 
 /// 由角色语义 token 生成组件状态，避免视图临时拼接透明度。

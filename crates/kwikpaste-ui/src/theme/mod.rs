@@ -15,6 +15,7 @@ use gpui::{App, Global, Hsla, Window, WindowAppearance, px};
 use gpui_component::{Theme, ThemeMode};
 
 use components::ComponentTokens;
+pub use components::{kind_tag, selection_tint, tag_hover, tag_hover_strong};
 pub use css_color::css_color;
 pub use palette::{MATERIAL_FROSTED_ALPHA, MATERIAL_MICA_ALPHA, MaterialKind};
 pub use semantic::SemanticTokens;

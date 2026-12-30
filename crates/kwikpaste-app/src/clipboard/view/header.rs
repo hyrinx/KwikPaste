@@ -283,7 +283,8 @@ fn type_palette(
 ) -> (gpui::Hsla, gpui::Hsla) {
     let default = tag_default_palette(theme::components(cx), kind);
     if let Some(custom) = settings.color(kind).and_then(theme::css_color) {
-        return (custom.opacity(0.12), custom);
+        let tag = theme::kind_tag(custom);
+        return (tag.background, tag.foreground);
     }
     (default.background, default.foreground)
 }
@@ -1051,7 +1052,7 @@ impl Header {
                     .justify_center()
                     .rounded_full()
                     .cursor_pointer()
-                    .hover(|style| style.bg(background.opacity(0.25)))
+                    .hover(|style| style.bg(theme::tag_hover_strong(background)))
                     .child(Icon::new(IconName::Close).size(space(3.)))
                     .on_click(cx.listener(move |header, _, _, cx| {
                         header.change_filters(|filters| filters.toggle_type(kind), cx);
@@ -1112,7 +1113,7 @@ impl Header {
                 } else {
                     foreground.opacity(0.)
                 })
-                .hover(|style| style.bg(background.opacity(0.2)))
+                .hover(|style| style.bg(theme::tag_hover(background)))
                 .on_click(cx.listener(move |header, _, _, cx| {
                     // 框选拖动松手的那次 click 已经在拖动里处理过，不能当作取消。
                     if header.suppress_tile_click {
@@ -1175,7 +1176,7 @@ impl Header {
                                 window,
                             );
                             if let Some(rect) = band {
-                                let mut quad = gpui::fill(rect, accent.opacity(0.12))
+                                let mut quad = gpui::fill(rect, theme::selection_tint(accent))
                                     .corner_radii(theme::radius::SM.to_pixels(window.rem_size()));
                                 quad.border_widths = gpui::Edges::all(px(1.));
                                 quad.border_color = accent;

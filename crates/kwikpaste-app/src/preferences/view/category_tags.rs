@@ -76,7 +76,10 @@ impl Preferences {
                 .color(kind)
                 .and_then(theme::css_color)
             {
-                Some(custom) => (custom.opacity(0.12), custom),
+                Some(custom) => {
+                    let tag = theme::kind_tag(custom);
+                    (tag.background, tag.foreground)
+                }
                 None => (default.background, default.foreground),
             };
             let bg = if plain { theme::transparent() } else { bg };
