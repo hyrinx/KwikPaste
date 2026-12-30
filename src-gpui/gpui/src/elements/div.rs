@@ -657,9 +657,9 @@ impl Interactivity {
         });
     }
 
-    /// On drag initiation, this callback will be used to create a new view to render the dragged
-    /// value for a drag and drop operation, additionally receiving the source element's bounds at
-    /// drag start so the preview can mirror the source's size.
+    /// [kwikpaste patch 0010] On drag initiation, this callback will be used to create a new view
+    /// to render the dragged value for a drag and drop operation, additionally receiving the
+    /// source element's bounds at drag start so the preview can mirror the source's size.
     /// The imperative API equivalent to [`StatefulInteractiveElement::on_drag_with_bounds`].
     ///
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
@@ -1706,9 +1706,9 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
-    /// On drag initiation, this callback will be used to create a new view to render the dragged
-    /// value for a drag and drop operation, additionally receiving the source element's bounds at
-    /// drag start so the preview can mirror the source's size.
+    /// [kwikpaste patch 0010] On drag initiation, this callback will be used to create a new view
+    /// to render the dragged value for a drag and drop operation, additionally receiving the
+    /// source element's bounds at drag start so the preview can mirror the source's size.
     /// The callback receives the source bounds, then the offset of triggering click from the origin
     /// of parent element.
     /// The fluent API equivalent to [`Interactivity::on_drag_with_bounds`].

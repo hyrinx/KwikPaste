@@ -33,7 +33,8 @@
         "0006-open-window-sync.diff",
         "0007-public-load-internal.diff",
         "0008-keep-scroll-anchor-after-layout.diff",
-        "0009-path-prompt-file-types.diff"
+        "0009-path-prompt-file-types.diff",
+        "0010-on-drag-with-bounds.diff"
       ],
       "sha256": "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
       "version": "0.3.0",
