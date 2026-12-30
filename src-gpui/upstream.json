@@ -16,7 +16,8 @@
         "0001-ime-shared-application-before-keyboard-layout.diff",
         "0004-panel-cannot-become-main.diff",
         "0005-image-format-features.diff",
-        "0006-path-prompt-file-types.diff"
+        "0006-path-prompt-file-types.diff",
+        "0007-rust-196-map-or-default.diff"
       ],
       "sha256": "c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd",
       "version": "0.3.0",

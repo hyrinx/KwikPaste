@@ -236,7 +236,7 @@ impl MacPlatform {
         // [kwikpaste patch M0001] AppKit must initialize before querying the input source.
         // Otherwise MacKeyboardLayout can observe no candidate input source (zed#62661).
         unsafe {
-            let _: id = msg_send![APP_CLASS, sharedApplication];
+            let _: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
         }
         if std::env::var_os("KWIKPASTE_SELFTEST").is_some() {
             log::warn!("macOS IME init order: sharedApplication -> MacKeyboardLayout");

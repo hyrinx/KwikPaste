@@ -104,7 +104,7 @@ pub enum UserTabbingPreference {
 #[ctor(unsafe)]
 unsafe fn build_classes() {
     unsafe {
-        WINDOW_CLASS = build_window_class(c"GPUIWindow", class!(NSWindow));
+        WINDOW_CLASS = build_window_class(c"GPUIWindow", class!(NSWindow), yes);
         // [kwikpaste patch M0004] Popup panels must never become the application's main window.
         PANEL_CLASS = build_window_class(c"GPUIPanel", class!(NSPanel), no);
         VIEW_CLASS = {
@@ -417,7 +417,7 @@ pub(crate) unsafe fn set_active_window_cursor_style(style: CursorStyle) {
 unsafe fn build_window_class(
     name: &CStr,
     superclass: &AnyClass,
-    can_become_main_window: extern "C" fn(_, Sel) -> Bool,
+    can_become_main_window: extern "C" fn(&AnyObject, Sel) -> Bool,
 ) -> *const AnyClass {
     unsafe {
         let mut decl = ClassBuilder::new(name, superclass).unwrap();
@@ -932,7 +932,8 @@ impl MacWindowState {
         let screen_frame = self
             .native_window()
             .screen()
-            .map_or_default(|screen| screen.visibleFrame());
+            .map(|screen| screen.visibleFrame())
+            .unwrap_or_default();
         bounds.size == rect_to_size(screen_frame)
     }
 
@@ -993,7 +994,8 @@ impl MacWindowState {
         let NSSize { width, height } = self
             .native_window()
             .contentView()
-            .map_or_default(|view| view.frame().size);
+            .map(|view| view.frame().size)
+            .unwrap_or_default();
         size(px(width as f32), px(height as f32))
     }
 
@@ -1104,7 +1106,8 @@ impl MacWindow {
             let target_screen = target_screen.or_else(|| NSScreen::mainScreen(marker));
             let screen_frame = target_screen
                 .as_ref()
-                .map_or_default(|screen| screen.frame());
+                .map(|screen| screen.frame())
+                .unwrap_or_default();
 
             let window_rect = NSRect::new(
                 NSPoint::new(
