@@ -22,6 +22,9 @@ use crate::{
     theme::{self, TextSize, space},
 };
 
+/// 勾选状态变化的回调；回调用 `&mut App` 刷新窗口。
+type ConfirmCheck = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
 /// 确认框的内容。
 #[derive(Clone, Debug)]
 pub struct ConfirmSpec {
@@ -94,7 +97,7 @@ pub fn confirm(spec: ConfirmSpec, window: &mut Window, cx: &mut App) -> oneshot:
             Rc::new(move |new_checked: bool, _: &mut Window, cx: &mut App| {
                 checked.set(new_checked);
                 cx.refresh_windows();
-            }) as Rc<dyn Fn(bool, &mut Window, &mut App)>
+            }) as ConfirmCheck
         });
         let body = ConfirmBody {
             spec: spec.clone(),
@@ -136,7 +139,7 @@ pub struct ConfirmBody {
     cancel_text: SharedString,
     answer: Option<Answer>,
     checked: bool,
-    on_check: Option<Rc<dyn Fn(bool, &mut Window, &mut App)>>,
+    on_check: Option<ConfirmCheck>,
 }
 
 impl ConfirmBody {

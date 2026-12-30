@@ -119,7 +119,7 @@ fn purge_menu_entry(entity: WeakEntity<Preferences>, request: PurgeRequest) -> M
                 return;
             };
             let request = request.clone();
-            let _ = entity.update(cx, |this, cx| {
+            entity.update(cx, |this, cx| {
                 this.request_purge_source_apps(request, window, cx);
             });
         },
@@ -566,7 +566,7 @@ impl Preferences {
                                             let Some(entity) = detach_entity.upgrade() else {
                                                 return;
                                             };
-                                            let _ = entity.update(cx, |this, cx| {
+                                            entity.update(cx, |this, cx| {
                                                 this.detach_source_app(detach_id.clone(), cx);
                                             });
                                         },

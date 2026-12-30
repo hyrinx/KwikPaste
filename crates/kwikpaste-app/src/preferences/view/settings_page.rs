@@ -779,8 +779,7 @@ impl Preferences {
         if sound_row {
             description = self
                 .custom_sound_missing_description(paste_sound, cx)
-                .unwrap_or_default()
-                .into();
+                .unwrap_or_default();
         }
         let path = setting.path;
         let settings_json = values::to_json(&self.settings);

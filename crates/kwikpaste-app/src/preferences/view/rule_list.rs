@@ -70,6 +70,13 @@ pub(super) fn remove_rule<T: RuleItem>(rules: &mut Vec<T>, id: &str) -> bool {
     rules.len() != before
 }
 
+/// 行内开关状态变更回调。
+pub(super) type RuleToggleHandler = Box<dyn Fn(bool, &mut App)>;
+/// 行内编辑按钮回调。
+pub(super) type RuleEditHandler = Box<dyn Fn(&mut Window, &mut App)>;
+/// 规则弹框左下角额外按钮回调。
+pub(super) type RuleFooterHandler = Box<dyn Fn(&mut Window, &mut App) -> gpui::AnyElement>;
+
 /// 规则列表一行的内容与回调。
 pub(super) struct RuleRow {
     /// 控件 ElementId 前缀，避免不同列表的 id 冲突。
@@ -78,8 +85,8 @@ pub(super) struct RuleRow {
     pub(super) title: gpui::SharedString,
     pub(super) subtitle: gpui::SharedString,
     pub(super) enabled: bool,
-    pub(super) on_toggle: Box<dyn Fn(bool, &mut App)>,
-    pub(super) on_edit: Box<dyn Fn(&mut Window, &mut App)>,
+    pub(super) on_toggle: RuleToggleHandler,
+    pub(super) on_edit: RuleEditHandler,
     pub(super) on_delete: Box<dyn Fn(&mut App)>,
 }
 
@@ -179,7 +186,7 @@ pub(super) fn run_rule_dialog<E, T>(
     title: gpui::SharedString,
     editor: gpui::Entity<E>,
     validate: impl Fn(&mut E, &mut Context<E>) -> bool + 'static,
-    footer_extra: Option<Box<dyn Fn(&mut Window, &mut App) -> gpui::AnyElement>>,
+    footer_extra: Option<RuleFooterHandler>,
     to_rule: impl Fn(&E, &App) -> T + 'static,
     save: impl FnOnce(&mut Preferences, T, &mut Context<Preferences>) + 'static,
     window: &mut Window,

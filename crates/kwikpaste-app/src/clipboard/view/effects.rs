@@ -83,6 +83,7 @@ impl RowAnimations {
     }
 
     /// 滚动、拖动或减少动画时跳过状态表；首帧命中图片缓存时不播入场。
+    #[allow(clippy::too_many_arguments)]
     pub fn sample(
         &mut self,
         id: &Arc<str>,

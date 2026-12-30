@@ -836,8 +836,10 @@ mod tests {
 
     #[test]
     fn legacy_preserve_open_selection_migrates_to_remember_filter_switch() {
-        let mut window = crate::settings::Window::default();
-        window.select_range_on_open = crate::settings::WindowOpenRangeSelection::Preserve;
+        let mut window = crate::settings::Window {
+            select_range_on_open: crate::settings::WindowOpenRangeSelection::Preserve,
+            ..Default::default()
+        };
         window.normalize_open_selection();
 
         assert!(window.remember_filter_on_open);

@@ -232,12 +232,11 @@ pub(super) fn migrate_group_bar_cursor(raw: &mut Value) {
     for key in LEGACY_FLAGS {
         window.remove(key);
     }
-    if !window.contains_key("groupBarMigrated") {
-        if let Ok(cursor) =
+    if !window.contains_key("groupBarMigrated")
+        && let Ok(cursor) =
             serde_json::to_value(super::model::GroupBarMigration::from_done_count(known))
-        {
-            window.insert("groupBarMigrated".to_owned(), cursor);
-        }
+    {
+        window.insert("groupBarMigrated".to_owned(), cursor);
     }
 }
 

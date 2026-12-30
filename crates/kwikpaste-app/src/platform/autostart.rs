@@ -223,7 +223,7 @@ pub fn set_run_as_admin(cx: &mut App, checked: bool) {
             .spawn(async move { launch_with_uac(&exe, &args) });
         cx.spawn(async move |cx| {
             let launched = outcome.await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 if launched {
                     cx.quit();
                     return;
@@ -253,7 +253,7 @@ pub fn set_run_as_admin_async<T: 'static>(
     entity: gpui::WeakEntity<T>,
 ) {
     cx.spawn(async move |cx| {
-        let _ = cx.update(|cx| set_run_as_admin(cx, checked));
+        cx.update(|cx| set_run_as_admin(cx, checked));
         let mut state = registered_state();
         if checked && !state.1 {
             for _ in 0..100 {

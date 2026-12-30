@@ -820,12 +820,11 @@ impl Preferences {
 
     /// 删除自定义 WAV：移除私有化文件、清空配置，并在音色仍为自定义时回退到经典音。
     pub(super) fn delete_custom_sound(&mut self, paste: bool, cx: &mut Context<Self>) {
-        if let Some(path) = self.custom_sound_path(paste, cx) {
-            if let Err(error) = std::fs::remove_file(&path)
-                && error.kind() != std::io::ErrorKind::NotFound
-            {
-                log::warn!("custom sound removal failed: {error:#}");
-            }
+        if let Some(path) = self.custom_sound_path(paste, cx)
+            && let Err(error) = std::fs::remove_file(&path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            log::warn!("custom sound removal failed: {error:#}");
         }
         let (tone, tone_key, file_key, source_key) = if paste {
             (
@@ -911,7 +910,7 @@ impl Preferences {
                             values::patch(source_path.path(), json!(source)),
                         );
                         if let Some(entity) = entity.upgrade() {
-                            let _ = entity.update(cx, |this, cx| this.apply_patch(patch, cx));
+                            entity.update(cx, |this, cx| this.apply_patch(patch, cx));
                         }
                     }
                     Err(err) => {

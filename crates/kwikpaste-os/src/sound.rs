@@ -23,6 +23,10 @@ fn tone_wav(tone: CopySoundTone) -> &'static [u8] {
     }
 }
 
+/// 静音提示音缓存：音色、音量、导入的自定义 WAV 与缩放后的副本。
+#[cfg(target_os = "windows")]
+type CopySoundCache = (CopySoundTone, u8, Option<Vec<u8>>, Vec<u8>);
+
 /// 异步播放一次复制提示音；静音直接返回，失败只记日志。
 ///
 /// `SND_ASYNC` 播放期间系统一直读这段内存，所以缩放后的副本存在静态里，
@@ -33,7 +37,7 @@ pub fn play_copy(tone: CopySoundTone, volume_percent: u8, custom_wav: Option<Vec
     use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
     use windows::core::PCWSTR;
 
-    static SCALED: Mutex<Option<(CopySoundTone, u8, Option<Vec<u8>>, Vec<u8>)>> = Mutex::new(None);
+    static SCALED: Mutex<Option<CopySoundCache>> = Mutex::new(None);
 
     let volume_percent = volume_percent.min(100);
     if volume_percent == 0 {

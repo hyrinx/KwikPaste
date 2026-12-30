@@ -1032,16 +1032,16 @@ fn run_step(
                 let line = if spans.is_empty() {
                     format!("{}: no images decoded", probe.label)
                 } else {
+                    let min = spans.first().copied().unwrap_or_default();
+                    let median = spans.get(spans.len() / 2).copied().unwrap_or_default();
+                    let max = spans.last().copied().unwrap_or_default();
                     format!(
-                        "{}: n={} w={}x{} min={:.2} ms median={:.2} ms p95={:.2} ms max={:.2} ms total={:.2} ms",
+                        "{}: n={} w={}x{} min={min:.2} ms median={median:.2} ms p95={:.2} ms max={max:.2} ms total={:.2} ms",
                         probe.label,
                         spans.len(),
                         probe.width,
                         probe.height,
-                        spans[0],
-                        spans[spans.len() / 2],
                         percentile(&spans, 95.),
-                        spans[spans.len() - 1],
                         spans.iter().sum::<f64>()
                     )
                 };

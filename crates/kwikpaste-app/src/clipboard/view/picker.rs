@@ -160,6 +160,9 @@ pub enum PickerView {
     Kaomoji(Entity<KaomojiView>),
 }
 
+/// 选择器事件订阅回调。
+type PickerEventFn<C> = Rc<dyn Fn(&mut C, PickerEvent, &mut Window, &mut Context<C>)>;
+
 impl PickerView {
     /// 按页面构造视图，路径由宿主的数据目录派生。
     pub fn new<C: 'static>(
@@ -200,7 +203,7 @@ impl PickerView {
         &self,
         window: &mut Window,
         cx: &mut Context<C>,
-        on_event: Rc<dyn Fn(&mut C, PickerEvent, &mut Window, &mut Context<C>)>,
+        on_event: PickerEventFn<C>,
     ) -> Subscription {
         match self {
             Self::Emoji(view) => {
@@ -291,6 +294,8 @@ impl PickerView {
         }
     }
 
+    /// 借用视图渲染成任意元素（不消费自身，便于按 enum 分支选择渲染）。
+    #[allow(clippy::wrong_self_convention)]
     pub fn into_any_element(&self) -> AnyElement {
         match self {
             Self::Emoji(view) => view.clone().into_any_element(),

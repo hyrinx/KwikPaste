@@ -458,6 +458,7 @@ fn is_wetype_origin(item: &ListItem) -> bool {
         .is_some_and(|id| id.starts_with("wetype:"))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn meta(
     env: &CardEnv,
     item: &ListItem,

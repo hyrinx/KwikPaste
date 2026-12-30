@@ -160,6 +160,7 @@ impl Submenu {
 
 type DatesHandler = Rc<dyn Fn(&[NaiveDate], &mut Window, &mut App)>;
 type MonthLabel = Rc<dyn Fn(i32, u32) -> SharedString>;
+type CalendarCells = Rc<RefCell<Vec<(NaiveDate, Bounds<Pixels>)>>>;
 
 /// 紧凑月历：点选或按住拖动框选多个日期（今天以后不可选），每次选择变化后通知 `on_select`。
 #[derive(Clone)]
@@ -178,7 +179,7 @@ pub struct MenuCalendar {
     /// 框选拖动状态；`None` 表示没有在拖。
     drag: Rc<RefCell<Option<CalendarDrag>>>,
     /// 所选日期格在窗口里的边界，框选命中测试用。
-    cell_bounds: Rc<RefCell<Vec<(NaiveDate, Bounds<Pixels>)>>>,
+    cell_bounds: CalendarCells,
     /// 月历内容区边界；框选监听只响应该区域内的按下。
     grid_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
 }
@@ -524,16 +525,23 @@ fn menu_calendar_panel(source: &MenuCalendar, window: &mut Window, cx: &mut App)
         .child(nav_button(IconName::ChevronRight, next_label, can_next, 1));
 
     let weekday_start = first_day_of_week.num_days_from_monday() as usize;
-    let weekday_row = div().flex().children((0..7).map(|column| {
-        div()
-            .flex()
-            .size(CALENDAR_CELL)
-            .items_center()
-            .justify_center()
-            .kp_text(TextSize::Xs)
-            .text_color(tokens.text.muted)
-            .child(weekdays[(weekday_start + column) % 7].clone())
-    }));
+    let weekday_row = div().flex().children(
+        weekdays
+            .iter()
+            .cycle()
+            .skip(weekday_start)
+            .take(7)
+            .map(|weekday| {
+                div()
+                    .flex()
+                    .size(CALENDAR_CELL)
+                    .items_center()
+                    .justify_center()
+                    .kp_text(TextSize::Xs)
+                    .text_color(tokens.text.muted)
+                    .child(weekday.clone())
+            }),
+    );
 
     let drag_rect = source
         .drag
@@ -715,7 +723,12 @@ fn month_cells(year: i32, month: u32, first_day_of_week: Weekday) -> Vec<[Option
     let mut rows = vec![[None; 7]; weeks];
     for day in 0..days {
         let slot = (offset + day) as usize;
-        rows[slot / 7][slot % 7] = first.checked_add_days(Days::new(day as u64));
+        if let Some(cell) = rows
+            .get_mut(slot / 7)
+            .and_then(|row| row.get_mut(slot % 7))
+        {
+            *cell = first.checked_add_days(Days::new(day as u64));
+        }
     }
     rows
 }

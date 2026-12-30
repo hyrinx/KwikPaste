@@ -206,6 +206,7 @@ pub fn indicator_with_duration(
 type IndicatorState = Option<(u64, Glide)>;
 
 /// 按本帧的目标矩形推进滑动状态；目标缺失时清空历史，再次出现直接落位。
+#[allow(clippy::too_many_arguments)]
 fn advance_indicator(
     id: &ElementId,
     duration: Duration,

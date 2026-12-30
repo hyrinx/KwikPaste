@@ -774,10 +774,10 @@ impl ClipboardPanel {
         }
 
         // 离开的页面清掉它自己的查询词（搜索框的文字留给下一个页面）。
-        if let Some(previous) = previous {
-            if let Some(view) = self.pickers.get(previous) {
-                view.set_query("", cx);
-            }
+        if let Some(previous) = previous
+            && let Some(view) = self.pickers.get(previous)
+        {
+            view.set_query("", cx);
         }
 
         let keyword = self.header.read(cx).input().value(cx).trim().to_string();
