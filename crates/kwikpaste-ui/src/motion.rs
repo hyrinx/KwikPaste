@@ -540,9 +540,9 @@ mod tests {
 
     #[test]
     fn scroll_glide_settles_exactly_and_yields_to_manual_scroll() {
-        let start = Instant::now();
         let duration = motion::EXIT;
         let mut glide = ScrollGlide::start(0., 1000., duration);
+        let start = Instant::now();
         assert!(glide.active());
 
         let mut at = 0.;
