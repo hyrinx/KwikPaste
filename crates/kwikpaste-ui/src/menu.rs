@@ -723,10 +723,7 @@ fn month_cells(year: i32, month: u32, first_day_of_week: Weekday) -> Vec<[Option
     let mut rows = vec![[None; 7]; weeks];
     for day in 0..days {
         let slot = (offset + day) as usize;
-        if let Some(cell) = rows
-            .get_mut(slot / 7)
-            .and_then(|row| row.get_mut(slot % 7))
-        {
+        if let Some(cell) = rows.get_mut(slot / 7).and_then(|row| row.get_mut(slot % 7)) {
             *cell = first.checked_add_days(Days::new(day as u64));
         }
     }

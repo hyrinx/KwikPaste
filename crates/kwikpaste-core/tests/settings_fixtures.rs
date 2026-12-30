@@ -212,6 +212,22 @@ fn every_known_value_survives_loading() {
                 continue;
             }
 
+            // 旧版 `preserve` 已收敛为「记住打开时的筛选」开关，归一化为 `all`。
+            let moved = matches!(
+                path.as_str(),
+                "clipboard.window.selectRangeOnOpen"
+                    | "clipboard.window.selectCategoryOnOpen"
+                    | "clipboard.window.selectGroupOnOpen"
+            );
+            if moved && value == "preserve" {
+                assert_eq!(
+                    loaded.pointer(&pointer(&path)),
+                    Some(&Value::from("all")),
+                    "{name}: {path}"
+                );
+                continue;
+            }
+
             assert_eq!(
                 loaded.pointer(&pointer(&path)),
                 Some(&value),
@@ -247,6 +263,8 @@ fn customized_settings_round_trip_exactly() {
     expected["clipboard"]["content"]["hideFavoritesInAll"] = Value::Bool(false);
     expected["clipboard"]["content"]["pasteThenHideWindow"] = Value::Bool(true);
     expected["clipboard"]["content"]["pasteImageAsFile"] = Value::Bool(true);
+    // 打开时自动粘贴上一次的剪贴板内容，旧夹具未写，读取后补当前默认关闭。
+    expected["clipboard"]["content"]["restoreLastOnEmpty"] = Value::Bool(false);
     // 旧夹具的分散鼠标设置迁移成统一绑定表，旧键不再写回。
     expected["clipboard"]["content"]
         .as_object_mut()
@@ -278,19 +296,26 @@ fn customized_settings_round_trip_exactly() {
     expected["clipboard"]["capture"]["mergeLinesAppIds"] = Value::Array(Vec::new());
     expected["clipboard"]["categoryTags"] = serde_json::json!({"plain": [], "colors": {}});
     expected["clipboard"]["preview"]["gap"] = Value::from(28);
-    expected["clipboard"]["window"]["groupBar"] = serde_json::json!([
-        "favorite", "text", "image", "files", "link", "video", "document", "cloud"
-    ]);
-    expected["clipboard"]["window"]["groupBarKnowsLink"] = Value::Bool(true);
-    expected["clipboard"]["window"]["groupBarKnowsVideo"] = Value::Bool(true);
-    expected["clipboard"]["window"]["groupBarKnowsDocument"] = Value::Bool(true);
-    expected["clipboard"]["window"]["groupBarKnowsCloud"] = Value::Bool(true);
+    // 旧版无分组栏配置，读取后补 DEFAULTS；迁移游标落在完成的最终阶段。
+    expected["clipboard"]["window"]["groupBar"] =
+        serde_json::json!(["text", "image", "link", "email"]);
+    expected["clipboard"]["window"]["groupBarMigrated"] = Value::from("done");
+    expected["clipboard"]["window"]["rememberFilterOnOpen"] = Value::Bool(false);
     expected["clipboard"]["window"]["smoothScroll"] = Value::from("standard");
     expected["symbols"]["emoji"]["cellStroke"] = Value::from("strong");
     expected["appearance"]["preferencesSidebarCollapsed"] = Value::from(false);
     expected["appearance"]["textSize"] = Value::from("standard");
     expected["appearance"]["motion"] = Value::from("followSystem");
     expected["general"]["offlineMode"] = Value::from(false);
+    // 开机自启与管理员权限改为平台侧配置，不再作为设置持久化，读取时忽略。
+    expected["general"]
+        .as_object_mut()
+        .unwrap()
+        .remove("autoStart");
+    expected["general"]
+        .as_object_mut()
+        .unwrap()
+        .remove("runAsAdmin");
     expected["sync"]["remote"] = serde_json::json!({
         "enabled": false, "text": true, "image": true, "settings": true, "writeClipboard": true,
         "imageQuality": "high", "maxImageMb": 20, "fullHistory": false
