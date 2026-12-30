@@ -960,10 +960,8 @@ fn push_filter_clauses(
         Some(ClipboardGroupFilter::Files) => {
             // 文件分组只包含多文件（files）、单目录（directory）与未细分的单文件（NULL）；
             // 图片 / 视频 / 文档及各细分单文件子类型按 sub_kind 互斥，由各自分类查询。
-            const FILE_GROUP_SUB_KINDS: [ClipboardSubKind; 2] = [
-                ClipboardSubKind::Files,
-                ClipboardSubKind::Directory,
-            ];
+            const FILE_GROUP_SUB_KINDS: [ClipboardSubKind; 2] =
+                [ClipboardSubKind::Files, ClipboardSubKind::Directory];
             qb.push(" AND clipboard_items.kind = 'files' AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind IN (");
             for (index, sub_kind) in FILE_GROUP_SUB_KINDS.into_iter().enumerate() {
                 if index > 0 {
