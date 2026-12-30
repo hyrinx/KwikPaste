@@ -79,6 +79,22 @@ pub enum IconName {
     GroupVideo,
     /// 分组栏“文本”。
     GroupText,
+    /// 分组栏“颜色”。
+    GroupColor,
+    /// 分组栏“路径”。
+    GroupPath,
+    /// 分组栏“音频”。
+    GroupAudio,
+    /// 分组栏“压缩包”。
+    GroupArchive,
+    /// 分组栏“代码文件”。
+    GroupCode,
+    /// 分组栏“可执行程序”。
+    GroupExecutable,
+    /// 分组栏“字体”。
+    GroupFont,
+    /// 分组栏“设计稿”。
+    GroupDesign,
     /// `tabler:hand-stop`：颜文字分类「招呼」。
     HandStop,
     Heart,
@@ -227,6 +243,14 @@ impl IconName {
             Self::GroupImage => "lets-icons-img-box.svg",
             Self::GroupVideo => "lets-icons-video.svg",
             Self::GroupText => "lets-icons-file-dock.svg",
+            Self::GroupColor => "lucide-palette.svg",
+            Self::GroupPath => "lucide-folder-tree.svg",
+            Self::GroupAudio => "lucide-music.svg",
+            Self::GroupArchive => "lucide-archive.svg",
+            Self::GroupCode => "lets-icons-code.svg",
+            Self::GroupExecutable => "lucide-terminal.svg",
+            Self::GroupFont => "lucide-file-type.svg",
+            Self::GroupDesign => "lucide-figma.svg",
             Self::ImageOff => "lucide-image-off.svg",
             Self::KeyRound => "lucide-key-round.svg",
             Self::Keyboard => "lucide-keyboard.svg",
@@ -394,6 +418,14 @@ mod tests {
             IconName::GroupImage,
             IconName::GroupVideo,
             IconName::GroupText,
+            IconName::GroupColor,
+            IconName::GroupPath,
+            IconName::GroupAudio,
+            IconName::GroupArchive,
+            IconName::GroupCode,
+            IconName::GroupExecutable,
+            IconName::GroupFont,
+            IconName::GroupDesign,
             IconName::Keyboard,
             IconName::Languages,
             IconName::ListChecks,

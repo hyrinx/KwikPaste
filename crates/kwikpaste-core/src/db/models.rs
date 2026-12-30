@@ -241,8 +241,24 @@ pub struct ClipboardItemQuery {
 pub enum ClipboardGroupFilter {
     All,
     Text,
+    /// 颜色文本（`sub_kind = color`）。
+    Color,
+    /// 本地路径文本（`sub_kind = path`）。
+    Path,
     Image,
     Files,
+    /// 音频文件（单文件音频记录，`sub_kind = audio`）。
+    Audio,
+    /// 压缩包文件（单文件压缩包记录，`sub_kind = archive`）。
+    Archive,
+    /// 代码文件（单文件代码记录，`sub_kind = code`）。
+    Code,
+    /// 可执行程序文件（单文件可执行记录，`sub_kind = executable`）。
+    Executable,
+    /// 字体文件（单文件字体记录，`sub_kind = font`）。
+    Font,
+    /// 设计稿文件（单文件设计稿记录，`sub_kind = design`）。
+    Design,
     /// 网址文本（`sub_kind = url` 或 `cloud`；网盘分享也属于链接）。
     Link,
     /// 网盘分享链接（`sub_kind = cloud`）。
@@ -259,10 +275,19 @@ pub enum ClipboardGroupFilter {
 impl ClipboardGroupFilter {
     /// 分组栏的内置分类（收藏与「全部」不是分类）对应的分组筛选项；
     /// 唯一事实来源，宿主与偏好页都从这里取，不各自维护一份枚举表。
-    pub const CATEGORIES: [Self; 8] = [
+    /// 顺序与 `GroupBarEntry::ALL` 去掉「收藏」一致。
+    pub const CATEGORIES: [Self; 16] = [
         Self::Text,
+        Self::Color,
+        Self::Path,
         Self::Image,
         Self::Files,
+        Self::Audio,
+        Self::Archive,
+        Self::Code,
+        Self::Executable,
+        Self::Font,
+        Self::Design,
         Self::Link,
         Self::Cloud,
         Self::Video,

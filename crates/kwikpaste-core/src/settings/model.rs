@@ -1371,8 +1371,16 @@ pub enum WindowOpenCategorySelection {
     #[default]
     All,
     Text,
+    Color,
+    Path,
     Image,
     Files,
+    Audio,
+    Archive,
+    Code,
+    Executable,
+    Font,
+    Design,
     Link,
     Video,
     Document,
@@ -1386,8 +1394,24 @@ pub enum WindowOpenCategorySelection {
 pub enum GroupBarEntry {
     Favorite,
     Text,
+    /// 颜色文本（十六进制 / RGB 等），按文本判定。
+    Color,
+    /// 本地路径文本，按文本判定。
+    Path,
     Image,
     Files,
+    /// 音频文件（单文件音频记录，按扩展名判定）。
+    Audio,
+    /// 压缩包文件（单文件压缩包记录，按扩展名判定）。
+    Archive,
+    /// 代码文件（单文件代码记录，按扩展名判定）。
+    Code,
+    /// 可执行程序文件（单文件可执行记录，按扩展名判定）。
+    Executable,
+    /// 字体文件（单文件字体记录，按扩展名判定）。
+    Font,
+    /// 设计稿文件（单文件设计稿记录，按扩展名判定）。
+    Design,
     /// 网址文本，与搜索筛选的「链接」同一判定（含网盘分享链接）。
     Link,
     /// 视频文件（单文件视频记录，按扩展名判定）。
@@ -1402,11 +1426,19 @@ pub enum GroupBarEntry {
 
 impl GroupBarEntry {
     /// 全部分组按钮（偏好设置里全部列出，可逐项勾选显隐），也是内置分组的默认顺序。
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 17] = [
         Self::Favorite,
         Self::Text,
+        Self::Color,
+        Self::Path,
         Self::Image,
         Self::Files,
+        Self::Audio,
+        Self::Archive,
+        Self::Code,
+        Self::Executable,
+        Self::Font,
+        Self::Design,
         Self::Link,
         Self::Video,
         Self::Document,

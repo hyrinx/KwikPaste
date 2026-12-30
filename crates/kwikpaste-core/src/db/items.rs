@@ -958,17 +958,11 @@ fn push_filter_clauses(
             None
         }
         Some(ClipboardGroupFilter::Files) => {
-            // 文件分组包含多文件（files）、单目录（directory）与未细分的单文件（NULL），
-            // 与图片 / 视频 / 文档分组按 sub_kind 互斥。
-            const FILE_GROUP_SUB_KINDS: [ClipboardSubKind; 8] = [
+            // 文件分组只包含多文件（files）、单目录（directory）与未细分的单文件（NULL）；
+            // 图片 / 视频 / 文档及各细分单文件子类型按 sub_kind 互斥，由各自分类查询。
+            const FILE_GROUP_SUB_KINDS: [ClipboardSubKind; 2] = [
                 ClipboardSubKind::Files,
                 ClipboardSubKind::Directory,
-                ClipboardSubKind::Audio,
-                ClipboardSubKind::Archive,
-                ClipboardSubKind::Code,
-                ClipboardSubKind::Executable,
-                ClipboardSubKind::Font,
-                ClipboardSubKind::Design,
             ];
             qb.push(" AND clipboard_items.kind = 'files' AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind IN (");
             for (index, sub_kind) in FILE_GROUP_SUB_KINDS.into_iter().enumerate() {
@@ -978,6 +972,42 @@ fn push_filter_clauses(
                 qb.push_bind(sub_kind);
             }
             qb.push("))");
+            None
+        }
+        Some(ClipboardGroupFilter::Audio) => {
+            // 音频文件与单文件图片同一套：入库时写 sub_kind='audio'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Audio);
+            None
+        }
+        Some(ClipboardGroupFilter::Archive) => {
+            // 压缩包文件与单文件图片同一套：入库时写 sub_kind='archive'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Archive);
+            None
+        }
+        Some(ClipboardGroupFilter::Code) => {
+            // 代码文件与单文件图片同一套：入库时写 sub_kind='code'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Code);
+            None
+        }
+        Some(ClipboardGroupFilter::Executable) => {
+            // 可执行程序文件与单文件图片同一套：入库时写 sub_kind='executable'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Executable);
+            None
+        }
+        Some(ClipboardGroupFilter::Font) => {
+            // 字体文件与单文件图片同一套：入库时写 sub_kind='font'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Font);
+            None
+        }
+        Some(ClipboardGroupFilter::Design) => {
+            // 设计稿文件与单文件图片同一套：入库时写 sub_kind='design'，按语义值走 sub_kind 索引。
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Design);
             None
         }
         Some(ClipboardGroupFilter::Video) => {
@@ -999,6 +1029,16 @@ fn push_filter_clauses(
                 .push(", ")
                 .push_bind(ClipboardSubKind::Cloud)
                 .push(")");
+            Some(text_kind_clause)
+        }
+        Some(ClipboardGroupFilter::Color) => {
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Color);
+            Some(text_kind_clause)
+        }
+        Some(ClipboardGroupFilter::Path) => {
+            qb.push(" AND clipboard_items.sub_kind = ")
+                .push_bind(ClipboardSubKind::Path);
             Some(text_kind_clause)
         }
         Some(ClipboardGroupFilter::Cloud) => {

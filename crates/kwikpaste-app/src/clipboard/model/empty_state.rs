@@ -65,12 +65,20 @@ pub fn empty_text(filter: &ListFilter) -> EmptyText {
 pub fn category_key(kind: Category) -> &'static str {
     match kind {
         Category::Text => "clipboard:empty.categories.text",
+        Category::Color => "clipboard:empty.categories.color",
+        Category::Path => "clipboard:empty.categories.path",
         Category::Image => "clipboard:empty.categories.image",
         Category::Files => "clipboard:empty.categories.files",
+        Category::Audio => "clipboard:empty.categories.audio",
+        Category::Archive => "clipboard:empty.categories.archive",
+        Category::Code => "clipboard:empty.categories.code",
+        Category::Executable => "clipboard:empty.categories.executable",
+        Category::Font => "clipboard:empty.categories.font",
+        Category::Design => "clipboard:empty.categories.design",
         Category::Link => "clipboard:empty.categories.link",
-        Category::Cloud => "clipboard:empty.categories.cloud",
         Category::Video => "clipboard:empty.categories.video",
         Category::Document => "clipboard:empty.categories.document",
+        Category::Cloud => "clipboard:empty.categories.cloud",
         Category::Email => "clipboard:empty.categories.email",
     }
 }

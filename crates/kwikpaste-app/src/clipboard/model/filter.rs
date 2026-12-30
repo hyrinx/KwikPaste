@@ -27,13 +27,23 @@ impl Range {
     }
 }
 
-/// 分组栏的分类：文本、图片、文件按记录类型分；链接是网址文本，与搜索筛选的「链接」同一判定；
-/// 视频、文档是单个视频 / 文档文件（按扩展名在入库时判定，与「图片」同一套）。
+/// 分组栏的分类：按记录类型与入库时的语义子类型组合；顺序与 `GroupBarEntry::ALL` 去掉
+/// 「收藏」一致。颜色 / 路径是文本子类型（`sub_kind = color` / `path`），音频 / 压缩包 /
+/// 代码 / 可执行程序 / 字体 / 设计稿是单文件子类型（`sub_kind = audio` / `archive` 等，
+/// 按扩展名在入库时判定，与图片 / 视频 / 文档同一套）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
     Text,
+    Color,
+    Path,
     Image,
     Files,
+    Audio,
+    Archive,
+    Code,
+    Executable,
+    Font,
+    Design,
     Link,
     Cloud,
     Video,
@@ -47,8 +57,16 @@ impl Category {
         match entry {
             GroupBarEntry::Favorite => None,
             GroupBarEntry::Text => Some(Self::Text),
+            GroupBarEntry::Color => Some(Self::Color),
+            GroupBarEntry::Path => Some(Self::Path),
             GroupBarEntry::Image => Some(Self::Image),
             GroupBarEntry::Files => Some(Self::Files),
+            GroupBarEntry::Audio => Some(Self::Audio),
+            GroupBarEntry::Archive => Some(Self::Archive),
+            GroupBarEntry::Code => Some(Self::Code),
+            GroupBarEntry::Executable => Some(Self::Executable),
+            GroupBarEntry::Font => Some(Self::Font),
+            GroupBarEntry::Design => Some(Self::Design),
             GroupBarEntry::Link => Some(Self::Link),
             GroupBarEntry::Cloud => Some(Self::Cloud),
             GroupBarEntry::Video => Some(Self::Video),
@@ -60,40 +78,61 @@ impl Category {
     /// 分类里记录的类型。
     pub fn kind(self) -> ItemKind {
         match self {
-            Self::Text | Self::Link | Self::Cloud | Self::Email => ItemKind::Text,
+            Self::Text | Self::Color | Self::Path | Self::Link | Self::Cloud | Self::Email => {
+                ItemKind::Text
+            }
             Self::Image => ItemKind::Image,
-            Self::Files | Self::Video | Self::Document => ItemKind::Files,
+            Self::Files
+            | Self::Audio
+            | Self::Archive
+            | Self::Code
+            | Self::Executable
+            | Self::Font
+            | Self::Design
+            | Self::Video
+            | Self::Document => ItemKind::Files,
         }
     }
 
-    /// 这个分类是否只匹配「单个图片 / 视频 / 文档文件」的语义子类型（`sub_kind = image` / `video` / `document`）。
+    /// 这个分类是否只匹配「单个文件」的语义子类型（`sub_kind = image` / `audio` / `video` /
+    /// `document` 等，不含多文件与目录）：查询时显式 kind 留空，只按 sub_kind 筛。
     pub fn file_sub_kind(self) -> bool {
-        matches!(self, Self::Image | Self::Video | Self::Document)
+        matches!(
+            self,
+            Self::Image
+                | Self::Audio
+                | Self::Archive
+                | Self::Code
+                | Self::Executable
+                | Self::Font
+                | Self::Design
+                | Self::Video
+                | Self::Document
+        )
     }
 
-    /// 夹具数据源用的归类，与 core 的查询一致（单个图片 / 视频 / 文档文件按扩展名归类）。
+    /// 夹具数据源用的归类，与 core 的查询一致（单文件分类按扩展名归类、文本子类按 `sub_kind`）。
     fn contains(self, item: &ListItem) -> bool {
         match self {
             Self::Link => item.sub_kind == Some(SubKind::Url),
             Self::Cloud => item.sub_kind == Some(SubKind::Cloud),
             Self::Email => item.sub_kind == Some(SubKind::Email),
+            Self::Color => item.kind.is_text() && item.sub_kind == Some(SubKind::Color),
+            Self::Path => item.kind.is_text() && item.sub_kind == Some(SubKind::Path),
             Self::Image => item.sub_kind == Some(SubKind::Image),
+            Self::Audio => item.sub_kind == Some(SubKind::Audio),
+            Self::Archive => item.sub_kind == Some(SubKind::Archive),
+            Self::Code => item.sub_kind == Some(SubKind::Code),
+            Self::Executable => item.sub_kind == Some(SubKind::Executable),
+            Self::Font => item.sub_kind == Some(SubKind::Font),
+            Self::Design => item.sub_kind == Some(SubKind::Design),
             Self::Video => item.sub_kind == Some(SubKind::Video),
             Self::Document => item.sub_kind == Some(SubKind::Document),
             Self::Files => {
                 item.kind == ItemKind::Files
                     && matches!(
                         item.sub_kind,
-                        None | Some(
-                            SubKind::Files
-                                | SubKind::Directory
-                                | SubKind::Audio
-                                | SubKind::Archive
-                                | SubKind::Code
-                                | SubKind::Executable
-                                | SubKind::Font
-                                | SubKind::Design
-                        )
+                        None | Some(SubKind::Files | SubKind::Directory)
                     )
             }
             Self::Text => item.kind.is_text(),
@@ -433,7 +472,7 @@ mod tests {
             ..ListFilter::default()
         };
         assert_eq!(image.adjacent_category(true, &all), Some(Category::Files));
-        assert_eq!(image.adjacent_category(false, &all), Some(Category::Text));
+        assert_eq!(image.adjacent_category(false, &all), Some(Category::Path));
 
         let link = ListFilter {
             category: Some(Category::Link),
@@ -463,7 +502,7 @@ mod tests {
         assert_eq!(none.adjacent_category(true, &[]), None);
     }
 
-    /// 邮箱在分类顺序末尾：文档往右是网盘，网盘往右是邮箱，邮箱往右回到文本。
+    /// 邮箱在分类顺序末尾：文件往右经各单文件分类到链接，文档往右是网盘，网盘往右是邮箱，邮箱往右回到文本。
     #[test]
     fn email_category_is_at_the_end_of_the_cycle() {
         let all = bar_categories(&GroupBarEntry::ALL);
@@ -471,7 +510,7 @@ mod tests {
             category: Some(Category::Files),
             ..ListFilter::default()
         };
-        assert_eq!(files.adjacent_category(true, &all), Some(Category::Link));
+        assert_eq!(files.adjacent_category(true, &all), Some(Category::Audio));
         let link = ListFilter {
             category: Some(Category::Link),
             ..ListFilter::default()
